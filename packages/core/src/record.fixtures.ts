@@ -3,7 +3,7 @@ export const base = { at: "2026-12-22T10:00:00Z", unit: "octo/widgets#7", commit
 export const part = {
   pr: 7,
   path: "src/retry.ts",
-  contentHash: "hash-one",
+  contentHash: "0123456789abcdef",
   occurrence: 0,
   range: { start: 10, count: 4 },
 };

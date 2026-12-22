@@ -4,7 +4,7 @@ import * as fixtures from "./record.fixtures.js";
 import { END_STATES } from "./types.js";
 
 const { answered, base, closed, keyOf, part, selfMarked, shown, skipped } = fixtures;
-const changed = { ...part, contentHash: "hash-two" };
+const changed = { ...part, contentHash: "fedcba9876543210" };
 
 function derive(events: object[], ...current: (typeof part)[]) {
   return deriveState(
@@ -28,6 +28,10 @@ describe("RecordEvent", () => {
     ["an end state outside the four", { ...closed, endState: "approved" }],
     ["a field that carries code", { ...answered, patch: "+const a = 1;" }],
     ["a reason longer than one line", { ...fixtures.overridden, reason: "a\nb" }],
+    ["a reason of whitespace only", { ...fixtures.overridden, reason: "  \t " }],
+    ["a content hash that is not 16 hex digits", { ...answered, contentHash: "hash-one" }],
+    ["a content hash in upper case", { ...answered, contentHash: "0123456789ABCDEF" }],
+    ["a content hash that is too long", { ...answered, contentHash: "0123456789abcdef0" }],
   ])("rejects %s", (_, event) => {
     expect(RecordEvent.safeParse(event).success).toBe(false);
   });

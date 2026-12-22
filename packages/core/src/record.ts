@@ -18,7 +18,7 @@ const lineNumber = z.number().int().nonnegative();
 const partKeyFields = {
   pr: z.number().int().positive(),
   path: z.string().min(1),
-  contentHash: z.custom<ContentHash>((value) => typeof value === "string" && value !== ""),
+  contentHash: z.custom<ContentHash>((value) => typeof value === "string" && /^[0-9a-f]{16}$/.test(value)),
   occurrence: z.number().int().nonnegative(),
 };
 
@@ -50,7 +50,7 @@ export const RecordEvent = z.discriminatedUnion("type", [
     type: z.literal("depth_overridden"),
     ...unitFields,
     depth: z.enum(DEPTHS),
-    reason: z.string().regex(/^.+$/),
+    reason: z.string().regex(/^.*\S.*$/),
   }),
   z.strictObject({
     type: z.literal("unit_closed"),
