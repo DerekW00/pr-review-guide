@@ -1,0 +1,76 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { parseRulePack, type PrRef, type RulePack } from "@prg/core";
+import { z, ZodError } from "zod";
+import { UserError } from "./errors.js";
+
+export type PackLoader = (ref: PrRef) => Promise<RulePack>;
+
+const DEFAULT_RULES = new URL("../../../rules/default.json", import.meta.url);
+
+const packShape = z.object({ rules: z.array(z.unknown()) });
+const ruleShape = z.object({ id: z.string() });
+
+function describeProblem(error: unknown, json: unknown): string {
+  if (!(error instanceof ZodError)) return "it cannot be parsed";
+  const [issue] = error.issues;
+  if (!issue) return "it cannot be parsed";
+  const [top, index, ...field] = issue.path;
+  if (top !== "rules" || typeof index !== "number") {
+    return `${issue.path.map(String).join(".") || "file"}: ${issue.message}`;
+  }
+  const rule = ruleShape.safeParse(packShape.safeParse(json).data?.rules[index]);
+  const name = rule.success ? JSON.stringify(rule.data.id) : String(index + 1);
+  return `rule ${name}: ${[...field.map(String), issue.message].join(": ")}`;
+}
+
+function isMissingFile(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+async function readPack(path: string | URL, what: string): Promise<RulePack | null> {
+  let source: string;
+  try {
+    source = await readFile(path, "utf8");
+  } catch (error) {
+    if (isMissingFile(error)) return null;
+    throw new UserError(`cannot read ${what}`);
+  }
+  let json: unknown;
+  try {
+    json = JSON.parse(source);
+  } catch {
+    throw new UserError(`${what} is not JSON`);
+  }
+  try {
+    return parseRulePack(json);
+  } catch (error) {
+    throw new UserError(`${what} is not valid: ${describeProblem(error, json)}`);
+  }
+}
+
+export async function readBasePack(path?: string): Promise<RulePack> {
+  const what = path === undefined ? "the default rules file" : "the --rules file";
+  const pack = await readPack(path ?? DEFAULT_RULES, what);
+  if (!pack) throw new UserError(`cannot read ${what}`);
+  return pack;
+}
+
+function mergePacks(base: RulePack, over: RulePack): RulePack {
+  const rules = new Map([...base.rules, ...over.rules].map((rule) => [rule.id, rule]));
+  return { areaDepths: { ...base.areaDepths, ...over.areaDepths }, rules: [...rules.values()] };
+}
+
+export function packLoader(base: RulePack, configDir: string): PackLoader {
+  const loaded = new Map<string, RulePack>();
+  return async ({ owner, repo }) => {
+    const name = `${owner}__${repo}.json`;
+    let pack = loaded.get(name);
+    if (!pack) {
+      const own = await readPack(join(configDir, "rules", name), "a private rules file");
+      pack = own ? mergePacks(base, own) : base;
+      loaded.set(name, pack);
+    }
+    return pack;
+  };
+}

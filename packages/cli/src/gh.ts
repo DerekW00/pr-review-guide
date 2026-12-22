@@ -8,6 +8,8 @@ export type Runner = (
 
 export type GhErrorKind = "missing" | "auth" | "other";
 
+export type SearchScope = "all" | "open";
+
 export class GhError extends Error {
   override readonly name = "GhError";
 
@@ -36,12 +38,15 @@ function isReadOnly(args: readonly string[]): boolean {
   );
 }
 
+const GH_TIMEOUT_MS = 60_000;
+
 export const ghRunner: Runner = async (args) => {
   if (!isReadOnly(args)) {
     throw new GhError("other", `refused to run a gh command that is not a read: gh ${args.join(" ")}`);
   }
   return new Promise((resolve, reject) => {
-    execFile("gh", [...args], { maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) => {
+    const options = { maxBuffer: 64 * 1024 * 1024, timeout: GH_TIMEOUT_MS };
+    execFile("gh", [...args], options, (error, stdout, stderr) => {
       const code = error === null ? 0 : error.code;
       if (typeof code === "number") resolve({ code, stdout, stderr });
       else if (code === "ENOENT") reject(new GhError("missing", "gh is not installed or not on PATH"));
@@ -67,9 +72,13 @@ async function get<T>(run: Runner, path: string, schema: z.ZodType<T>): Promise<
 
 const PAGE_SIZE = 100;
 const SEARCH_RESULT_CAP = 1000;
-const SEARCH_QUALIFIERS = ["author", "assignee", "review-requested", "reviewed-by"] as const;
+const SEARCHES: Record<SearchScope, readonly string[]> = {
+  all: ["author:@me", "assignee:@me", "review-requested:@me", "reviewed-by:@me"],
+  open: ["is:open author:@me", "is:open assignee:@me", "is:open review-requested:@me"],
+};
 
 const searchSchema = z.object({
+  incomplete_results: z.boolean(),
   items: z.array(
     z.object({
       number: z.number().int(),
@@ -81,17 +90,24 @@ const searchSchema = z.object({
 
 type SearchItem = z.infer<typeof searchSchema>["items"][number];
 
-async function search(run: Runner, qualifier: string, limit: number): Promise<SearchItem[]> {
-  const query = encodeURIComponent(`is:pr ${qualifier}:@me`);
+interface Found {
+  readonly items: readonly SearchItem[];
+  readonly incomplete: boolean;
+}
+
+async function search(run: Runner, terms: string, limit: number): Promise<Found> {
+  const query = encodeURIComponent(`is:pr ${terms}`);
   const wanted = Math.min(limit, SEARCH_RESULT_CAP);
-  const found: SearchItem[] = [];
-  for (let page = 1; found.length < wanted; page++) {
+  const items: SearchItem[] = [];
+  let incomplete = false;
+  for (let page = 1; items.length < wanted; page++) {
     const path = `search/issues?q=${query}&sort=created&order=desc&per_page=${PAGE_SIZE}&page=${page}`;
-    const { items } = await get(run, path, searchSchema);
-    found.push(...items);
-    if (items.length < PAGE_SIZE) break;
+    const answer = await get(run, path, searchSchema);
+    items.push(...answer.items);
+    incomplete ||= answer.incomplete_results;
+    if (answer.items.length < PAGE_SIZE) break;
   }
-  return found;
+  return { items, incomplete };
 }
 
 function toRef({ repository_url, number }: SearchItem): PrRef {
@@ -99,16 +115,23 @@ function toRef({ repository_url, number }: SearchItem): PrRef {
   return { owner, repo, number };
 }
 
-export async function listMyPrs(run: Runner, limit: number): Promise<PrRef[]> {
-  const found: SearchItem[] = [];
-  for (const qualifier of SEARCH_QUALIFIERS) {
-    found.push(...(await search(run, qualifier, limit)));
+export async function listMyPrs(
+  run: Runner,
+  limit: number,
+  scope: SearchScope,
+): Promise<{ refs: PrRef[]; incomplete: boolean }> {
+  const searches: Found[] = [];
+  for (const terms of SEARCHES[scope]) {
+    searches.push(await search(run, terms, limit));
   }
-  const unique = new Map(found.map((item) => [`${item.repository_url}#${item.number}`, item]));
-  return [...unique.values()]
+  const unique = new Map(
+    searches.flatMap(({ items }) => items).map((item) => [`${item.repository_url}#${item.number}`, item]),
+  );
+  const refs = [...unique.values()]
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .slice(0, limit)
     .map(toRef);
+  return { refs, incomplete: searches.some((each) => each.incomplete) };
 }
 
 const pullSchema = z.object({

@@ -1,24 +1,16 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import {
   DEPTHS,
-  groupUnits,
-  layersOf,
   maxDepth,
-  matchRules,
-  parseFile,
-  parseRulePack,
   triage,
-  unitDepth,
   type AreaHit,
   type Depth,
-  type PrInfo,
-  type PrRef,
   type RulePack,
   type Triage,
 } from "@prg/core";
-import { z, ZodError } from "zod";
-import { GhError, listMyPrs, loadPr, type Runner } from "./gh.js";
+import { describeFailure } from "./errors.js";
+import { listMyPrs, type Runner } from "./gh.js";
+import { loadPrs, PARTLY_READ, triageUnits } from "./load-units.js";
+import { packLoader, readBasePack } from "./rule-packs.js";
 
 export interface TuneOptions {
   readonly limit: number;
@@ -31,85 +23,7 @@ export interface TuneResult {
   readonly text: string;
 }
 
-const DEFAULT_RULES = new URL("../../../rules/default.json", import.meta.url);
-const PARTLY_READ = "partly read";
 const TOP_RULES = 10;
-
-class RuleFileError extends Error {}
-
-const packShape = z.object({ rules: z.array(z.unknown()) });
-const ruleShape = z.object({ id: z.string() });
-
-function describeProblem(error: unknown, json: unknown): string {
-  if (!(error instanceof ZodError)) return "it cannot be parsed";
-  const [issue] = error.issues;
-  if (!issue) return "it cannot be parsed";
-  const [top, index, ...field] = issue.path;
-  if (top !== "rules" || typeof index !== "number") {
-    return `${issue.path.map(String).join(".") || "file"}: ${issue.message}`;
-  }
-  const rule = ruleShape.safeParse(packShape.safeParse(json).data?.rules[index]);
-  const name = rule.success ? JSON.stringify(rule.data.id) : String(index + 1);
-  return `rule ${name}: ${[...field.map(String), issue.message].join(": ")}`;
-}
-
-function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
-}
-
-async function readPack(path: string | URL, what: string): Promise<RulePack | null> {
-  let source: string;
-  try {
-    source = await readFile(path, "utf8");
-  } catch (error) {
-    if (isMissingFile(error)) return null;
-    throw new RuleFileError(`cannot read ${what}`);
-  }
-  let json: unknown;
-  try {
-    json = JSON.parse(source);
-  } catch {
-    throw new RuleFileError(`${what} is not JSON`);
-  }
-  try {
-    return parseRulePack(json);
-  } catch (error) {
-    throw new RuleFileError(`${what} is not valid: ${describeProblem(error, json)}`);
-  }
-}
-
-async function readBasePack(path: string | undefined): Promise<RulePack> {
-  const what = path === undefined ? "the default rules file" : "the --rules file";
-  const pack = await readPack(path ?? DEFAULT_RULES, what);
-  if (!pack) throw new RuleFileError(`cannot read ${what}`);
-  return pack;
-}
-
-function mergePacks(base: RulePack, over: RulePack): RulePack {
-  const rules = new Map([...base.rules, ...over.rules].map((rule) => [rule.id, rule]));
-  return { areaDepths: { ...base.areaDepths, ...over.areaDepths }, rules: [...rules.values()] };
-}
-
-function packLoader(base: RulePack, configDir: string): (ref: PrRef) => Promise<RulePack> {
-  const loaded = new Map<string, RulePack>();
-  return async ({ owner, repo }) => {
-    const name = `${owner}__${repo}.json`;
-    let pack = loaded.get(name);
-    if (!pack) {
-      const own = await readPack(join(configDir, "rules", name), "a private rules file");
-      pack = own ? mergePacks(base, own) : base;
-      loaded.set(name, pack);
-    }
-    return pack;
-  };
-}
-
-function triagePr(pr: PrInfo, partial: boolean, pack: RulePack): Triage {
-  const files = [...pr.files];
-  const hunks = files.flatMap(parseFile);
-  const result = triage(files, hunks, matchRules(files, hunks, pack), pack.areaDepths);
-  return partial ? { ...result, notChecked: [...result.notChecked, PARTLY_READ] } : result;
-}
 
 function depthFromRules(hits: readonly AreaHit[], { areaDepths }: RulePack): Depth {
   return triage([], [], hits, areaDepths).depth;
@@ -140,6 +54,8 @@ interface Summary {
   readonly stacks: number;
   readonly partlyRead: number;
   readonly ruleHits: ReadonlyMap<string, number>;
+  readonly unread: number;
+  readonly incomplete: boolean;
 }
 
 function byCount(counts: ReadonlyMap<string, number>): [string, number][] {
@@ -157,7 +73,8 @@ function decidedByLines(decidedBy: Summary["decidedBy"]): string[] {
   });
 }
 
-function render({ prs, depths, fromSizeAlone, decidedBy, stacks, partlyRead, ruleHits }: Summary): string {
+function render(summary: Summary): string {
+  const { prs, depths, fromSizeAlone, decidedBy, stacks, partlyRead, ruleHits, unread, incomplete } = summary;
   const counts = DEPTHS.map((depth) => depths.filter((each) => each === depth).length);
   const shares = percentShares(counts);
   const depthLines = DEPTHS.map(
@@ -174,6 +91,8 @@ function render({ prs, depths, fromSizeAlone, decidedBy, stacks, partlyRead, rul
     ...decidedByLines(decidedBy),
     `Stacks: ${stacks}`,
     `Partly read: ${partlyRead}`,
+    `Could not read: ${unread}`,
+    ...(incomplete ? ["Search incomplete: GitHub returned only part of the list"] : []),
     "Top rules by hits:",
     ...(top.length === 0 ? ["  none"] : top),
   ].join("\n");
@@ -181,65 +100,48 @@ function render({ prs, depths, fromSizeAlone, decidedBy, stacks, partlyRead, rul
 
 async function summarize(run: Runner, { limit, configDir, rules }: TuneOptions): Promise<Summary> {
   const packFor = packLoader(await readBasePack(rules), configDir);
-  const partial = new Map<PrInfo, boolean>();
-  const refs = await listMyPrs(run, limit);
+  const { refs, incomplete } = await listMyPrs(run, limit, "all");
   for (const ref of refs) await packFor(ref);
-  for (const ref of refs) {
-    const loaded = await loadPr(run, ref);
-    partial.set(loaded.pr, loaded.partial);
-  }
+  const { loaded, unread } = await loadPrs(run, refs);
 
-  const units = groupUnits([...partial.keys()]);
-  const depths: Depth[] = [];
+  const units = await triageUnits(loaded, packFor);
   const ruleHits = new Map<string, number>();
   const decidedBy = new Map<Depth, Map<string, number>>();
   let fromSizeAlone = 0;
   let partlyRead = 0;
-  for (const unit of units) {
-    const layers: { result: Triage; pack: RulePack }[] = [];
-    let rulesDepth: Depth = "Skim";
-    for (const pr of layersOf(unit)) {
-      const pack = await packFor(pr.ref);
-      const layer = triagePr(pr, partial.get(pr) ?? false, pack);
-      layers.push({ result: layer, pack });
-      rulesDepth = maxDepth(rulesDepth, depthFromRules(layer.hits, pack));
-    }
-    const results = layers.map(({ result }) => result);
-    const depth = unitDepth(results);
-    depths.push(depth);
+  for (const { layers, depth } of units) {
+    const rulesDepth = layers.reduce<Depth>(
+      (deepest, layer) => maxDepth(deepest, depthFromRules(layer.triage.hits, layer.pack)),
+      "Skim",
+    );
     const bySize = depth !== rulesDepth;
     if (bySize) fromSizeAlone++;
-    const deciders = bySize ? ["size"] : layers.flatMap(({ result, pack }) => decidingRules(result, pack, depth));
+    const deciders = bySize ? ["size"] : layers.flatMap((layer) => decidingRules(layer.triage, layer.pack, depth));
     const atDepth = decidedBy.get(depth) ?? new Map<string, number>();
     for (const name of new Set(deciders)) increment(atDepth, name);
     decidedBy.set(depth, atDepth);
-    if (results.some((result) => result.notChecked.includes(PARTLY_READ))) partlyRead++;
-    for (const { ruleId } of results.flatMap((result) => result.hits)) increment(ruleHits, ruleId);
+    if (layers.some((layer) => layer.triage.notChecked.includes(PARTLY_READ))) partlyRead++;
+    for (const { ruleId } of layers.flatMap((layer) => layer.triage.hits)) increment(ruleHits, ruleId);
   }
   return {
-    prs: partial.size,
-    depths,
+    prs: loaded.length,
+    depths: units.map(({ depth }) => depth),
     fromSizeAlone,
     decidedBy,
-    stacks: units.filter((unit) => unit.kind === "stack").length,
+    stacks: units.filter(({ unit }) => unit.kind === "stack").length,
     partlyRead,
     ruleHits,
+    unread,
+    incomplete,
   };
-}
-
-function ghFailure({ kind, message }: GhError): string {
-  if (kind === "missing") return "gh is not installed or not on PATH";
-  if (kind === "auth") return "gh is not logged in to GitHub. Run: gh auth login";
-  const status = /HTTP \d{3}/.exec(message)?.[0];
-  return status ? `gh request failed (${status})` : "gh request failed";
 }
 
 export async function runTune(run: Runner, opts: TuneOptions): Promise<TuneResult> {
   try {
     return { exitCode: 0, text: render(await summarize(run, opts)) };
   } catch (error) {
-    if (error instanceof GhError) return { exitCode: 2, text: ghFailure(error) };
-    if (error instanceof RuleFileError) return { exitCode: 2, text: error.message };
-    throw error;
+    const text = describeFailure(error);
+    if (text === null) throw error;
+    return { exitCode: 2, text };
   }
 }

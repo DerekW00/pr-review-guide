@@ -22,6 +22,7 @@ function fakeGh(prs: readonly PrInfo[], reported: (pr: PrInfo) => number = (pr) 
     let body: unknown;
     if (url.pathname === "/search/issues") {
       body = {
+        incomplete_results: false,
         items: prs.map((pr) => ({
           number: pr.ref.number,
           created_at: pr.createdAt,
@@ -312,6 +313,33 @@ describe("runTune", () => {
     const top = fixture("better-auth", 13095);
     const { text } = await tune(fakeGh(fixtures, (pr) => pr.files.length + (pr === top ? 1 : 0)));
     expect(text).toContain("Partly read: 1");
+  });
+
+  it("skips a PR that cannot be read and rates the rest", async () => {
+    const gh = fakeGh(fixtures);
+    const { exitCode, text } = await tune(async (args) =>
+      args[3] === "repos/honojs/hono/pulls/5527"
+        ? { code: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }
+        : gh(args),
+    );
+    expect(exitCode).toBe(0);
+    expect(text).toContain("Units: 4 (from 5 PRs)");
+    expect(text).toContain("Could not read: 1");
+  });
+
+  it("says that every PR was read", async () => {
+    const { text } = await tune();
+    expect(text).toContain("Could not read: 0");
+    expect(text).not.toContain("Search incomplete");
+  });
+
+  it("says when GitHub returned only part of the list", async () => {
+    const gh = fakeGh(fixtures);
+    const { text } = await tune(async (args) => {
+      const answer = await gh(args);
+      return { ...answer, stdout: answer.stdout.replace('"incomplete_results":false', '"incomplete_results":true') };
+    });
+    expect(text).toContain("Search incomplete: GitHub returned only part of the list");
   });
 
   it("merges the private file of a repository over the default pack", async () => {

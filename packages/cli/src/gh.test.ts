@@ -59,6 +59,7 @@ function apiFiles(count: number) {
 
 interface World {
   readonly search?: Record<string, readonly object[]>;
+  readonly incomplete?: (qualifier: string, page: number) => boolean;
   readonly pull?: object;
   readonly files?: readonly object[];
 }
@@ -74,7 +75,10 @@ function fakeGh(world: World) {
     if (url.pathname === "/search/issues") {
       const query = url.searchParams.get("q") ?? "";
       const found = Object.entries(world.search ?? {}).find(([key]) => query.includes(`${key}:@me`));
-      body = { items: slice(found?.[1] ?? []) };
+      body = {
+        incomplete_results: world.incomplete?.(found?.[0] ?? "", page) ?? false,
+        items: slice(found?.[1] ?? []),
+      };
     } else if (url.pathname.endsWith("/files")) {
       body = slice(world.files ?? []);
     } else {
@@ -92,7 +96,7 @@ function answering(code: number, stderr: string, stdout = ""): Runner {
 describe("call shapes", () => {
   it("only reads with gh api --method GET", async () => {
     const { run, calls } = fakeGh({ search: { author: [item(1, 1)] }, files: apiFiles(101) });
-    await listMyPrs(run, 100);
+    await listMyPrs(run, 100, "all");
     await loadPr(run, ref);
     expect(calls.length).toBeGreaterThan(5);
     for (const args of calls) {
@@ -161,6 +165,16 @@ describe("ghRunner guard", () => {
     await expect(ghRunner(get)).rejects.toMatchObject({ name: "GhError", kind: "missing" });
   });
 
+  it("gives gh 60 seconds", async () => {
+    await ghRunner(get);
+    expect(spawn.mock.calls[0]?.[2]).toMatchObject({ timeout: 60_000 });
+  });
+
+  it("reports a gh that ran out of time", async () => {
+    spawnAnswers({ killed: true, code: null, signal: "SIGTERM" });
+    await expect(ghRunner(get)).rejects.toMatchObject({ name: "GhError", kind: "other" });
+  });
+
   it("reports a process that did not finish", async () => {
     spawnAnswers({ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER", message: "maxBuffer exceeded" });
     await expect(ghRunner(get)).rejects.toMatchObject({ name: "GhError", kind: "other" });
@@ -174,7 +188,7 @@ describe("errors", () => {
     [1, "gh: Bad credentials (HTTP 401)", "auth"],
     [1, "gh: Not Found (HTTP 404)", "other"],
   ])("exit %i with %j is kind %s", async (code, stderr, kind) => {
-    await expect(listMyPrs(answering(code, stderr), 10)).rejects.toMatchObject({ kind });
+    await expect(listMyPrs(answering(code, stderr), 10, "all")).rejects.toMatchObject({ kind });
     await expect(loadPr(answering(code, stderr), ref)).rejects.toMatchObject({ kind });
   });
 
@@ -198,7 +212,7 @@ describe("listMyPrs", () => {
         "reviewed-by": [item(9, 2), item(1, 3)],
       },
     });
-    await expect(listMyPrs(run, 100)).resolves.toEqual([
+    await expect(listMyPrs(run, 100, "all").then(({ refs }) => refs)).resolves.toEqual([
       { owner: "octocat", repo: "other", number: 1 },
       { owner: "octocat", repo: "hello-world", number: 1 },
       { owner: "octocat", repo: "hello-world", number: 9 },
@@ -219,8 +233,29 @@ describe("listMyPrs", () => {
   it("reads further pages up to the limit", async () => {
     const author = Array.from({ length: 250 }, (_, index) => item(250 - index, 1));
     const { run, calls } = fakeGh({ search: { author } });
-    await expect(listMyPrs(run, 150)).resolves.toHaveLength(150);
+    const { refs } = await listMyPrs(run, 150, "all");
+    expect(refs).toHaveLength(150);
     expect(calls).toHaveLength(5);
+  });
+
+  it("asks only for open PRs, and not for reviewed ones, in the open scope", async () => {
+    const { run, calls } = fakeGh({ search: {} });
+    await listMyPrs(run, 100, "open");
+    expect(calls.map((args) => new URL(args[3] ?? "", "https://x/").searchParams.get("q"))).toEqual([
+      "is:pr is:open author:@me",
+      "is:pr is:open assignee:@me",
+      "is:pr is:open review-requested:@me",
+    ]);
+  });
+
+  it.each([
+    ["no page", () => false, false],
+    ["the last page of one search", (qualifier: string, page: number) => qualifier === "author" && page === 2, true],
+    ["the last search", (qualifier: string) => qualifier === "reviewed-by", true],
+  ])("is incomplete as GitHub says for %s", async (_, incomplete, expected) => {
+    const author = Array.from({ length: 101 }, (_, index) => item(index + 1, 1));
+    const { run } = fakeGh({ search: { author, "reviewed-by": [item(1, 1)] }, incomplete });
+    await expect(listMyPrs(run, 200, "all")).resolves.toMatchObject({ incomplete: expected });
   });
 });
 
