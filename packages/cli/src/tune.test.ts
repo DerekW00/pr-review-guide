@@ -251,6 +251,18 @@ describe("runTune", () => {
     expect(text).not.toContain(configDir);
   });
 
+  it("reads no PR when a private file is bad", async () => {
+    writePrivate(docs(), "{");
+    const paths: string[] = [];
+    const gh = fakeGh(fixtures);
+    const { exitCode } = await tune((args) => {
+      paths.push(args[3] ?? "");
+      return gh(args);
+    });
+    expect(exitCode).toBe(2);
+    expect(paths.filter((path) => /^repos\/.*\/pulls/.test(path))).toEqual([]);
+  });
+
   it("exits 2 for a bad private file without naming the repository", async () => {
     writePrivate(docs(), { rules: [{ ...everyMarkdown, id: "broken-rule", label: "Sure" }] });
     const { exitCode, text } = await tune();

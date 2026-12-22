@@ -164,7 +164,9 @@ function render({ prs, depths, fromSizeAlone, stacks, partlyRead, ruleHits }: Su
 async function summarize(run: Runner, { limit, configDir, rules }: TuneOptions): Promise<Summary> {
   const packFor = packLoader(await readBasePack(rules), configDir);
   const partial = new Map<PrInfo, boolean>();
-  for (const ref of await listMyPrs(run, limit)) {
+  const refs = await listMyPrs(run, limit);
+  for (const ref of refs) await packFor(ref);
+  for (const ref of refs) {
     const loaded = await loadPr(run, ref);
     partial.set(loaded.pr, loaded.partial);
   }
