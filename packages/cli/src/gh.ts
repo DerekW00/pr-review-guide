@@ -150,6 +150,8 @@ function toChangedFile(file: ApiFile): ChangedFile {
     previousPath: status === "renamed" ? (file.previous_filename ?? null) : null,
     status,
     patch: file.patch ?? null,
+    additions: file.additions,
+    deletions: file.deletions,
   };
 }
 

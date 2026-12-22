@@ -3,7 +3,7 @@ import { parseFile } from "./diff.js";
 import { contentHash } from "./hash.js";
 
 function hashOf(path: string, patch: string): string | undefined {
-  return parseFile({ path, previousPath: null, status: "modified", patch })[0]
+  return parseFile({ path, previousPath: null, status: "modified", patch, additions: 0, deletions: 0 })[0]
     ?.contentHash;
 }
 

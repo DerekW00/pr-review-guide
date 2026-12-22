@@ -31,6 +31,8 @@ export interface ChangedFile {
   readonly previousPath: string | null;
   readonly status: FileStatus;
   readonly patch: string | null;
+  readonly additions: number;
+  readonly deletions: number;
 }
 
 export type PrState = "open" | "merged" | "closed";

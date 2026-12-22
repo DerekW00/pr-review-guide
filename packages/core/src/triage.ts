@@ -53,10 +53,10 @@ function depthOfSize(lines: number): Depth {
   return "Skim";
 }
 
-export function changedLogicLines(hunks: readonly Hunk[]): number {
-  return hunks
-    .filter((h) => !TEST_PATH.test(h.path) && !GENERATED_PATH.test(h.path))
-    .reduce((sum, h) => sum + h.added.length + h.removed.length, 0);
+export function changedLogicLines(files: readonly ChangedFile[]): number {
+  return files
+    .filter((f) => !TEST_PATH.test(f.path) && !GENERATED_PATH.test(f.path))
+    .reduce((sum, f) => sum + f.additions + f.deletions, 0);
 }
 
 function timeBand(depth: Depth, lines: number): TimeBand {
@@ -69,11 +69,11 @@ function timeBand(depth: Depth, lines: number): TimeBand {
 
 export function triage(
   files: readonly ChangedFile[],
-  hunks: readonly Hunk[],
+  _hunks: readonly Hunk[],
   hits: readonly AreaHit[],
   areaDepths?: Readonly<Record<string, Depth>>,
 ): Triage {
-  const lines = changedLogicLines(hunks);
+  const lines = changedLogicLines(files);
   const depths = { ...BUILT_IN_AREA_DEPTHS, ...areaDepths };
   const depth = hits.map((hit) => depthOfHit(hit, depths)).reduce(maxDepth, depthOfSize(lines));
   const notChecked = files

@@ -15,19 +15,25 @@
       "path": ".changeset/jwt-jwks-rsa-crv.md",
       "previousPath": null,
       "status": "added",
-      "patch": "@@ -0,0 +1,5 @@\n+---\n+\"better-auth\": patch\n+---\n+\n+The JWT plugin's JWKS endpoint no longer adds the configured `crv` to RSA keys."
+      "patch": "@@ -0,0 +1,5 @@\n+---\n+\"better-auth\": patch\n+---\n+\n+The JWT plugin's JWKS endpoint no longer adds the configured `crv` to RSA keys.",
+      "additions": 5,
+      "deletions": 0
     },
     {
       "path": "packages/better-auth/src/plugins/jwt/index.ts",
       "previousPath": null,
       "status": "modified",
-      "patch": "@@ -227,17 +227,10 @@ export const jwt = <O extends JwtOptions>(options?: O) => {\n \t\t\t\t\t\treturn key.expiresAt.getTime() + gracePeriod > now;\n \t\t\t\t\t});\n \n-\t\t\t\t\tconst keyPairConfig = options?.jwks?.keyPairConfig;\n-\t\t\t\t\tconst defaultCrv = keyPairConfig\n-\t\t\t\t\t\t? \"crv\" in keyPairConfig\n-\t\t\t\t\t\t\t? (keyPairConfig as { crv: string }).crv\n-\t\t\t\t\t\t\t: undefined\n-\t\t\t\t\t\t: undefined;\n \t\t\t\t\treturn ctx.json({\n \t\t\t\t\t\tkeys: keys.map((keySet) => {\n \t\t\t\t\t\t\treturn {\n \t\t\t\t\t\t\t\talg: getKeyAlg(keySet, options),\n-\t\t\t\t\t\t\t\tcrv: keySet.crv ?? defaultCrv,\n \t\t\t\t\t\t\t\t...JSON.parse(keySet.publicKey),\n \t\t\t\t\t\t\t\tkid: keySet.id,\n \t\t\t\t\t\t\t};"
+      "patch": "@@ -227,17 +227,10 @@ export const jwt = <O extends JwtOptions>(options?: O) => {\n \t\t\t\t\t\treturn key.expiresAt.getTime() + gracePeriod > now;\n \t\t\t\t\t});\n \n-\t\t\t\t\tconst keyPairConfig = options?.jwks?.keyPairConfig;\n-\t\t\t\t\tconst defaultCrv = keyPairConfig\n-\t\t\t\t\t\t? \"crv\" in keyPairConfig\n-\t\t\t\t\t\t\t? (keyPairConfig as { crv: string }).crv\n-\t\t\t\t\t\t\t: undefined\n-\t\t\t\t\t\t: undefined;\n \t\t\t\t\treturn ctx.json({\n \t\t\t\t\t\tkeys: keys.map((keySet) => {\n \t\t\t\t\t\t\treturn {\n \t\t\t\t\t\t\t\talg: getKeyAlg(keySet, options),\n-\t\t\t\t\t\t\t\tcrv: keySet.crv ?? defaultCrv,\n \t\t\t\t\t\t\t\t...JSON.parse(keySet.publicKey),\n \t\t\t\t\t\t\t\tkid: keySet.id,\n \t\t\t\t\t\t\t};",
+      "additions": 0,
+      "deletions": 7
     },
     {
       "path": "packages/better-auth/src/plugins/jwt/jwt.test.ts",
       "previousPath": null,
       "status": "modified",
-      "patch": "@@ -27,6 +27,7 @@ import { inferAdditionalFields } from \"../additional-fields/client\";\n import { jwt } from \".\";\n import { jwtClient } from \"./client\";\n import { createCookieCacheSigner } from \"./cookie-cache\";\n+import { signJWT } from \"./sign\";\n import type { JWKOptions, Jwk, JwtOptions } from \"./types\";\n import { generateExportedKeyPair, toExpJWT } from \"./utils\";\n \n@@ -1115,6 +1116,36 @@ describe(\"jwt - signing algorithm comes from the key\", async () => {\n \t});\n });\n \n+describe(\"jwt - JWKS output\", async () => {\n+\tit(\"publishes RSA keys without the configured crv\", async () => {\n+\t\tconst options = {\n+\t\t\tjwks: {\n+\t\t\t\tkeyPairConfig: { alg: \"EdDSA\", crv: \"Ed25519\" },\n+\t\t\t\tkeyPairConfigs: [{ alg: \"RS256\" }],\n+\t\t\t},\n+\t\t} satisfies JwtOptions;\n+\t\tconst { auth } = await getTestInstance({\n+\t\t\tplugins: [jwt(options)],\n+\t\t});\n+\t\tconst ctx = { context: await auth.$context } as GenericEndpointContext;\n+\t\tawait auth.api.signJWT({ body: { payload: { sub: \"u1\" } } });\n+\t\tawait signJWT(ctx, {\n+\t\t\toptions,\n+\t\t\tpayload: { sub: \"u1\" },\n+\t\t\tsigningAlgorithm: \"RS256\",\n+\t\t});\n+\n+\t\tconst jwks = await auth.api.getJwks();\n+\t\tconst rsaKey = jwks.keys.find((key) => key.kty === \"RSA\");\n+\t\texpect(rsaKey).toMatchObject({ alg: \"RS256\" });\n+\t\texpect(rsaKey).not.toHaveProperty(\"crv\");\n+\t\texpect(jwks.keys.find((key) => key.kty === \"OKP\")).toMatchObject({\n+\t\t\talg: \"EdDSA\",\n+\t\t\tcrv: \"Ed25519\",\n+\t\t});\n+\t});\n+});\n+\n describe(\"jwt - unresolved issuer and audience\", async () => {\n \tconst warn = vi.fn();\n \tconst { auth } = await getTestInstance({"
+      "patch": "@@ -27,6 +27,7 @@ import { inferAdditionalFields } from \"../additional-fields/client\";\n import { jwt } from \".\";\n import { jwtClient } from \"./client\";\n import { createCookieCacheSigner } from \"./cookie-cache\";\n+import { signJWT } from \"./sign\";\n import type { JWKOptions, Jwk, JwtOptions } from \"./types\";\n import { generateExportedKeyPair, toExpJWT } from \"./utils\";\n \n@@ -1115,6 +1116,36 @@ describe(\"jwt - signing algorithm comes from the key\", async () => {\n \t});\n });\n \n+describe(\"jwt - JWKS output\", async () => {\n+\tit(\"publishes RSA keys without the configured crv\", async () => {\n+\t\tconst options = {\n+\t\t\tjwks: {\n+\t\t\t\tkeyPairConfig: { alg: \"EdDSA\", crv: \"Ed25519\" },\n+\t\t\t\tkeyPairConfigs: [{ alg: \"RS256\" }],\n+\t\t\t},\n+\t\t} satisfies JwtOptions;\n+\t\tconst { auth } = await getTestInstance({\n+\t\t\tplugins: [jwt(options)],\n+\t\t});\n+\t\tconst ctx = { context: await auth.$context } as GenericEndpointContext;\n+\t\tawait auth.api.signJWT({ body: { payload: { sub: \"u1\" } } });\n+\t\tawait signJWT(ctx, {\n+\t\t\toptions,\n+\t\t\tpayload: { sub: \"u1\" },\n+\t\t\tsigningAlgorithm: \"RS256\",\n+\t\t});\n+\n+\t\tconst jwks = await auth.api.getJwks();\n+\t\tconst rsaKey = jwks.keys.find((key) => key.kty === \"RSA\");\n+\t\texpect(rsaKey).toMatchObject({ alg: \"RS256\" });\n+\t\texpect(rsaKey).not.toHaveProperty(\"crv\");\n+\t\texpect(jwks.keys.find((key) => key.kty === \"OKP\")).toMatchObject({\n+\t\t\talg: \"EdDSA\",\n+\t\t\tcrv: \"Ed25519\",\n+\t\t});\n+\t});\n+});\n+\n describe(\"jwt - unresolved issuer and audience\", async () => {\n \tconst warn = vi.fn();\n \tconst { auth } = await getTestInstance({",
+      "additions": 31,
+      "deletions": 0
     }
   ]
 }

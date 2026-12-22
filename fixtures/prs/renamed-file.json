@@ -15,13 +15,17 @@
       "path": ".github/skills/code-review/SKILL.md",
       "previousPath": ".github/skills/cli-code-reviewer/SKILL.md",
       "status": "renamed",
-      "patch": "@@ -1,5 +1,5 @@\n ---\n-name: cli-code-reviewer\n+name: code-review\n description: Reviews GitHub CLI (gh) pull requests against codebase conventions\n ---\n "
+      "patch": "@@ -1,5 +1,5 @@\n ---\n-name: cli-code-reviewer\n+name: code-review\n description: Reviews GitHub CLI (gh) pull requests against codebase conventions\n ---\n ",
+      "additions": 1,
+      "deletions": 1
     },
     {
       "path": "AGENTS.md",
       "previousPath": null,
       "status": "modified",
-      "patch": "@@ -191,7 +191,7 @@ Read [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) and\n \n ## Code Review\n \n-Review pull requests with the [`cli-code-reviewer` skill](.github/skills/cli-code-reviewer/SKILL.md).\n+Review pull requests with the [`code-review` skill](.github/skills/code-review/SKILL.md).\n \n ## Tech Debt\n "
+      "patch": "@@ -191,7 +191,7 @@ Read [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) and\n \n ## Code Review\n \n-Review pull requests with the [`cli-code-reviewer` skill](.github/skills/cli-code-reviewer/SKILL.md).\n+Review pull requests with the [`code-review` skill](.github/skills/code-review/SKILL.md).\n \n ## Tech Debt\n ",
+      "additions": 1,
+      "deletions": 1
     }
   ]
 }

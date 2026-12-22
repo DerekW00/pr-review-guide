@@ -15,19 +15,25 @@
       "path": ".server-changes/index-personal-access-token-user-id.md",
       "previousPath": null,
       "status": "added",
-      "patch": "@@ -0,0 +1,6 @@\n+---\n+area: webapp\n+type: improvement\n+---\n+\n+Speed up personal access token lookups by indexing them on their owner"
+      "patch": "@@ -0,0 +1,6 @@\n+---\n+area: webapp\n+type: improvement\n+---\n+\n+Speed up personal access token lookups by indexing them on their owner",
+      "additions": 6,
+      "deletions": 0
     },
     {
       "path": "internal-packages/database/prisma/migrations/20260812140000_add_personal_access_token_user_id_index/migration.sql",
       "previousPath": null,
       "status": "added",
-      "patch": "@@ -0,0 +1 @@\n+CREATE INDEX CONCURRENTLY IF NOT EXISTS \"PersonalAccessToken_userId_idx\" ON \"public\".\"PersonalAccessToken\"(\"userId\");"
+      "patch": "@@ -0,0 +1 @@\n+CREATE INDEX CONCURRENTLY IF NOT EXISTS \"PersonalAccessToken_userId_idx\" ON \"public\".\"PersonalAccessToken\"(\"userId\");",
+      "additions": 1,
+      "deletions": 0
     },
     {
       "path": "internal-packages/database/prisma/schema.prisma",
       "previousPath": null,
       "status": "modified",
-      "patch": "@@ -155,6 +155,8 @@ model PersonalAccessToken {\n   updatedAt DateTime @updatedAt\n \n   authorizationCodes AuthorizationCode[]\n+\n+  @@index([userId])\n }\n \n enum OrganizationAccessTokenType {"
+      "patch": "@@ -155,6 +155,8 @@ model PersonalAccessToken {\n   updatedAt DateTime @updatedAt\n \n   authorizationCodes AuthorizationCode[]\n+\n+  @@index([userId])\n }\n \n enum OrganizationAccessTokenType {",
+      "additions": 2,
+      "deletions": 0
     }
   ]
 }

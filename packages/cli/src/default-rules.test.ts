@@ -8,7 +8,7 @@ const pack = parseRulePack(
 
 function areas(path: string, ...lines: string[]): string[] {
   const patch = lines.length === 0 ? null : [`@@ -1,9 +1,9 @@`, ...lines].join("\n");
-  const file: ChangedFile = { path, previousPath: null, status: "modified", patch };
+  const file: ChangedFile = { path, previousPath: null, status: "modified", patch, additions: 0, deletions: 0 };
   return [...new Set(matchRules([file], parseFile(file), pack).map((hit) => hit.area))];
 }
 

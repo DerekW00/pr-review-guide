@@ -13,7 +13,7 @@ import {
 import type { ChangedFile } from "./types.js";
 
 function file(patch: string | null): ChangedFile {
-  return { path: "src/a.ts", previousPath: null, status: "modified", patch };
+  return { path: "src/a.ts", previousPath: null, status: "modified", patch, additions: 0, deletions: 0 };
 }
 
 describe("parseFile", () => {

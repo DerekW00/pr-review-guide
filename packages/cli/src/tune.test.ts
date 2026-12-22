@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEPTHS, parseRulePack, parseSections, triage, type AreaHit, type PrInfo } from "@prg/core";
+import { DEPTHS, parseRulePack, triage, type AreaHit, type PrInfo } from "@prg/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GhError, type Runner } from "./gh.js";
 import { runTune } from "./tune.js";
@@ -15,14 +15,6 @@ const fixtures = readdirSync(prsDir).map(
 const defaultRulesPath = fileURLToPath(new URL("rules/default.json", root));
 
 const titleOf = (pr: PrInfo) => `Secret title of change ${pr.ref.number}`;
-
-function changedLines(patch: string | null) {
-  const sections = parseSections(patch ?? "");
-  return {
-    additions: sections.reduce((sum, section) => sum + section.added.length, 0),
-    deletions: sections.reduce((sum, section) => sum + section.removed.length, 0),
-  };
-}
 
 function fakeGh(prs: readonly PrInfo[], reported: (pr: PrInfo) => number = (pr) => pr.files.length): Runner {
   return async (args) => {
@@ -50,7 +42,8 @@ function fakeGh(prs: readonly PrInfo[], reported: (pr: PrInfo) => number = (pr) 
               ...(file.previousPath === null ? {} : { previous_filename: file.previousPath }),
               status: file.status,
               ...(file.patch === null ? {} : { patch: file.patch }),
-              ...changedLines(file.patch),
+              additions: file.additions,
+              deletions: file.deletions,
             }))
           : {
               title: titleOf(pr),
@@ -153,7 +146,7 @@ describe("runTune", () => {
     const large = (number: number, path: string): PrInfo => ({
       ...docs(),
       ref: { ...docs().ref, number },
-      files: [{ path, previousPath: null, status: "modified", patch: `@@ -1,0 +1,900 @@\n${lines}` }],
+      files: [{ path, previousPath: null, status: "modified", patch: `@@ -1,0 +1,900 @@\n${lines}`, additions: 900, deletions: 0 }],
     });
     const { text } = await tune(fakeGh([docs(), large(1, "src/a.ts"), large(2, "Dockerfile")]));
     expect(depthRows(text).map((row) => row.units)).toEqual([1, 0, 1, 1]);

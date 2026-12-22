@@ -6,7 +6,7 @@ import { RETRY_LINES, RETRY_RULE, SQL_RULE } from "./rules.fixtures.js";
 import type { ChangedFile } from "./types.js";
 
 function file(path: string, patch: string | null): ChangedFile {
-  return { path, previousPath: null, status: "modified", patch };
+  return { path, previousPath: null, status: "modified", patch, additions: 0, deletions: 0 };
 }
 
 function match(files: ChangedFile[], ...rules: object[]) {

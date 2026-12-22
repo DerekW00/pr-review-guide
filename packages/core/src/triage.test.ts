@@ -5,7 +5,18 @@ import { DEPTHS, type AreaHit, type ChangedFile, type MatchLabel } from "./types
 
 function file(path: string, added: number): ChangedFile {
   const body = Array.from({ length: added }, (_, i) => `+line ${i}`).join("\n");
-  return { path, previousPath: null, status: "modified", patch: `@@ -1,0 +1,${added} @@\n${body}` };
+  return {
+    path,
+    previousPath: null,
+    status: "modified",
+    patch: `@@ -1,0 +1,${added} @@\n${body}`,
+    additions: added,
+    deletions: 0,
+  };
+}
+
+function unshown(path: string, additions: number): ChangedFile {
+  return { path, previousPath: null, status: "modified", patch: null, additions, deletions: 0 };
 }
 
 function hit(area: string, label: MatchLabel, path = "src/a.ts"): AreaHit {
@@ -81,10 +92,23 @@ describe("triage", () => {
   );
 
   it("lists a file with no patch text as not checked", () => {
-    const binary: ChangedFile = { path: "logo.png", previousPath: null, status: "added", patch: null };
+    const binary = unshown("logo.png", 0);
     const result = run([binary], []);
     expect(result.notChecked).toHaveLength(1);
     expect(result.notChecked[0]).toContain("logo.png");
+  });
+
+  it("rates a source file with no patch text by the line counts of the file", () => {
+    const result = run([unshown("src/a.ts", 5000)], []);
+    expect(result.depth).toBe("Deep");
+    expect(result.timeBand).toEqual({ lowMinutes: 750, highMinutes: 1500 });
+  });
+
+  it.each([
+    ["a binary file", "logo.png", 0],
+    ["a lock file", "pnpm-lock.yaml", 5000],
+  ])("keeps %s with no patch text at Skim", (_, path, additions) => {
+    expect(run([unshown(path, additions)], []).depth).toBe("Skim");
   });
 
   it("never lowers the depth when a hit is added", () => {

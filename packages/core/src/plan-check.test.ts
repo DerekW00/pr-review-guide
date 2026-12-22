@@ -4,7 +4,7 @@ import { defaultStops, NOT_PLACED_STOP_ID, planCheck } from "./plan-check.js";
 import type { AreaHit, ChangedFile, Stop } from "./types.js";
 
 function file(path: string, patch: string): ChangedFile {
-  return { path, previousPath: null, status: "modified", patch };
+  return { path, previousPath: null, status: "modified", patch, additions: 0, deletions: 0 };
 }
 
 const SAME = "@@ -1,0 +1,1 @@\n+const x = 1;";

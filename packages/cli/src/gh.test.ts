@@ -234,9 +234,9 @@ describe("loadPr", () => {
         createdAt: "2026-01-01T00:00:00Z",
         mergedAt: "2026-01-02T00:00:00Z",
         files: [
-          { path: "a.ts", previousPath: null, status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" },
-          { path: "new.ts", previousPath: "old.ts", status: "renamed", patch: null },
-          { path: "copy.ts", previousPath: null, status: "added", patch: "@@ -1 +1 @@\n-a\n+b" },
+          { path: "a.ts", previousPath: null, status: "modified", patch: "@@ -1 +1 @@\n-a\n+b", additions: 1, deletions: 1 },
+          { path: "new.ts", previousPath: "old.ts", status: "renamed", patch: null, additions: 0, deletions: 0 },
+          { path: "copy.ts", previousPath: null, status: "added", patch: "@@ -1 +1 @@\n-a\n+b", additions: 1, deletions: 1 },
         ],
       },
     });

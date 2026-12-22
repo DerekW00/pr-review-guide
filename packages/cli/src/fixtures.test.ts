@@ -46,6 +46,8 @@ describe("public PR fixtures", () => {
         previousPath: file.status === "renamed" ? text : null,
         status: expect.stringMatching(/^(added|modified|removed|renamed)$/),
         patch: file.patch === null ? null : text,
+        additions: expect.any(Number),
+        deletions: expect.any(Number),
       })),
     });
 
