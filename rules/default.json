@@ -21,7 +21,7 @@
     {
       "id": "auth-code",
       "area": "auth",
-      "label": "Likely",
+      "label": "Confirmed",
       "reason": "Sign-in or permission code changed",
       "addedLine": "\\b(jwt|verifyToken|verifySignature|hasPermission|requireAuth|isAdmin|bcrypt|argon2|setCookie)\\b",
       "removedLine": "\\b(jwt|verifyToken|verifySignature|hasPermission|requireAuth|isAdmin|bcrypt|argon2|setCookie)\\b"
@@ -39,7 +39,7 @@
     {
       "id": "money-code",
       "area": "money",
-      "label": "Likely",
+      "label": "Confirmed",
       "reason": "Charge, refund or invoice code changed",
       "addedLine": "\\b(stripe|paymentIntents?|chargeCard|chargeCustomer|createCharge|createRefund|createInvoice|createSubscription)\\b",
       "removedLine": "\\b(stripe|paymentIntents?|chargeCard|chargeCustomer|createCharge|createRefund|createInvoice|createSubscription)\\b"
