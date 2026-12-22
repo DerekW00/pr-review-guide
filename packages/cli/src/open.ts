@@ -1,0 +1,31 @@
+import type { PrRef } from "@prg/core";
+import { UserError } from "./errors.js";
+import { startServer, type RunningServer } from "./server.js";
+import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
+import { readStaticFiles } from "./static-files.js";
+import type { Workbench } from "./workbench.js";
+
+export function pageUrl({ origin, token }: RunningServer, ref: PrRef | null): string {
+  const unit = ref ? `&unit=${encodeURIComponent(`${ref.owner}/${ref.repo}#${ref.number}`)}` : "";
+  return `${origin}/#token=${token}${unit}`;
+}
+
+export async function openServer({
+  workbench,
+  webDir,
+  configDir,
+  ref,
+}: {
+  workbench: Workbench;
+  webDir: string;
+  configDir: string;
+  ref: PrRef | null;
+}): Promise<{ url: string; server: RunningServer }> {
+  const files = await readStaticFiles(webDir);
+  if (!files.has("/")) throw new UserError("The page is not built. Run: pnpm build");
+  if (ref && recordDirFor(await readSettings(configDir), ref) === null) {
+    throw noRecordLocation(configDir, ref);
+  }
+  const server = await startServer(workbench, files);
+  return { url: pageUrl(server, ref), server };
+}
