@@ -47,6 +47,18 @@ describe("renderRecordPage", () => {
     expect(text).not.toContain("explained");
   });
 
+  it.each([
+    ["gap", [gap, selfMarked, gap], "gap on 2026-12-22 at commit aaa111"],
+    ["explained", [selfMarked, gap, selfMarked], "explained on 2026-12-22 at commit aaa111"],
+  ])("ends on %s when a mark returns to an earlier word", (_, events, last) => {
+    expect(partLines(page(...events))[0]?.endsWith(`; ${last}`)).toBe(true);
+    expect(partLines(page(...events))[0]?.split("; ")).toHaveLength(3);
+  });
+
+  it("writes a mark repeated in a row once", () => {
+    expect(partLines(page(gap, gap))).toEqual(["- #7 `src/retry.ts` lines 10-13: gap on 2026-12-22 at commit aaa111"]);
+  });
+
   it("gives the lines of the last mark, not of a later view", () => {
     const moved = { ...shown, commit: "bbb222", range: { start: 90, count: 4 } };
     expect(partLines(page(selfMarked, moved))).toEqual([

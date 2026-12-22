@@ -40,7 +40,10 @@ function partLine(events: readonly [PartEvent, ...PartEvent[]]): string {
   const latest = marked.at(-1) ?? events.at(-1) ?? events[0];
   const { pr, path, range } = latest;
   const history = marked.length
-    ? [...new Set(marked.map((event) => `${markWord(event)} ${when(event)}`))].join("; ")
+    ? marked
+        .map((event) => `${markWord(event)} ${when(event)}`)
+        .filter((entry, index, all) => entry !== all[index - 1])
+        .join("; ")
     : `shown, no mark ${when(latest)}`;
   const end = range.start + Math.max(range.count - 1, 0);
   return `- #${pr} ${codeSpan(path)} lines ${range.start}-${end}: ${history}`;
