@@ -20,7 +20,7 @@
 - Rules live in `rules/` (default pack) and in the owner's config folder (private file per repository). Nothing is read from a reviewed repository.
 - Test fixtures come from public or personal repositories only. No work repository data in this repository.
 - No code comments except license headers and public API contracts.
-- Commit only when the owner has said to commit. Until then, skip the commit steps and say so.
+- Local commits after each task are approved by the owner (2026-12-22). No remote, no push, no AI credit line in a commit message.
 
 ## Review Focus
 
