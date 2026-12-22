@@ -1,0 +1,14 @@
+# Fixtures
+
+`prs/` holds merged public pull requests as `PrInfo` JSON, fetched from the GitHub REST API. The patch text belongs to the projects below and stays under their licenses.
+
+| File | Source | License | Copyright |
+| --- | --- | --- | --- |
+| `sql-migration.json` | https://github.com/triggerdotdev/trigger.dev/pull/4588 | [Apache-2.0](https://github.com/triggerdotdev/trigger.dev/blob/main/LICENSE) | 2023 Trigger.dev |
+| `ci-workflow.json` | https://github.com/honojs/hono/pull/5670 | [MIT](https://github.com/honojs/hono/blob/main/LICENSE) | 2021-present Yusuke Wada and Hono contributors |
+| `docs-only.json` | https://github.com/honojs/hono/pull/5527 | [MIT](https://github.com/honojs/hono/blob/main/LICENSE) | 2021-present Yusuke Wada and Hono contributors |
+| `renamed-file.json` | https://github.com/cli/cli/pull/14116 | [MIT](https://github.com/cli/cli/blob/trunk/LICENSE) | 2019 GitHub Inc. |
+| `stack-bottom-auth.json` | https://github.com/better-auth/better-auth/pull/13094 | [MIT](https://github.com/better-auth/better-auth/blob/main/LICENSE.md) | 2024-present Bereket Engida |
+| `stack-top.json` | https://github.com/better-auth/better-auth/pull/13095 | [MIT](https://github.com/better-auth/better-auth/blob/main/LICENSE.md) | 2024-present Bereket Engida |
+
+`stack-bottom-auth.json` is both the auth change and the lower layer of the two-PR stack: `stack-top.json` has its head branch as base branch.

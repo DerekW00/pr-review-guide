@@ -1,0 +1,27 @@
+{
+  "ref": {
+    "owner": "honojs",
+    "repo": "hono",
+    "number": 5527
+  },
+  "headBranch": "docs/readme-contributing",
+  "baseBranch": "main",
+  "headSha": "edcb43fa43a45629f07d67197c82bfb13088e8b4",
+  "state": "merged",
+  "createdAt": "2026-10-05T09:28:23Z",
+  "mergedAt": "2026-10-05T09:29:52Z",
+  "files": [
+    {
+      "path": "README.md",
+      "previousPath": null,
+      "status": "modified",
+      "patch": "@@ -63,9 +63,9 @@ The migration guide is available on [docs/MIGRATION.md](docs/MIGRATION.md).\n Contributions Welcome! You can contribute in the following ways.\n \n - Create an Issue - Propose a new feature. Report a bug.\n-- Pull Request - Fix a bug or typo. Refactor the code.\n-- Create third-party middleware - See [Third-party middleware](docs/CONTRIBUTING.md#third-party-middleware).\n+- Build middleware and libraries - Grow the Hono ecosystem.\n - Share - Share your thoughts on the Blog, X, and others.\n+- Sponsor - Support the maintainers through GitHub Sponsors: [@yusukebe](https://github.com/sponsors/yusukebe) and [@usualoma](https://github.com/sponsors/usualoma).\n - Make your application - Please try to use Hono.\n \n For more details, see [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)."
+    },
+    {
+      "path": "docs/CONTRIBUTING.md",
+      "previousPath": null,
+      "status": "modified",
+      "patch": "@@ -3,7 +3,7 @@\n Contributions Welcome! We will be glad for your help.\n You can contribute in the following ways.\n \n-- Create an Issue - Propose a new feature. Report a bug. Point out a typo.\n+- Create an Issue - Propose a new feature. Report a bug.\n - Build middleware and libraries - Grow the Hono ecosystem.\n - Share - Share your thoughts on the Blog, X, and others.\n - Sponsor - Support the maintainers through GitHub Sponsors: [@yusukebe](https://github.com/sponsors/yusukebe) and [@usualoma](https://github.com/sponsors/usualoma)."
+    }
+  ]
+}

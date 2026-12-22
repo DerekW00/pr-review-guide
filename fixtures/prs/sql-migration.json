@@ -1,0 +1,33 @@
+{
+  "ref": {
+    "owner": "triggerdotdev",
+    "repo": "trigger.dev",
+    "number": 4588
+  },
+  "headBranch": "feature/tri-13172-personalaccesstoken-lookups-by-userid-scan-tens-of-thousands",
+  "baseBranch": "main",
+  "headSha": "d8145db6582298beb3e163aaaa17008ef9262bd2",
+  "state": "merged",
+  "createdAt": "2026-08-12T12:35:29Z",
+  "mergedAt": "2026-08-12T13:04:02Z",
+  "files": [
+    {
+      "path": ".server-changes/index-personal-access-token-user-id.md",
+      "previousPath": null,
+      "status": "added",
+      "patch": "@@ -0,0 +1,6 @@\n+---\n+area: webapp\n+type: improvement\n+---\n+\n+Speed up personal access token lookups by indexing them on their owner"
+    },
+    {
+      "path": "internal-packages/database/prisma/migrations/20260812140000_add_personal_access_token_user_id_index/migration.sql",
+      "previousPath": null,
+      "status": "added",
+      "patch": "@@ -0,0 +1 @@\n+CREATE INDEX CONCURRENTLY IF NOT EXISTS \"PersonalAccessToken_userId_idx\" ON \"public\".\"PersonalAccessToken\"(\"userId\");"
+    },
+    {
+      "path": "internal-packages/database/prisma/schema.prisma",
+      "previousPath": null,
+      "status": "modified",
+      "patch": "@@ -155,6 +155,8 @@ model PersonalAccessToken {\n   updatedAt DateTime @updatedAt\n \n   authorizationCodes AuthorizationCode[]\n+\n+  @@index([userId])\n }\n \n enum OrganizationAccessTokenType {"
+    }
+  ]
+}
