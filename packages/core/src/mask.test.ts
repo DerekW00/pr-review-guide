@@ -23,6 +23,7 @@ describe("maskLine", () => {
     ["ts", "a('x\\'retry') + b", "a(' ') + b"],
     ["ts", "go(`retry ${attempt(\"retry\")} retry`)", "go(` ${attempt(\" \")} `)"],
     ["ts", "const q = `retry", "const q = `"],
+    ["ts", "const u = `a ${x ? `retry` : ''} b`;", "const u = ` ${x ? ` ` : ''} `;"],
     ["tsx", "<p>Don't</p>{retry()}", "<p>Don't</p>{retry()}"],
     ["js", "s.replace(/\\/\\//g, retry)", "s.replace(/\\/\\//g, retry)"],
     ["js", "s.split(/['\"]/).map(retry) // x", "s.split(/['\"]/).map(retry)"],
