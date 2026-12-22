@@ -168,6 +168,10 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
     }
   }
 
+  function hold(loaded: LoadedUnit): void {
+    for (const member of refsOf(loaded.triaged)) held.set(refKey(member), loaded);
+  }
+
   async function load(ref: PrRef): Promise<LoadedUnit> {
     const packFor = packLoader(await readBasePack(), configDir);
     const wanted = refKey(ref);
@@ -179,9 +183,7 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
     const fresh = await Promise.all(members.map((member) => loadPr(run, member)));
     const triaged = (await triageUnits(fresh, packFor)).find(holdsRef);
     if (!triaged) throw new Error(`no unit holds ${wanted}`);
-    const loaded = { triaged, threads: await Promise.all(refsOf(triaged).map(threadsOf)) };
-    for (const member of refsOf(triaged)) held.set(refKey(member), loaded);
-    return loaded;
+    return { triaged, threads: await Promise.all(refsOf(triaged).map(threadsOf)) };
   }
 
   async function current(ref: PrRef): Promise<LoadedUnit> {
@@ -205,6 +207,7 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
     const { path, history } = recordOf(await readRecords(dir), dir, triaged);
     const view = buildUnitView(triaged, threads, history);
     const added = newEvents(action, triaged, view, unitEvents(triaged, history), localIso(now()));
+    hold(loaded);
     if (added.length === 0) return view;
     await appendEvents(path, added);
     const after = [...history, ...added];
@@ -240,7 +243,9 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
 
     async unit(ref) {
       const dir = await recordDirOf(ref);
-      const { triaged, threads } = await load(ref);
+      const loaded = await load(ref);
+      hold(loaded);
+      const { triaged, threads } = loaded;
       return buildUnitView(triaged, threads, recordOf(await readRecords(dir), dir, triaged).history);
     },
 

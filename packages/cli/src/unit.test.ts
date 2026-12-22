@@ -299,6 +299,21 @@ describe("act", () => {
     expect(text()).toBe(before);
   });
 
+  it.each([
+    ["mark", (hunk: HunkView) => mark(hunk, "explained"), "Reload the page"],
+    ["close", (): UnitAction => ({ action: "close", endState: "can_explain" }), "Still open"],
+  ])("keeps the unit of the page after a refused %s", async (_, refused, message) => {
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    const hunk = hunkIn(view, 13094, "sign.ts");
+    push(13094, changedPatch, "sign.ts");
+    await expect(bench.act(TOP, refused(hunk))).rejects.toThrow(message);
+    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
+    expect(events()).toContainEqual(
+      expect.objectContaining({ type: "stop_shown", commit: view.layers[0]?.commit, ...hunk.part }),
+    );
+  });
+
   it("accepts an unchanged hunk after a rebase", async () => {
     const bench = workbench();
     const hunk = hunkIn(await bench.unit(TOP), 13094, "sign.ts");
