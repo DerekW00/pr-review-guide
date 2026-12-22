@@ -21,6 +21,7 @@ describe("matchRules", () => {
         label: "Likely",
         path: "src/a.ts",
         line: 12,
+        side: "new",
         ruleId: "retry",
         reason: "Retry behavior changed",
       },
@@ -30,7 +31,10 @@ describe("matchRules", () => {
   it("cites the line in the new file for added lines and in the old file for removed lines", () => {
     const rule = { ...RETRY_RULE, addedLine: "return 2", removedLine: "return 1" };
 
-    expect(match([file("src/a.ts", TWO_HUNKS)], rule).map((hit) => hit.line)).toEqual([11, 10]);
+    expect(match([file("src/a.ts", TWO_HUNKS)], rule).map(({ line, side }) => [line, side])).toEqual([
+      [11, "new"],
+      [10, "old"],
+    ]);
   });
 
   it("gives one hit at line 0 for each file that a path rule matches", () => {
@@ -40,9 +44,9 @@ describe("matchRules", () => {
       file("src/sql.ts", null),
     ];
 
-    expect(match(files, SQL_RULE).map(({ path, line, label }) => [path, line, label])).toEqual([
-      ["db/migrations/001.sql", 0, "Confirmed"],
-      ["top.sql", 0, "Confirmed"],
+    expect(match(files, SQL_RULE).map(({ path, line, side, label }) => [path, line, side, label])).toEqual([
+      ["db/migrations/001.sql", 0, "file", "Confirmed"],
+      ["top.sql", 0, "file", "Confirmed"],
     ]);
   });
 

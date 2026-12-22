@@ -40,8 +40,8 @@ function oneBelow(depth: Depth): Depth {
   return depth === "Deep" ? "Standard" : depth;
 }
 
-function depthOfHit(hit: AreaHit, areaDepths: Readonly<Record<string, Depth>>): Depth {
-  const base = areaDepths[hit.area] ?? UNKNOWN_AREA_DEPTH;
+export function hitDepth(hit: AreaHit, areaDepths?: Readonly<Record<string, Depth>>): Depth {
+  const base = areaDepths?.[hit.area] ?? BUILT_IN_AREA_DEPTHS[hit.area] ?? UNKNOWN_AREA_DEPTH;
   if (hit.label === "Confirmed") return base;
   if (hit.label === "Likely") return oneBelow(base);
   return "Skim";
@@ -74,8 +74,7 @@ export function triage(
   areaDepths?: Readonly<Record<string, Depth>>,
 ): Triage {
   const lines = changedLogicLines(files);
-  const depths = { ...BUILT_IN_AREA_DEPTHS, ...areaDepths };
-  const depth = hits.map((hit) => depthOfHit(hit, depths)).reduce(maxDepth, depthOfSize(lines));
+  const depth = hits.map((hit) => hitDepth(hit, areaDepths)).reduce(maxDepth, depthOfSize(lines));
   const notChecked = files
     .filter((f) => f.patch === null)
     .map((f) => `${f.path}: no patch text from GitHub (binary, too large, or a rename with no change)`);

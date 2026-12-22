@@ -417,7 +417,7 @@ describe("rules/default.json areaDepths", () => {
       "tests-weakened": "Deep",
     });
     for (const area of Object.keys(areaDepths ?? {})) {
-      const hit: AreaHit = { area, label: "Confirmed", path: "a", line: 0, ruleId: "r", reason: "x" };
+      const hit: AreaHit = { area, label: "Confirmed", path: "a", line: 0, side: "file", ruleId: "r", reason: "x" };
       expect(triage([], [], [hit]).depth).toBe(areaDepths?.[area]);
     }
   });

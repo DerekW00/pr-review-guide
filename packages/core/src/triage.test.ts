@@ -20,7 +20,7 @@ function unshown(path: string, additions: number): ChangedFile {
 }
 
 function hit(area: string, label: MatchLabel, path = "src/a.ts"): AreaHit {
-  return { area, label, path, line: 1, ruleId: `${area}-rule`, reason: "test" };
+  return { area, label, path, line: 1, side: "new", ruleId: `${area}-rule`, reason: "test" };
 }
 
 function run(files: ChangedFile[], hits: AreaHit[]) {

@@ -63,11 +63,14 @@ export interface Hunk {
   readonly occurrence: number;
 }
 
+export type HitSide = "old" | "new" | "file";
+
 export interface AreaHit {
   readonly area: string;
   readonly label: MatchLabel;
   readonly path: string;
   readonly line: number;
+  readonly side: HitSide;
   readonly ruleId: string;
   readonly reason: string;
 }

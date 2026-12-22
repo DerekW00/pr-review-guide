@@ -65,18 +65,24 @@ function lineHits(rule: Rule, file: ChangedFile, hunks: readonly Hunk[]): AreaHi
 
   return sections.flatMap((section) =>
     [
-      { regex: rule.addedLine, lines: section.added },
-      { regex: rule.removedLine, lines: section.removed },
-    ].flatMap(({ regex, lines }) =>
+      { regex: rule.addedLine, lines: section.added, side: "new" as const },
+      { regex: rule.removedLine, lines: section.removed, side: "old" as const },
+    ].flatMap(({ regex, lines, side }) =>
       lines
         .filter(({ text }) => regex?.test(maskLine(text, ext)))
-        .map(({ line }) => hit(rule, label, file.path, line)),
+        .map(({ line }) => hit(rule, label, file.path, line, side)),
     ),
   );
 }
 
-function hit(rule: Rule, label: AreaHit["label"], path: string, line: number): AreaHit {
-  return { area: rule.area, label, path, line, ruleId: rule.id, reason: rule.reason };
+function hit(
+  rule: Rule,
+  label: AreaHit["label"],
+  path: string,
+  line: number,
+  side: AreaHit["side"],
+): AreaHit {
+  return { area: rule.area, label, path, line, side, ruleId: rule.id, reason: rule.reason };
 }
 
 export function matchRules(
@@ -90,7 +96,7 @@ export function matchRules(
       .flatMap((rule) =>
         rule.addedLine || rule.removedLine
           ? lineHits(rule, file, hunks)
-          : [hit(rule, rule.label, file.path, 0)],
+          : [hit(rule, rule.label, file.path, 0, "file")],
       ),
   );
 }

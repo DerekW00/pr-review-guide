@@ -1,5 +1,13 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { matchRules, parseFile, parseRulePack, type PrInfo } from "@prg/core";
+import {
+  defaultStops,
+  matchRules,
+  NOT_PLACED_STOP_ID,
+  parseFile,
+  parseRulePack,
+  planCheck,
+  type PrInfo,
+} from "@prg/core";
 import { describe, expect, it } from "vitest";
 
 const root = new URL("../../../", import.meta.url);
@@ -55,6 +63,22 @@ describe("public PR fixtures", () => {
     expect(hunks.length).toBeGreaterThan(0);
     const hits = matchRules([...pr.files], hunks, pack);
     expect([...new Set(hits.map((hit) => hit.area))]).toEqual(areas);
+    expect(planCheck(hunks, defaultStops(hunks, hits, pack.areaDepths))).toEqual({ ok: true });
+  });
+
+  it("gives the auth stop only the hunk that was hit", () => {
+    const pr = load("stack-bottom-auth");
+    const hunks = pr.files.flatMap(parseFile);
+    const stops = defaultStops(hunks, matchRules([...pr.files], hunks, pack), pack.areaDepths);
+
+    expect(stops.map((stop) => [stop.id, stop.hunks.length])).toEqual([
+      ["auth", 1],
+      [NOT_PLACED_STOP_ID, 16],
+    ]);
+    const [key] = stops[0]!.hunks;
+    const hunk = hunks.find((h) => h.contentHash === key!.contentHash)!;
+    expect(hunk.path.endsWith("multi-alg.test.ts")).toBe(true);
+    expect(hunk.newRange.start).toBe(430);
   });
 
   it("keeps a renamed file", () => {

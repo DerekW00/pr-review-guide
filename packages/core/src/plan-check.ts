@@ -1,5 +1,14 @@
 import { hunkKey } from "./diff.js";
-import type { AreaHit, Hunk, HunkKey, PlanCheckResult, Stop } from "./types.js";
+import { hitDepth } from "./triage.js";
+import {
+  DEPTHS,
+  type AreaHit,
+  type Depth,
+  type Hunk,
+  type HunkKey,
+  type PlanCheckResult,
+  type Stop,
+} from "./types.js";
 
 export const NOT_PLACED_STOP_ID = "not-placed";
 
@@ -29,19 +38,59 @@ export function planCheck(hunks: readonly Hunk[], stops: readonly Stop[]): PlanC
     : { ok: false, missing, duplicated };
 }
 
-export function defaultStops(hunks: readonly Hunk[], hits: readonly AreaHit[]): Stop[] {
-  const areaOfPath = new Map<string, string>();
-  for (const hit of hits) {
-    if (hit.label !== "Possible" && !areaOfPath.has(hit.path)) areaOfPath.set(hit.path, hit.area);
+interface Placement {
+  readonly area: string;
+  readonly rank: number;
+}
+
+interface Group {
+  readonly id: string;
+  rank: number;
+  firstPath: string;
+  readonly keys: HunkKey[];
+}
+
+function compareText(a: string, b: string): number {
+  if (a === b) return 0;
+  return a < b ? -1 : 1;
+}
+
+function holds(hunk: Hunk, { path, side, line }: AreaHit): boolean {
+  if (path !== hunk.path) return false;
+  if (side === "file") return true;
+  const { start, count } = side === "old" ? hunk.oldRange : hunk.newRange;
+  return line >= start && line < start + count;
+}
+
+function placementOf(
+  hunk: Hunk,
+  hits: readonly AreaHit[],
+  areaDepths: Readonly<Record<string, Depth>> | undefined,
+): Placement {
+  const [best] = hits
+    .filter((hit) => hit.label !== "Possible" && holds(hunk, hit))
+    .map((hit) => ({ area: hit.area, rank: DEPTHS.indexOf(hitDepth(hit, areaDepths)) }))
+    .sort((a, b) => b.rank - a.rank || compareText(a.area, b.area));
+  return best ?? { area: NOT_PLACED_STOP_ID, rank: -1 };
+}
+
+export function defaultStops(
+  hunks: readonly Hunk[],
+  hits: readonly AreaHit[],
+  areaDepths?: Readonly<Record<string, Depth>>,
+): Stop[] {
+  const groups = new Map<string, Group>();
+  for (const hunk of hunks) {
+    const { area, rank } = placementOf(hunk, hits, areaDepths);
+    const group = groups.get(area) ?? { id: area, rank, firstPath: hunk.path, keys: [] };
+    group.rank = Math.max(group.rank, rank);
+    if (compareText(hunk.path, group.firstPath) < 0) group.firstPath = hunk.path;
+    group.keys.push(hunkKey(hunk));
+    groups.set(area, group);
   }
-  const byStop = new Map<string, HunkKey[]>();
-  for (const h of hunks) {
-    const id = areaOfPath.get(h.path) ?? NOT_PLACED_STOP_ID;
-    byStop.set(id, [...(byStop.get(id) ?? []), hunkKey(h)]);
-  }
-  return [...byStop.entries()]
-    .sort(([a], [b]) => Number(a === NOT_PLACED_STOP_ID) - Number(b === NOT_PLACED_STOP_ID))
-    .map(([id, keys]) => ({
+  return [...groups.values()]
+    .sort((a, b) => b.rank - a.rank || compareText(a.firstPath, b.firstPath) || compareText(a.id, b.id))
+    .map(({ id, keys }) => ({
       id,
       title: id === NOT_PLACED_STOP_ID ? "Not placed by a rule" : id,
       hunks: keys,
