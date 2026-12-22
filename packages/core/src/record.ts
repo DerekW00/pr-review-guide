@@ -24,6 +24,8 @@ const partKeyFields = {
   occurrence: z.number().int().nonnegative(),
 };
 
+export const overrideReason = z.string().regex(/^.*\S.*$/);
+
 export const PartKey = z.strictObject(partKeyFields);
 export type PartKey = z.infer<typeof PartKey>;
 
@@ -52,7 +54,7 @@ export const RecordEvent = z.discriminatedUnion("type", [
     type: z.literal("depth_overridden"),
     ...unitFields,
     depth: z.enum(DEPTHS),
-    reason: z.string().regex(/^.*\S.*$/),
+    reason: overrideReason,
   }),
   z.strictObject({
     type: z.literal("unit_closed"),

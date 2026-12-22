@@ -1,0 +1,16 @@
+import { z } from "zod";
+import { overrideReason, PartKey } from "./record.js";
+import { DEPTHS, END_STATES } from "./types.js";
+
+export const UnitAction = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("opened") }),
+  z.strictObject({ action: z.literal("shown"), pr: z.number().int().positive(), stopId: z.string().min(1) }),
+  z.strictObject({
+    action: z.literal("mark"),
+    part: PartKey,
+    mark: z.enum(["explained", "gap", "skip", "not_applicable"]),
+  }),
+  z.strictObject({ action: z.literal("override"), depth: z.enum(DEPTHS), reason: overrideReason }),
+  z.strictObject({ action: z.literal("close"), endState: z.enum(END_STATES) }),
+]);
+export type UnitAction = z.infer<typeof UnitAction>;

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GhError, ghRunner, listMyPrs, loadPr, loadThreads, type Runner } from "./gh.js";
+import { GhError, ghRunner, listMyPrs, loadHeadSha, loadPr, loadThreads, type Runner } from "./gh.js";
 
 vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
 
@@ -101,6 +101,7 @@ describe("call shapes", () => {
     await listMyPrs(run, 100, "all");
     await loadPr(run, ref);
     await loadThreads(run, ref);
+    await loadHeadSha(run, ref);
     expect(calls.length).toBeGreaterThan(5);
     for (const args of calls) {
       expect(args).toEqual(["api", "--method", "GET", expect.stringMatching(/^(repos\/|search\/issues\?)/)]);
@@ -202,6 +203,14 @@ describe("errors", () => {
 
   it.each(["not json", '{"unexpected":true}'])("rejects the response %j", async (stdout) => {
     await expect(loadPr(answering(0, "", stdout), ref)).rejects.toMatchObject({ kind: "other" });
+  });
+});
+
+describe("loadHeadSha", () => {
+  it("gives the head SHA with one read", async () => {
+    const { run, calls } = fakeGh({});
+    await expect(loadHeadSha(run, ref)).resolves.toBe("abc123");
+    expect(calls.map((args) => args[3])).toEqual(["repos/octocat/hello-world/pulls/7"]);
   });
 });
 

@@ -1,22 +1,32 @@
 import {
+  checkClose,
   deriveState,
-  eventsForPrs,
   layersOf,
-  parseFile,
+  plainLine,
   planDay,
+  END_STATE_LABELS,
+  refKey,
+  renderRecordPage,
   unitTimeBand,
   type PartKey,
+  type PrRef,
   type QueueItem,
   type QueueView,
   type RecordEvent,
+  type UnitAction,
+  type UnitView,
 } from "@prg/core";
-import { listMyPrs, type Runner } from "./gh.js";
+import { localIso } from "./clock.js";
+import { UserError } from "./errors.js";
+import { GhError, listMyPrs, loadHeadSha, loadPr, loadThreads, type Runner } from "./gh.js";
 import { loadPrs, triageUnits, type TriagedUnit } from "./load-units.js";
-import { findRecords, readRecords, type RecordFile } from "./record-store.js";
+import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
-import { readSettings, recordDirFor, type Settings } from "./settings.js";
+import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
+import { buildUnitView, currentParts, latestOverride, unitEvents, type LayerThreads } from "./unit-view.js";
 
 const QUEUE_PRS = 100;
+const PART_CHANGED = "This part changed on GitHub. Reload the page.";
 
 export interface WorkbenchOptions {
   readonly run: Runner;
@@ -26,6 +36,14 @@ export interface WorkbenchOptions {
 
 export interface Workbench {
   queue(): Promise<QueueView>;
+  unit(ref: PrRef): Promise<UnitView>;
+  act(ref: PrRef, action: UnitAction): Promise<UnitView>;
+  recordPage(ref: PrRef): Promise<string>;
+}
+
+interface LoadedUnit {
+  readonly triaged: TriagedUnit;
+  readonly threads: readonly LayerThreads[];
 }
 
 type RecordReader = (dir: string) => Promise<readonly RecordFile[]>;
@@ -39,47 +57,161 @@ function recordReader(): RecordReader {
   };
 }
 
-function currentParts({ unit }: TriagedUnit): PartKey[] {
-  return layersOf(unit).flatMap((pr) =>
-    pr.files.flatMap(parseFile).map(({ path, contentHash, occurrence }) => ({
-      pr: pr.ref.number,
-      path,
-      contentHash,
-      occurrence,
-    })),
-  );
+function refsOf({ unit }: TriagedUnit): PrRef[] {
+  return layersOf(unit).map((pr) => pr.ref);
 }
 
-async function unitEvents({ unit }: TriagedUnit, settings: Settings, read: RecordReader): Promise<RecordEvent[]> {
-  const refs = layersOf(unit).map((pr) => pr.ref);
-  const [bottom] = refs;
-  const dir = bottom ? recordDirFor(settings, bottom) : null;
-  if (dir === null) return [];
-  const events = findRecords(await read(dir), refs)
+function recordOf(records: readonly RecordFile[], dir: string, triaged: TriagedUnit) {
+  const found = findRecords(records, refsOf(triaged));
+  const history = found
     .flatMap((record) => record.events)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return eventsForPrs(
-    events,
-    refs.map((ref) => ref.number),
-  );
+  return { path: found[0]?.path ?? recordPath(dir, triaged.id), history };
 }
 
 function candidate(
   { id, unit, layers, depth }: TriagedUnit,
   events: readonly RecordEvent[],
 ): Omit<QueueItem, "fits"> {
-  const override = events.findLast((event) => event.type === "depth_overridden");
   const prs = layersOf(unit);
   return {
     id,
-    depth: override?.depth ?? depth,
+    depth: latestOverride(events)?.depth ?? depth,
     timeBand: unitTimeBand(layers.map((layer) => layer.triage)),
     createdAt: prs.map((pr) => pr.createdAt).reduce((oldest, each) => (each < oldest ? each : oldest)),
     prs: prs.map(({ ref, title }) => ({ ref, title })),
   };
 }
 
-export function createWorkbench({ run, configDir }: WorkbenchOptions): Workbench {
+function samePart(a: PartKey, b: PartKey): boolean {
+  return a.pr === b.pr && a.path === b.path && a.contentHash === b.contentHash && a.occurrence === b.occurrence;
+}
+
+function samePrs(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((pr) => b.includes(pr));
+}
+
+function newEvents(
+  action: UnitAction,
+  triaged: TriagedUnit,
+  view: UnitView,
+  events: readonly RecordEvent[],
+  at: string,
+): RecordEvent[] {
+  const unit = view.id;
+  const prs = view.layers.map((layer) => layer.ref.number);
+  const commit = view.layers.at(-1)?.commit ?? "";
+  switch (action.action) {
+    case "opened": {
+      const opened = events.some(
+        (event) => event.type === "unit_opened" && event.commit === commit && samePrs(event.prs, prs),
+      );
+      return opened ? [] : [{ type: "unit_opened", at, unit, commit, prs }];
+    }
+    case "shown": {
+      const layer = view.layers.find((each) => each.ref.number === action.pr);
+      const stop = layer?.stops.find((each) => each.id === action.stopId);
+      if (!layer || !stop) throw new UserError(PART_CHANGED);
+      return stop.hunks
+        .filter(
+          ({ part }) =>
+            !events.some(
+              (event) => event.type === "stop_shown" && event.commit === layer.commit && samePart(event, part),
+            ),
+        )
+        .map(({ part, newRange }) => ({ type: "stop_shown", at, unit, commit: layer.commit, ...part, range: newRange }));
+    }
+    case "mark": {
+      const layer = view.layers.find((each) => each.ref.number === action.part.pr);
+      const hunk = layer?.stops.flatMap((stop) => stop.hunks).find((each) => samePart(each.part, action.part));
+      if (!layer || !hunk) throw new UserError(PART_CHANGED);
+      const fields = { at, unit, commit: layer.commit, ...hunk.part, range: hunk.newRange };
+      if (action.mark === "skip") return [{ type: "skipped", ...fields }];
+      if (action.mark === "not_applicable") return [{ type: "not_applicable", ...fields }];
+      return [{ type: "self_marked", ...fields, result: action.mark }];
+    }
+    case "override":
+      return [{ type: "depth_overridden", at, unit, commit, depth: action.depth, reason: action.reason }];
+    case "close": {
+      const parts = currentParts(triaged);
+      const check = checkClose(events, parts, action.endState);
+      if (!check.ok) {
+        const hunks = view.layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
+        const open = hunks
+          .filter((hunk) => check.open.some((part) => samePart(part, hunk.part)))
+          .map((hunk) => plainLine(`${hunk.part.path}:${hunk.newRange.start}`));
+        throw new UserError(
+          `Still open, so this cannot end as "${END_STATE_LABELS[action.endState]}": ${open.join(", ")}`,
+        );
+      }
+      return [{ type: "unit_closed", at, unit, commit, endState: action.endState, prs, parts }];
+    }
+  }
+}
+
+export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Workbench {
+  const held = new Map<string, LoadedUnit>();
+  let lastAct: Promise<unknown> = Promise.resolve();
+
+  async function recordDirOf(ref: PrRef): Promise<string> {
+    const dir = recordDirFor(await readSettings(configDir), ref);
+    if (dir === null) throw noRecordLocation(configDir, ref);
+    return dir;
+  }
+
+  async function threadsOf(ref: PrRef): Promise<LayerThreads> {
+    try {
+      return await loadThreads(run, ref);
+    } catch (error) {
+      if (!(error instanceof GhError) || error.kind !== "other") throw error;
+      return null;
+    }
+  }
+
+  async function load(ref: PrRef): Promise<LoadedUnit> {
+    const packFor = packLoader(await readBasePack(), configDir);
+    const wanted = refKey(ref);
+    const holdsRef = (each: TriagedUnit) => refsOf(each).some((member) => refKey(member) === wanted);
+    const { refs } = await listMyPrs(run, QUEUE_PRS, "open");
+    for (const each of refs) await packFor(each);
+    const listed = (await triageUnits((await loadPrs(run, refs)).loaded, packFor)).find(holdsRef);
+    const members = listed ? refsOf(listed) : [ref];
+    const fresh = await Promise.all(members.map((member) => loadPr(run, member)));
+    const triaged = (await triageUnits(fresh, packFor)).find(holdsRef);
+    if (!triaged) throw new Error(`no unit holds ${wanted}`);
+    const loaded = { triaged, threads: await Promise.all(refsOf(triaged).map(threadsOf)) };
+    for (const member of refsOf(triaged)) held.set(refKey(member), loaded);
+    return loaded;
+  }
+
+  async function current(ref: PrRef): Promise<LoadedUnit> {
+    return held.get(refKey(ref)) ?? load(ref);
+  }
+
+  async function pushedSince({ triaged }: LoadedUnit, action: UnitAction): Promise<boolean> {
+    if (action.action !== "mark" && action.action !== "close") return false;
+    const checked = layersOf(triaged.unit).filter(
+      (pr) => action.action === "close" || pr.ref.number === action.part.pr,
+    );
+    const heads = await Promise.all(checked.map((pr) => loadHeadSha(run, pr.ref)));
+    return checked.some((pr, index) => heads[index] !== pr.headSha);
+  }
+
+  async function apply(ref: PrRef, action: UnitAction): Promise<UnitView> {
+    const dir = await recordDirOf(ref);
+    let loaded = await current(ref);
+    if (await pushedSince(loaded, action)) loaded = await load(ref);
+    const { triaged, threads } = loaded;
+    const { path, history } = recordOf(await readRecords(dir), dir, triaged);
+    const view = buildUnitView(triaged, threads, history);
+    const added = newEvents(action, triaged, view, unitEvents(triaged, history), localIso(now()));
+    if (added.length === 0) return view;
+    await appendEvents(path, added);
+    const after = [...history, ...added];
+    if (action.action === "close") await writeRecordPage(path, renderRecordPage(after));
+    return buildUnitView(triaged, threads, after);
+  }
+
   return {
     async queue() {
       const settings = await readSettings(configDir);
@@ -91,7 +223,9 @@ export function createWorkbench({ run, configDir }: WorkbenchOptions): Workbench
       const open: Omit<QueueItem, "fits">[] = [];
       let closedUnits = 0;
       for (const unit of await triageUnits(loaded, packFor)) {
-        const events = await unitEvents(unit, settings, read);
+        const [bottom] = refsOf(unit);
+        const dir = bottom ? recordDirFor(settings, bottom) : null;
+        const events = dir === null ? [] : unitEvents(unit, recordOf(await read(dir), dir, unit).history);
         if (deriveState(events, currentParts(unit)).endState === null) open.push(candidate(unit, events));
         else closedUnits++;
       }
@@ -102,6 +236,25 @@ export function createWorkbench({ run, configDir }: WorkbenchOptions): Workbench
         unread,
         searchIncomplete: incomplete,
       };
+    },
+
+    async unit(ref) {
+      const dir = await recordDirOf(ref);
+      const { triaged, threads } = await load(ref);
+      return buildUnitView(triaged, threads, recordOf(await readRecords(dir), dir, triaged).history);
+    },
+
+    act(ref, action) {
+      const turn = () => apply(ref, action);
+      const result = lastAct.then(turn, turn);
+      lastAct = result;
+      return result;
+    },
+
+    async recordPage(ref) {
+      const dir = await recordDirOf(ref);
+      const { triaged } = await current(ref);
+      return renderRecordPage(recordOf(await readRecords(dir), dir, triaged).history);
     },
   };
 }

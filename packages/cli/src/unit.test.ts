@@ -1,0 +1,394 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  END_STATES,
+  parseFile,
+  planCheck,
+  RecordEvent,
+  UnitAction,
+  type ChangedFile,
+  type HunkView,
+  type PrInfo,
+  type PrRef,
+  type UnitView,
+} from "@prg/core";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { servePrs, type FixturePr } from "./fixtures-runner.js";
+import type { Runner } from "./gh.js";
+import { createWorkbench, type Workbench } from "./workbench.js";
+
+const fixtures = new URL("../../../fixtures/", import.meta.url);
+
+const prs: readonly FixturePr[] = readdirSync(new URL("prs/", fixtures)).map((name) => {
+  const pr = JSON.parse(readFileSync(new URL(`prs/${name}`, fixtures), "utf8")) as PrInfo;
+  const threads = new URL(`threads/${name}`, fixtures);
+  const comments = existsSync(fileURLToPath(threads))
+    ? (JSON.parse(readFileSync(threads, "utf8")) as object[])
+    : [];
+  return { ...pr, state: "open", mergedAt: null, comments };
+});
+
+const BOTTOM: PrRef = { owner: "better-auth", repo: "better-auth", number: 13094 };
+const TOP: PrRef = { ...BOTTOM, number: 13095 };
+const HONO: PrRef = { owner: "honojs", repo: "hono", number: 5670 };
+const DOCS: PrRef = { ...HONO, number: 5527 };
+const UNIT = "better-auth/better-auth#13094";
+const NEW_SHA = "f".repeat(40);
+
+let configDir: string;
+let recordDir: string;
+let served: Runner;
+let calls: string[];
+
+const run: Runner = async (args) => {
+  calls.push(args[3] ?? "");
+  return served(args);
+};
+
+beforeEach(() => {
+  configDir = mkdtempSync(join(tmpdir(), "prg-unit-"));
+  recordDir = join(configDir, "records");
+  const recordDirs = { "better-auth/better-auth": recordDir, "honojs/hono": recordDir };
+  writeFileSync(join(configDir, "settings.json"), JSON.stringify({ recordDirs }));
+  served = servePrs(prs);
+  calls = [];
+});
+
+afterEach(() => {
+  rmSync(configDir, { recursive: true, force: true });
+});
+
+function workbench(): Workbench {
+  return createWorkbench({ run, configDir, now: () => new Date(2026, 11, 22, 10) });
+}
+
+function changedPatch(file: ChangedFile): ChangedFile {
+  return { ...file, patch: (file.patch ?? "").replace(/^\+.*$/m, (line) => `${line} changed`) };
+}
+
+function push(number: number, change: (file: ChangedFile) => ChangedFile = (file) => file, path = ""): void {
+  served = servePrs(
+    prs.map((pr) =>
+      pr.ref.number === number
+        ? { ...pr, headSha: NEW_SHA, files: pr.files.map((file) => (file.path.endsWith(path) ? change(file) : file)) }
+        : pr,
+    ),
+  );
+}
+
+function hunksOf(view: UnitView): HunkView[] {
+  return view.layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
+}
+
+function hunkIn(view: UnitView, number: number, path: string): HunkView {
+  const found = hunksOf(view).find((hunk) => hunk.part.pr === number && hunk.part.path.endsWith(path));
+  if (!found) throw new Error(`no hunk of ${path} in ${number}`);
+  return found;
+}
+
+function at({ part, newRange }: HunkView): string {
+  return `${part.path}:${newRange.start}`;
+}
+
+function mark(hunk: HunkView, value: "explained" | "gap" | "skip" | "not_applicable"): UnitAction {
+  return { action: "mark", part: hunk.part, mark: value };
+}
+
+function files(): string[] {
+  return existsSync(recordDir) ? readdirSync(recordDir).sort() : [];
+}
+
+function text(name = "better-auth__better-auth__13094.jsonl"): string {
+  return readFileSync(join(recordDir, name), "utf8");
+}
+
+function events(name?: string): RecordEvent[] {
+  return text(name)
+    .trimEnd()
+    .split("\n")
+    .map((line) => RecordEvent.parse(JSON.parse(line)));
+}
+
+async function explainAll(bench: Workbench, view: UnitView, except: readonly HunkView[] = []): Promise<void> {
+  const skipped = new Set(except.map((hunk) => JSON.stringify(hunk.part)));
+  for (const hunk of hunksOf(view)) {
+    if (!skipped.has(JSON.stringify(hunk.part))) await bench.act(TOP, mark(hunk, "explained"));
+  }
+}
+
+describe("unit", () => {
+  it.each([TOP, BOTTOM])("reads the whole stack for %o", async (ref) => {
+    const view = await workbench().unit(ref);
+    expect(view).toMatchObject({ id: UNIT, depth: "Critical", ruleDepth: "Critical", override: null, openHunks: 21, endState: null });
+    expect(view.layers.map((layer) => layer.ref.number)).toEqual([13094, 13095]);
+    expect(view.layers[0]?.stops.map((stop) => [stop.id, stop.hunks.length])).toEqual([
+      ["auth", 1],
+      ["not-placed", 16],
+    ]);
+  });
+
+  it("puts every hunk of every fixture into one stop", async () => {
+    writeFileSync(
+      join(configDir, "settings.json"),
+      JSON.stringify({ recordDirs: Object.fromEntries(prs.map(({ ref }) => [`${ref.owner}/${ref.repo}`, recordDir])) }),
+    );
+    for (const pr of prs) {
+      const view = await workbench().unit(pr.ref);
+      const layer = view.layers.find((each) => each.ref.number === pr.ref.number);
+      const stops = layer?.stops.map(({ id, title, hunks }) => ({ id, title, hunks: hunks.map((hunk) => hunk.part) })) ?? [];
+      expect(planCheck(pr.files.flatMap(parseFile), stops)).toEqual({ ok: true });
+      for (const hunk of layer?.stops.flatMap((stop) => stop.hunks) ?? []) expect(hunk.text).toMatch(/^@@ /);
+    }
+  });
+
+  it("places threads on hunks and keeps the rest with the layer", async () => {
+    const view = await workbench().unit(BOTTOM);
+    const hunk = hunksOf(view).find((each) => each.threads.some((thread) => thread.line === 451));
+    expect(hunk?.newRange.start).toBe(430);
+    expect(view.layers[0]?.otherThreads.map(({ side, outdated }) => [side, outdated])).toEqual([
+      ["new", true],
+      ["file", false],
+    ]);
+  });
+
+  it("opens a layer whose threads cannot be read", async () => {
+    const inner = served;
+    served = async (args) =>
+      args[3]?.includes("13094/comments") ? { code: 1, stdout: "", stderr: "gh: Server Error (HTTP 500)" } : inner(args);
+    const view = await workbench().unit(BOTTOM);
+    expect(view.layers[0]?.notChecked).toContain("review threads: could not be read from GitHub");
+    expect(view.layers[1]?.notChecked).not.toContain("review threads: could not be read from GitHub");
+  });
+
+  it.each([
+    ["the default pack", null, "Critical", false],
+    ["ci set to Standard", "Standard", "Standard", false],
+    ["ci set to Skim", "Skim", "Standard", true],
+  ])("says whether size decides with %s", async (_, ci, depth, sizeDecides) => {
+    if (ci) {
+      mkdirSync(join(configDir, "rules"));
+      writeFileSync(join(configDir, "rules", "honojs__hono.json"), JSON.stringify({ areaDepths: { ci }, rules: [] }));
+    }
+    const view = await workbench().unit(HONO);
+    expect(view.layers[0]).toMatchObject({ depth, sizeDecides });
+  });
+
+  it("says size decides for a PR with no hit", async () => {
+    const view = await workbench().unit(DOCS);
+    expect(view.layers[0]).toMatchObject({ hits: [], sizeDecides: true });
+  });
+
+  it("opens a unit with no hunk and closes it", async () => {
+    const file = { status: "modified" as const, patch: null, additions: 0, deletions: 0 };
+    served = servePrs([
+      {
+        ...prs[0]!,
+        ref: HONO,
+        comments: [],
+        files: [
+          { ...file, path: "logo.png", previousPath: null },
+          { ...file, path: "b.ts", previousPath: "a.ts", status: "renamed" },
+        ],
+      },
+    ]);
+    const bench = workbench();
+    const view = await bench.unit(HONO);
+    expect(view.layers[0]?.stops).toEqual([]);
+    expect(view.layers[0]?.notChecked).toHaveLength(2);
+    await expect(bench.act(HONO, { action: "close", endState: "not_read_closely" })).resolves.toMatchObject({
+      endState: "not_read_closely",
+    });
+  });
+
+  it("refuses a repository with no record location before it reads the PR", async () => {
+    const ref = { owner: "cli", repo: "cli", number: 14116 };
+    const bench = workbench();
+    await expect(bench.unit(ref)).rejects.toThrow(/recordDirs/);
+    await expect(bench.act(ref, { action: "opened" })).rejects.toThrow(/recordDirs/);
+    await expect(bench.recordPage(ref)).rejects.toThrow(/recordDirs/);
+    expect(calls.filter((path) => path.includes("pulls"))).toEqual([]);
+  });
+});
+
+describe("act", () => {
+  it("writes nothing on unit alone and each opened and shown once", async () => {
+    const bench = workbench();
+    await bench.unit(TOP);
+    expect(files()).toEqual([]);
+
+    await bench.act(TOP, { action: "opened" });
+    await bench.act(BOTTOM, { action: "opened" });
+    expect(events()).toMatchObject([{ type: "unit_opened", unit: UNIT, prs: [13094, 13095], commit: prs.find((pr) => pr.ref.number === 13095)?.headSha }]);
+
+    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
+    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
+    expect(events().filter((event) => event.type === "stop_shown")).toHaveLength(16);
+  });
+
+  it.each([
+    ["explained", "explained", { type: "self_marked", result: "explained" }],
+    ["gap", "gap", { type: "self_marked", result: "gap" }],
+    ["skip", "skipped", { type: "skipped" }],
+    ["not_applicable", "not_applicable", { type: "not_applicable" }],
+  ] as const)("records the mark %s", async (value, status, event) => {
+    const bench = workbench();
+    const before = hunkIn(await bench.unit(TOP), 13094, "sign.ts");
+    const after = await bench.act(TOP, mark(before, value));
+    expect(hunkIn(after, 13094, "sign.ts").status).toBe(status);
+    expect(events()).toEqual([
+      {
+        ...event,
+        ...before.part,
+        unit: UNIT,
+        commit: prs.find((pr) => pr.ref.number === 13094)?.headSha,
+        range: before.newRange,
+        at: expect.any(String),
+      },
+    ]);
+  });
+
+  it("refuses can_explain with a hunk left and names it", async () => {
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    const left = hunkIn(view, 13094, "sign.ts");
+    await explainAll(bench, view, [left]);
+    const before = text();
+    await expect(bench.act(TOP, { action: "close", endState: "can_explain" })).rejects.toMatchObject({
+      name: "UserError",
+      message: expect.stringContaining(at(left)),
+    });
+    expect(text()).toBe(before);
+    expect(files()).toHaveLength(1);
+  });
+
+  it.each(END_STATES.filter((state) => state !== "can_explain"))("closes as %s with hunks open", async (endState) => {
+    const view = await workbench().act(TOP, { action: "close", endState });
+    expect(view.endState).toBe(endState);
+    expect(events()).toMatchObject([{ type: "unit_closed", endState, prs: [13094, 13095] }]);
+    expect(files()).toEqual(["better-auth__better-auth__13094.jsonl", "better-auth__better-auth__13094.md"]);
+  });
+
+  it("closes as can_explain when every hunk is explained or not applicable", async () => {
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    const [first] = hunksOf(view);
+    await explainAll(bench, view, [first!]);
+    await bench.act(TOP, mark(first!, "not_applicable"));
+    const closed = await bench.act(TOP, { action: "close", endState: "can_explain" });
+    expect(closed).toMatchObject({ endState: "can_explain", openHunks: 0 });
+    expect(events().at(-1)).toMatchObject({ parts: hunksOf(view).map(() => expect.anything()) });
+  });
+
+  it("overrides the depth for the unit and the queue", async () => {
+    const bench = workbench();
+    const view = await bench.act(TOP, { action: "override", depth: "Skim", reason: "read before" });
+    expect(view).toMatchObject({ depth: "Skim", ruleDepth: "Critical", override: { depth: "Skim", reason: "read before" } });
+    const { items } = await bench.queue();
+    expect(items.find((item) => item.id === UNIT)?.depth).toBe("Skim");
+  });
+
+  it("refuses a part that is gone", async () => {
+    const bench = workbench();
+    const hunk = hunkIn(await bench.unit(TOP), 13094, "sign.ts");
+    await bench.act(TOP, { action: "opened" });
+    const before = text();
+    push(13094, changedPatch, "sign.ts");
+    await expect(bench.act(TOP, mark(hunk, "explained"))).rejects.toThrow("This part changed on GitHub. Reload the page.");
+    expect(text()).toBe(before);
+  });
+
+  it("accepts an unchanged hunk after a rebase", async () => {
+    const bench = workbench();
+    const hunk = hunkIn(await bench.unit(TOP), 13094, "sign.ts");
+    push(13094);
+    await bench.act(TOP, mark(hunk, "explained"));
+    expect(events()).toMatchObject([{ type: "self_marked", commit: NEW_SHA }]);
+  });
+
+  it("checks a close against the new push", async () => {
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    await explainAll(bench, view);
+    const before = text();
+    push(13095, changedPatch, "jwt.test.ts");
+    const changed = hunksOf(await workbench().unit(TOP)).filter((hunk) => hunk.status === "open");
+    expect(changed).toHaveLength(1);
+    await expect(bench.act(TOP, { action: "close", endState: "can_explain" })).rejects.toThrow(at(changed[0]!));
+    expect(text()).toBe(before);
+  });
+
+  it("reads a closed stack as a stack", async () => {
+    const bench = workbench();
+    await bench.act(TOP, { action: "close", endState: "open_gaps" });
+    const view = await workbench().unit(TOP);
+    expect(view).toMatchObject({ id: UNIT, endState: "open_gaps" });
+    expect(view.layers).toHaveLength(2);
+  });
+
+  it("continues the record when the bottom PR is gone", async () => {
+    const hunk = hunkIn(await workbench().unit(TOP), 13095, "jwt.test.ts");
+    await workbench().act(TOP, mark(hunk, "explained"));
+    served = servePrs(prs.filter((pr) => pr.ref.number !== 13094));
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    expect(view.id).toBe("better-auth/better-auth#13095");
+    expect(hunkIn(view, 13095, "jwt.test.ts").status).toBe("explained");
+    await bench.act(TOP, { action: "opened" });
+    expect(files()).toEqual(["better-auth__better-auth__13094.jsonl"]);
+    expect(events()).toHaveLength(2);
+  });
+
+  it("writes whole lines for two calls started together", async () => {
+    const bench = workbench();
+    const [first, second] = hunksOf(await bench.unit(TOP));
+    await Promise.all([bench.act(TOP, mark(first!, "explained")), bench.act(TOP, mark(second!, "gap"))]);
+    expect(events().map((event) => event.type)).toEqual(["self_marked", "self_marked"]);
+  });
+
+  it("goes on after a refused call", async () => {
+    const bench = workbench();
+    const refused = bench.act(TOP, { action: "shown", pr: 13094, stopId: "no-such-stop" });
+    const next = bench.act(TOP, { action: "opened" });
+    await expect(refused).rejects.toThrow("Reload the page");
+    await expect(next).resolves.toMatchObject({ id: UNIT });
+  });
+
+  it("holds no diff text, title, thread text or verdict", async () => {
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    await bench.act(TOP, { action: "opened" });
+    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "auth" });
+    await explainAll(bench, view);
+    await bench.act(TOP, { action: "close", endState: "can_explain" });
+    const page = text("better-auth__better-auth__13094.md");
+    await expect(bench.recordPage(TOP)).resolves.toBe(page);
+
+    const forbidden = [
+      ...hunksOf(view).flatMap((hunk) =>
+        hunk.text.split("\n").filter((line) => /^[+-]/.test(line)).map((line) => line.slice(1).trim()),
+      ),
+      ...view.layers.map((layer) => layer.title),
+      ...[...hunksOf(view).flatMap((hunk) => hunk.threads), ...view.layers.flatMap((layer) => layer.otherThreads)]
+        .flatMap((thread) => thread.comments.map((comment) => comment.body)),
+    ].filter((each) => each.length >= 12);
+    expect(forbidden.length).toBeGreaterThan(20);
+    for (const written of [text(), page]) {
+      expect(forbidden.filter((each) => written.includes(each))).toEqual([]);
+      expect(written).not.toMatch(/\bapprov\w*|\bLGTM\b/i);
+      expect(written).not.toMatch(/\d\s*%/);
+    }
+  });
+});
+
+describe("UnitAction", () => {
+  it.each([
+    { action: "override", depth: "Skim", reason: "  " },
+    { action: "override", depth: "Skim", reason: "two\nlines" },
+    { action: "opened", commit: "abc" },
+    { action: "merge" },
+  ])("rejects %j", (action) => {
+    expect(UnitAction.safeParse(action).success).toBe(false);
+  });
+});

@@ -256,6 +256,11 @@ async function getAllPages<T>(run: Runner, path: string, schema: z.ZodType<T[]>)
   }
 }
 
+export async function loadHeadSha(run: Runner, ref: PrRef): Promise<string> {
+  const pull = await get(run, pullPath(ref), pullSchema);
+  return pull.head.sha;
+}
+
 export async function loadThreads(run: Runner, ref: PrRef): Promise<ReviewThread[]> {
   return toThreads(await getAllPages(run, `${pullPath(ref)}/comments`, commentsSchema));
 }
