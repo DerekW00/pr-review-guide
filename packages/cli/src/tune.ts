@@ -10,6 +10,7 @@ import {
 import { describeFailure } from "./errors.js";
 import { listMyPrs, type Runner } from "./gh.js";
 import { loadPrs, PARTLY_READ, triageUnits } from "./load-units.js";
+import { SEARCH_INCOMPLETE } from "./messages.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
 
 export interface TuneOptions {
@@ -92,7 +93,7 @@ function render(summary: Summary): string {
     `Stacks: ${stacks}`,
     `Partly read: ${partlyRead}`,
     `Could not read: ${unread}`,
-    ...(incomplete ? ["Search incomplete: GitHub returned only part of the list"] : []),
+    ...(incomplete ? [SEARCH_INCOMPLETE] : []),
     "Top rules by hits:",
     ...(top.length === 0 ? ["  none"] : top),
   ].join("\n");

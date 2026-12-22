@@ -1,0 +1,54 @@
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { parseCommand, parseRef, USAGE } from "./args.js";
+
+const configDir = join("/home/mira", ".config", "prg");
+
+function parse(line: string) {
+  return parseCommand(line.split(" ").filter(Boolean), "/home/mira");
+}
+
+describe("parseCommand", () => {
+  it.each([
+    ["queue", { name: "queue", configDir }],
+    ["queue --fixtures dir --config-dir /tmp/c", { name: "queue", fixtures: "dir", configDir: "/tmp/c" }],
+    ["open", { name: "open", ref: null, configDir }],
+    ["open octo/widgets#7", { name: "open", ref: { owner: "octo", repo: "widgets", number: 7 }, configDir }],
+    ["today", { name: "today", configDir }],
+    ["tune", { name: "tune", limit: 100, configDir }],
+    ["tune --limit 5 --rules r.json", { name: "tune", limit: 5, rules: "r.json", configDir }],
+  ])("reads %s", (line, command) => {
+    expect(parse(line)).toEqual(command);
+  });
+
+  it.each([
+    "",
+    "open octo/widgets",
+    "open a/b#0",
+    "open a/b#1 a/b#2",
+    "queue extra",
+    "queue --limit 5",
+    "today --fixtures x",
+    "tune --fixtures x",
+    "tune --limit 0",
+    "tune --limit 1.5",
+    "queue --unknown",
+    "toString",
+  ])("rejects %j", (line) => {
+    expect(parse(line)).toBeNull();
+  });
+});
+
+describe("parseRef", () => {
+  it("reads owner, repo and number", () => {
+    expect(parseRef("cli/cli.dev#14")).toEqual({ owner: "cli", repo: "cli.dev", number: 14 });
+    expect(parseRef("cli/cli#14x")).toBeNull();
+  });
+});
+
+describe("USAGE", () => {
+  it("names the four commands and no hidden flag", () => {
+    for (const name of ["queue", "open", "today", "tune"]) expect(USAGE).toContain(`prg ${name}`);
+    expect(USAGE).not.toMatch(/--fixtures|--config-dir/);
+  });
+});

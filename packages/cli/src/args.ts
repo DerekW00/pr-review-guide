@@ -1,0 +1,82 @@
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import type { PrRef } from "@prg/core";
+
+export type Command =
+  | { readonly name: "tune"; readonly limit: number; readonly rules?: string; readonly configDir: string }
+  | { readonly name: "queue"; readonly fixtures?: string; readonly configDir: string }
+  | { readonly name: "open"; readonly ref: PrRef | null; readonly fixtures?: string; readonly configDir: string }
+  | { readonly name: "today"; readonly configDir: string };
+
+export const USAGE = [
+  "Usage:",
+  "  prg queue",
+  "  prg open [owner/repo#number]",
+  "  prg today",
+  "  prg tune [--limit 100] [--rules <file>]",
+].join("\n");
+
+const FLAGS: Readonly<Record<Command["name"], readonly string[]>> = {
+  tune: ["limit", "rules", "config-dir"],
+  queue: ["fixtures", "config-dir"],
+  open: ["fixtures", "config-dir"],
+  today: ["config-dir"],
+};
+
+const REF = /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/;
+
+export function parseRef(text: string): PrRef | null {
+  const [, owner, repo, number] = REF.exec(text) ?? [];
+  return owner && repo && number ? { owner, repo, number: Number(number) } : null;
+}
+
+function readArgs(argv: readonly string[]) {
+  try {
+    return parseArgs({
+      args: [...argv],
+      allowPositionals: true,
+      options: {
+        limit: { type: "string" },
+        rules: { type: "string" },
+        fixtures: { type: "string" },
+        "config-dir": { type: "string" },
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
+function isCommandName(name: string): name is Command["name"] {
+  return Object.hasOwn(FLAGS, name);
+}
+
+export function parseCommand(argv: readonly string[], home: string): Command | null {
+  const parsed = readArgs(argv);
+  if (!parsed) return null;
+  const { values, positionals } = parsed;
+  const [name = "", target, ...extra] = positionals;
+  if (!isCommandName(name) || extra.length > 0) return null;
+  if (Object.keys(values).some((flag) => !FLAGS[name].includes(flag))) return null;
+  if (target !== undefined && name !== "open") return null;
+
+  const configDir = values["config-dir"] ?? join(home, ".config", "prg");
+  const fixtures = values.fixtures === undefined ? {} : { fixtures: values.fixtures };
+  switch (name) {
+    case "tune": {
+      const limit = Number(values.limit ?? 100);
+      if (!Number.isInteger(limit) || limit < 1) return null;
+      const rules = values.rules === undefined ? {} : { rules: values.rules };
+      return { name, limit, ...rules, configDir };
+    }
+    case "queue":
+      return { name, ...fixtures, configDir };
+    case "open": {
+      const ref = target === undefined ? null : parseRef(target);
+      if (target !== undefined && !ref) return null;
+      return { name, ref, ...fixtures, configDir };
+    }
+    case "today":
+      return { name, configDir };
+  }
+}
