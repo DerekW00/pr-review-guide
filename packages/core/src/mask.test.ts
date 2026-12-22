@@ -38,6 +38,14 @@ describe("maskLine", () => {
     expect(words(line, ext)).toBe(expected);
   });
 
+  it("blanks the rest of a line nested too deeply and keeps its length", () => {
+    const line = "`${".repeat(5000);
+    const masked = maskLine(line, "ts");
+
+    expect(masked).toHaveLength(line.length);
+    expect(masked.endsWith("   ")).toBe(true);
+  });
+
   it("leaves a line of an unknown file type as it is", () => {
     expect(isMaskable("yml")).toBe(false);
     expect(maskLine('run: "retry" # retry', "yml")).toBe('run: "retry" # retry');

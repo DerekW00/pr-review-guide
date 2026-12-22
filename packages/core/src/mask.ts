@@ -29,6 +29,8 @@ const LANGUAGES = new Map<string, RegExp>([
   ["sql", tokens(["--.*", BLOCK_COMMENT, BLOCK_CONTINUATION], [SINGLE], [DOUBLE, RAW])],
 ]);
 
+const MAX_TEMPLATE_NESTING = 50;
+
 type TokenGroups = { comment?: string; keep?: string; template?: string; brace?: string };
 
 function blank(text: string): string {
@@ -52,7 +54,7 @@ function mask(line: string, language: RegExp): string {
   return line.replace(language, (match: string, ...rest: unknown[]) => maskToken(match, rest.at(-1) as TokenGroups));
 }
 
-function maskScript(line: string, from: number, inInterpolation: boolean): [string, number] {
+function maskScript(line: string, from: number, inInterpolation: boolean, nesting: number): [string, number] {
   let masked = "";
   let at = from;
   let depth = 0;
@@ -65,7 +67,7 @@ function maskScript(line: string, from: number, inInterpolation: boolean): [stri
     const match = found[0];
     const groups = found.groups as TokenGroups;
     if (groups.template !== undefined) {
-      const [template, end] = maskTemplate(line, at);
+      const [template, end] = maskTemplate(line, at, nesting + 1);
       masked += match + template;
       at = end;
     } else if (groups.brace !== undefined) {
@@ -78,13 +80,14 @@ function maskScript(line: string, from: number, inInterpolation: boolean): [stri
   }
 }
 
-function maskTemplate(line: string, from: number): [string, number] {
+function maskTemplate(line: string, from: number, nesting: number): [string, number] {
   let masked = "";
   let at = from;
   while (at < line.length) {
     if (line[at] === "`") return [`${masked}\``, at + 1];
     if (line.startsWith("${", at)) {
-      const [code, end] = maskScript(line, at + 2, true);
+      if (nesting > MAX_TEMPLATE_NESTING) return [masked + blank(line.slice(at)), line.length];
+      const [code, end] = maskScript(line, at + 2, true, nesting);
       masked += `\${${code}${line.charAt(end)}`;
       at = end + 1;
     } else {
@@ -103,5 +106,5 @@ export function isMaskable(ext: string): boolean {
 export function maskLine(line: string, ext: string): string {
   const language = LANGUAGES.get(ext);
   if (!language) return line;
-  return language === SCRIPT ? maskScript(line, 0, false)[0] : mask(line, language);
+  return language === SCRIPT ? maskScript(line, 0, false, 0)[0] : mask(line, language);
 }
