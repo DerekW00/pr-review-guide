@@ -57,6 +57,17 @@ describe("matchRules", () => {
     expect(match(files, rule).map((hit) => hit.path)).toEqual(["src/a.ts"]);
   });
 
+  it("matches path rules against the previous path of a renamed file", () => {
+    const renamed: ChangedFile = {
+      ...file("docs/ci.yml", null),
+      previousPath: ".github/workflows/ci.yml",
+      status: "renamed",
+    };
+    const rule = { id: "ci-file", area: "ci", label: "Confirmed", reason: "x", paths: [".github/workflows/**"] };
+
+    expect(match([renamed], rule)).toMatchObject([{ ruleId: "ci-file", path: "docs/ci.yml" }]);
+  });
+
   it("lowers line hits in a file type it cannot mask to Possible", () => {
     const hits = match([file("ci.yml", RETRY_LINES)], RETRY_RULE);
 

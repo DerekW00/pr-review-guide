@@ -43,9 +43,10 @@ function extension(path: string): string {
   return /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
 }
 
-function selects(rule: Rule, path: string): boolean {
+function selects(rule: Rule, { path, previousPath }: ChangedFile): boolean {
+  const paths = previousPath === null ? [path] : [path, previousPath];
   return (
-    (rule.paths?.some((glob) => glob.test(path)) ?? true) &&
+    (rule.paths?.some((glob) => paths.some((each) => glob.test(each))) ?? true) &&
     (rule.exts?.includes(extension(path)) ?? true)
   );
 }
@@ -85,7 +86,7 @@ export function matchRules(
 ): AreaHit[] {
   return files.flatMap((file) =>
     pack.rules
-      .filter((rule) => selects(rule, file.path))
+      .filter((rule) => selects(rule, file))
       .flatMap((rule) =>
         rule.addedLine || rule.removedLine
           ? lineHits(rule, file, hunks)
