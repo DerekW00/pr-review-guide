@@ -41,7 +41,7 @@ describe("triage", () => {
     expect(run(files, [hit("auth", "Possible"), hit("money", "Possible")]).depth).toBe(run(files, []).depth);
   });
 
-  it("rates a Likely hit one level below its area and never below Standard", () => {
+  it("rates a Likely hit on a Critical or Deep area one level below it", () => {
     expect(run([file("src/a.ts", 3)], [hit("auth", "Likely")]).depth).toBe("Deep");
     expect(run([file("src/a.ts", 3)], [hit("stored-data", "Likely")]).depth).toBe("Standard");
   });
