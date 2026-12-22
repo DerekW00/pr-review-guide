@@ -178,17 +178,19 @@ describe("errors", () => {
 });
 
 describe("listMyPrs", () => {
-  it("merges the three searches, newest first, without duplicates", async () => {
+  it("merges the four searches, newest first, without duplicates", async () => {
     const { run, calls } = fakeGh({
       search: {
         author: [item(1, 3)],
         assignee: [item(1, 3), item(2, 1)],
         "review-requested": [item(1, 4, "other"), item(1, 3)],
+        "reviewed-by": [item(9, 2), item(1, 3)],
       },
     });
     await expect(listMyPrs(run, 100)).resolves.toEqual([
       { owner: "octocat", repo: "other", number: 1 },
       { owner: "octocat", repo: "hello-world", number: 1 },
+      { owner: "octocat", repo: "hello-world", number: 9 },
       { owner: "octocat", repo: "hello-world", number: 2 },
     ]);
     const queries = calls.map((args) => new URL(args[3] ?? "", "https://x/").searchParams);
@@ -196,6 +198,7 @@ describe("listMyPrs", () => {
       "is:pr author:@me",
       "is:pr assignee:@me",
       "is:pr review-requested:@me",
+      "is:pr reviewed-by:@me",
     ]);
     for (const q of queries) {
       expect([q.get("sort"), q.get("order")]).toEqual(["created", "desc"]);
@@ -206,7 +209,7 @@ describe("listMyPrs", () => {
     const author = Array.from({ length: 250 }, (_, index) => item(250 - index, 1));
     const { run, calls } = fakeGh({ search: { author } });
     await expect(listMyPrs(run, 150)).resolves.toHaveLength(150);
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
   });
 });
 

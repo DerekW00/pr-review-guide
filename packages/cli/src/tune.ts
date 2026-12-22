@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   DEPTHS,
   groupUnits,
+  maxDepth,
   matchRules,
   parseFile,
   parseRulePack,
@@ -109,6 +110,10 @@ function triagePr(pr: PrInfo, partial: boolean, pack: RulePack): Triage {
   return partial ? { ...result, notChecked: [...result.notChecked, PARTLY_READ] } : result;
 }
 
+function depthFromRules({ hits }: Triage, { areaDepths }: RulePack): Depth {
+  return triage([], [], hits, areaDepths).depth;
+}
+
 function layersOf(unit: Unit): readonly PrInfo[] {
   return unit.kind === "stack" ? unit.layers : [unit.pr];
 }
@@ -129,12 +134,13 @@ function percentShares(counts: readonly number[]): number[] {
 interface Summary {
   readonly prs: number;
   readonly depths: readonly Depth[];
+  readonly fromSizeAlone: number;
   readonly stacks: number;
   readonly partlyRead: number;
   readonly ruleHits: ReadonlyMap<string, number>;
 }
 
-function render({ prs, depths, stacks, partlyRead, ruleHits }: Summary): string {
+function render({ prs, depths, fromSizeAlone, stacks, partlyRead, ruleHits }: Summary): string {
   const counts = DEPTHS.map((depth) => depths.filter((each) => each === depth).length);
   const shares = percentShares(counts);
   const depthLines = DEPTHS.map(
@@ -147,6 +153,7 @@ function render({ prs, depths, stacks, partlyRead, ruleHits }: Summary): string 
   return [
     `Units: ${depths.length} (from ${prs} PRs)`,
     ...depthLines,
+    `Depth from size alone: ${fromSizeAlone}`,
     `Stacks: ${stacks}`,
     `Partly read: ${partlyRead}`,
     "Top rules by hits:",
@@ -165,13 +172,20 @@ async function summarize(run: Runner, { limit, configDir, rules }: TuneOptions):
   const units = groupUnits([...partial.keys()]);
   const depths: Depth[] = [];
   const ruleHits = new Map<string, number>();
+  let fromSizeAlone = 0;
   let partlyRead = 0;
   for (const unit of units) {
     const layers: Triage[] = [];
+    let rulesDepth: Depth = "Skim";
     for (const pr of layersOf(unit)) {
-      layers.push(triagePr(pr, partial.get(pr) ?? false, await packFor(pr.ref)));
+      const pack = await packFor(pr.ref);
+      const layer = triagePr(pr, partial.get(pr) ?? false, pack);
+      layers.push(layer);
+      rulesDepth = maxDepth(rulesDepth, depthFromRules(layer, pack));
     }
-    depths.push(unitDepth(layers));
+    const depth = unitDepth(layers);
+    depths.push(depth);
+    if (depth !== rulesDepth) fromSizeAlone++;
     if (layers.some((layer) => layer.notChecked.includes(PARTLY_READ))) partlyRead++;
     for (const { ruleId } of layers.flatMap((layer) => layer.hits)) {
       ruleHits.set(ruleId, (ruleHits.get(ruleId) ?? 0) + 1);
@@ -180,6 +194,7 @@ async function summarize(run: Runner, { limit, configDir, rules }: TuneOptions):
   return {
     prs: partial.size,
     depths,
+    fromSizeAlone,
     stacks: units.filter((unit) => unit.kind === "stack").length,
     partlyRead,
     ruleHits,

@@ -58,6 +58,11 @@ export function groupUnits(prs: PrInfo[]): Unit[] {
     });
 }
 
+export function unitId(unit: Unit): string {
+  const { ref } = unit.kind === "stack" ? unit.layers[0] : unit.pr;
+  return `${ref.owner}/${ref.repo}#${ref.number}`;
+}
+
 export function unitDepth(layers: Triage[]): Depth {
   return layers.reduce<Depth>((depth, layer) => maxDepth(depth, layer.depth), "Skim");
 }

@@ -148,6 +148,18 @@ describe("runTune", () => {
     expect(depthRows(text).find((row) => row.depth === "Critical")?.units).toBe(1);
   });
 
+  it("counts the units whose depth came from size and not from a rule", async () => {
+    const lines = Array.from({ length: 900 }, (_, i) => `+line ${i}`).join("\n");
+    const large = (number: number, path: string): PrInfo => ({
+      ...docs(),
+      ref: { ...docs().ref, number },
+      files: [{ path, previousPath: null, status: "modified", patch: `@@ -1,0 +1,900 @@\n${lines}` }],
+    });
+    const { text } = await tune(fakeGh([docs(), large(1, "src/a.ts"), large(2, "Dockerfile")]));
+    expect(depthRows(text).map((row) => row.units)).toEqual([1, 0, 1, 1]);
+    expect(text).toContain("Depth from size alone: 1");
+  });
+
   it("lists rule ids by number of hits, at most 10", async () => {
     const extra = Array.from({ length: 12 }, (_, i) => ({ ...everyMarkdown, id: `extra-${i}` }));
     writePrivate(docs(), { rules: extra });

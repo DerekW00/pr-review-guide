@@ -54,6 +54,32 @@ describe("triage", () => {
     expect(run([file("src/a.test.ts", 900)], []).depth).toBe("Skim");
   });
 
+  it.each([
+    "pnpm-lock.yaml",
+    "web/package-lock.json",
+    "yarn.lock",
+    "Cargo.lock",
+    "go.sum",
+    "src/view.snap",
+    "public/app.min.js",
+    "dist/index.js",
+    "vendor/lib/a.go",
+    "src/api.generated.ts",
+  ])("does not count the lock or generated file %s as size", (path) => {
+    expect(run([file(path, 900)], []).depth).toBe("Skim");
+  });
+
+  it.each(["pkg/a_test.go", "app/test_a.py", "app/a_test.py"])("does not count the test file %s as size", (path) => {
+    expect(run([file(path, 900)], []).depth).toBe("Skim");
+  });
+
+  it.each(["src/block.ts", "src/distance/a.ts", "app/latest_a.py", "src/generated.ts"])(
+    "counts the source file %s as size",
+    (path) => {
+      expect(run([file(path, 900)], []).depth).toBe("Deep");
+    },
+  );
+
   it("lists a file with no patch text as not checked", () => {
     const binary: ChangedFile = { path: "logo.png", previousPath: null, status: "added", patch: null };
     const result = run([binary], []);

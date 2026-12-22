@@ -30,7 +30,10 @@ const MIN_BAND: Readonly<Record<Depth, TimeBand>> = {
   Critical: { lowMinutes: 20, highMinutes: 45 },
 };
 
-const TEST_PATH = /(^|\/)(tests?|__tests__|e2e|fixtures?|mocks?)\/|\.(test|spec)\.[a-z]+$/i;
+const TEST_PATH =
+  /(^|\/)(tests?|__tests__|e2e|fixtures?|mocks?)\/|\.(test|spec)\.[a-z]+$|_test\.(go|py)$|(^|\/)test_[^/]*\.py$/i;
+const GENERATED_PATH =
+  /(^|\/)(dist|vendor)\/|(^|\/)(pnpm-lock\.yaml|package-lock\.json|go\.sum)$|\.(lock|snap|min\.js)$|\.generated\.[^/]+$/i;
 
 function oneBelow(depth: Depth): Depth {
   const lower = DEPTHS[DEPTHS.indexOf(depth) - 1];
@@ -50,9 +53,9 @@ function depthOfSize(lines: number): Depth {
   return "Skim";
 }
 
-export function changedLinesOutsideTests(hunks: readonly Hunk[]): number {
+export function changedLogicLines(hunks: readonly Hunk[]): number {
   return hunks
-    .filter((h) => !TEST_PATH.test(h.path))
+    .filter((h) => !TEST_PATH.test(h.path) && !GENERATED_PATH.test(h.path))
     .reduce((sum, h) => sum + h.added.length + h.removed.length, 0);
 }
 
@@ -70,7 +73,7 @@ export function triage(
   hits: readonly AreaHit[],
   areaDepths?: Readonly<Record<string, Depth>>,
 ): Triage {
-  const lines = changedLinesOutsideTests(hunks);
+  const lines = changedLogicLines(hunks);
   const depths = { ...BUILT_IN_AREA_DEPTHS, ...areaDepths };
   const depth = hits.map((hit) => depthOfHit(hit, depths)).reduce(maxDepth, depthOfSize(lines));
   const notChecked = files

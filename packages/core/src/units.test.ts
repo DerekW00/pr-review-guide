@@ -20,7 +20,7 @@ import {
   SKIM,
   STANDARD,
 } from "./units.fixtures.js";
-import { groupUnits, unitDepth } from "./units.js";
+import { groupUnits, unitDepth, unitId } from "./units.js";
 
 function layersOf(unit: Unit): readonly PrInfo[] {
   return unit.kind === "single" ? [unit.pr] : unit.layers;
@@ -78,5 +78,11 @@ describe("unitDepth", () => {
   it("is the highest depth of the layers", () => {
     expect(unitDepth([STANDARD, CRITICAL, SKIM])).toBe("Critical");
     expect(unitDepth([SKIM, SKIM])).toBe("Skim");
+  });
+});
+
+describe("unitId", () => {
+  it("names a stack by its bottom PR", () => {
+    expect(groupUnits([C, B, A, ON_MAIN]).map(unitId)).toEqual(["me/tool#1", "me/tool#4"]);
   });
 });

@@ -67,7 +67,7 @@ async function get<T>(run: Runner, path: string, schema: z.ZodType<T>): Promise<
 
 const PAGE_SIZE = 100;
 const SEARCH_RESULT_CAP = 1000;
-const SEARCH_QUALIFIERS = ["author", "assignee", "review-requested"] as const;
+const SEARCH_QUALIFIERS = ["author", "assignee", "review-requested", "reviewed-by"] as const;
 
 const searchSchema = z.object({
   items: z.array(
