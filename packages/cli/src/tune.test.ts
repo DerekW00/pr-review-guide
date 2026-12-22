@@ -51,7 +51,11 @@ function fakeGh(prs: readonly PrInfo[], reported: (pr: PrInfo) => number = (pr) 
               created_at: pr.createdAt,
               merged_at: pr.mergedAt,
               changed_files: reported(pr),
-              head: { ref: pr.headBranch, sha: pr.headSha },
+              head: {
+                ref: pr.headBranch,
+                sha: pr.headSha,
+                repo: pr.headOwner === null ? null : { owner: { login: pr.headOwner } },
+              },
               base: { ref: pr.baseBranch },
             };
     }

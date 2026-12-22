@@ -35,7 +35,8 @@ function pull(overrides: object = {}) {
     created_at: "2026-01-01T00:00:00Z",
     merged_at: null,
     changed_files: 1,
-    head: { ref: "feature", sha: "abc123" },
+    title: "Add the feature",
+    head: { ref: "feature", sha: "abc123", repo: { owner: { login: "octocat" } } },
     base: { ref: "main" },
     ...overrides,
   };
@@ -237,6 +238,8 @@ describe("loadPr", () => {
       partial: false,
       pr: {
         ref,
+        title: "Add the feature",
+        headOwner: "octocat",
         headBranch: "feature",
         baseBranch: "main",
         headSha: "abc123",
@@ -250,6 +253,14 @@ describe("loadPr", () => {
         ],
       },
     });
+  });
+
+  it("has no head owner when the head repository is deleted", async () => {
+    const { run } = fakeGh({
+      pull: pull({ head: { ref: "feature", sha: "abc123", repo: null } }),
+      files: apiFiles(1),
+    });
+    await expect(loadPr(run, ref)).resolves.toMatchObject({ pr: { headOwner: null } });
   });
 
   it.each(["open", "closed"])("keeps the state %s when not merged", async (state) => {

@@ -3,6 +3,8 @@ import type { Depth, PrInfo, Triage } from "./types.js";
 function pr(number: number, headBranch: string, baseBranch: string, repo = "tool"): PrInfo {
   return {
     ref: { owner: "me", repo, number },
+    title: `Change ${number}`,
+    headOwner: "me",
     headBranch,
     baseBranch,
     headSha: `sha${number}`,

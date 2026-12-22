@@ -4,6 +4,8 @@
     "repo": "better-auth",
     "number": 13095
   },
+  "title": "Fix the RSA and curve fields in the JWT key set",
+  "headOwner": "better-auth",
   "headBranch": "2026-12-05/fix/jwt-jwks-rsa-crv",
   "baseBranch": "2026-12-04/fix/jwt-legacy-key-alg",
   "headSha": "636b99b4e0f47ad1683e40148faa00e87b9a06a0",

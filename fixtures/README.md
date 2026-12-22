@@ -1,6 +1,6 @@
 # Fixtures
 
-`prs/` holds merged public pull requests as `PrInfo` JSON, fetched from the GitHub REST API. The patch text belongs to the projects below and stays under their licenses.
+`prs/` holds merged public pull requests as `PrInfo` JSON, fetched from the GitHub REST API. The patch text belongs to the projects below and stays under their licenses. The `title` and `headOwner` fields are not GitHub data: they were written by hand, each title from the branch name and each head owner as the repository owner.
 
 | File | Source | License | Copyright |
 | --- | --- | --- | --- |

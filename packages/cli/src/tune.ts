@@ -3,6 +3,7 @@ import { join } from "node:path";
 import {
   DEPTHS,
   groupUnits,
+  layersOf,
   maxDepth,
   matchRules,
   parseFile,
@@ -15,7 +16,6 @@ import {
   type PrRef,
   type RulePack,
   type Triage,
-  type Unit,
 } from "@prg/core";
 import { z, ZodError } from "zod";
 import { GhError, listMyPrs, loadPr, type Runner } from "./gh.js";
@@ -117,10 +117,6 @@ function depthFromRules(hits: readonly AreaHit[], { areaDepths }: RulePack): Dep
 
 function decidingRules({ hits }: Triage, pack: RulePack, depth: Depth): string[] {
   return hits.filter((hit) => depthFromRules([hit], pack) === depth).map((hit) => hit.ruleId);
-}
-
-function layersOf(unit: Unit): readonly PrInfo[] {
-  return unit.kind === "stack" ? unit.layers : [unit.pr];
 }
 
 function percentShares(counts: readonly number[]): number[] {

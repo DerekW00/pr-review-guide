@@ -4,6 +4,8 @@
     "repo": "better-auth",
     "number": 13094
   },
+  "title": "Fix the JWT legacy key algorithm",
+  "headOwner": "better-auth",
   "headBranch": "2026-12-04/fix/jwt-legacy-key-alg",
   "baseBranch": "main",
   "headSha": "36df0160f1060aafa110bd5d042cf95edf6b8dd6",

@@ -4,6 +4,8 @@
     "repo": "hono",
     "number": 5527
   },
+  "title": "Update the contributing section of the readme",
+  "headOwner": "honojs",
   "headBranch": "docs/readme-contributing",
   "baseBranch": "main",
   "headSha": "edcb43fa43a45629f07d67197c82bfb13088e8b4",

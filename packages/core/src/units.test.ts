@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PrInfo, Unit } from "./types.js";
+import type { PrInfo } from "./types.js";
 import {
   A,
   B,
@@ -20,11 +20,7 @@ import {
   SKIM,
   STANDARD,
 } from "./units.fixtures.js";
-import { groupUnits, unitDepth, unitId } from "./units.js";
-
-function layersOf(unit: Unit): readonly PrInfo[] {
-  return unit.kind === "single" ? [unit.pr] : unit.layers;
-}
+import { groupUnits, layersOf, refKey, unitDepth, unitId, unitTimeBand } from "./units.js";
 
 function shape(...prs: PrInfo[]): number[][] {
   const units = groupUnits(prs);
@@ -69,6 +65,12 @@ describe("groupUnits", () => {
     expect(shape(A, otherOwner)).toEqual([[1], [2]]);
   });
 
+  it("does not stack on a branch of a fork", () => {
+    expect(shape({ ...A, headOwner: "them" }, B)).toEqual([[1], [2]]);
+    expect(shape({ ...A, headOwner: null }, B)).toEqual([[1], [2]]);
+    expect(shape({ ...A, headOwner: "ME" }, B)).toEqual([[1, 2]]);
+  });
+
   it("does not stack on a PR that was merged before the child was created", () => {
     const mergedBefore: PrInfo = { ...A, state: "merged", mergedAt: "2026-01-01T12:00:00Z" };
     expect(shape(mergedBefore, B)).toEqual([[1], [2]]);
@@ -99,6 +101,22 @@ describe("unitDepth", () => {
   it("is the highest depth of the layers", () => {
     expect(unitDepth([STANDARD, CRITICAL, SKIM])).toBe("Critical");
     expect(unitDepth([SKIM, SKIM])).toBe("Skim");
+  });
+});
+
+describe("unitTimeBand", () => {
+  it("adds the lows and the highs of the layers", () => {
+    const layers = [
+      { ...SKIM, timeBand: { lowMinutes: 1, highMinutes: 3 } },
+      { ...SKIM, timeBand: { lowMinutes: 20, highMinutes: 45 } },
+    ];
+    expect(unitTimeBand(layers)).toEqual({ lowMinutes: 21, highMinutes: 48 });
+  });
+});
+
+describe("refKey", () => {
+  it("ignores the case of owner and repository", () => {
+    expect(refKey({ owner: "Me", repo: "Tool", number: 7 })).toBe("me/tool#7");
   });
 });
 

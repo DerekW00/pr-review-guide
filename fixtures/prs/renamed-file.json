@@ -4,6 +4,8 @@
     "repo": "cli",
     "number": 14116
   },
+  "title": "Rename the CLI code reviewer skill",
+  "headOwner": "cli",
   "headBranch": "bagtoad/rename-cli-code-reviewer-skill",
   "baseBranch": "trunk",
   "headSha": "59772c9d440420d1c5e8326894decb32cefca7c6",

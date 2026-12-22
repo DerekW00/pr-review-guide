@@ -4,6 +4,8 @@
     "repo": "trigger.dev",
     "number": 4588
   },
+  "title": "Speed up personal access token lookups by user ID",
+  "headOwner": "triggerdotdev",
   "headBranch": "feature/tri-13172-personalaccesstoken-lookups-by-userid-scan-tens-of-thousands",
   "baseBranch": "main",
   "headSha": "d8145db6582298beb3e163aaaa17008ef9262bd2",

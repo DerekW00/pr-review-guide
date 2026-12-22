@@ -43,6 +43,8 @@ describe("public PR fixtures", () => {
     const pr = load(name);
     expect(pr).toStrictEqual({
       ref: { owner: text, repo: text, number: expect.any(Number) },
+      title: text,
+      headOwner: text,
       headBranch: text,
       baseBranch: text,
       headSha: text,

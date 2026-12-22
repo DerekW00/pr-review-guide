@@ -4,6 +4,8 @@
     "repo": "hono",
     "number": 5670
   },
+  "title": "Run the performance check on a label",
+  "headOwner": "honojs",
   "headBranch": "ci/perf-on-label",
   "baseBranch": "main",
   "headSha": "b8fb807a1d0a8e2d5eb7b84b56f9bd6ab63b1abe",
