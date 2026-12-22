@@ -2,7 +2,7 @@ import { z } from "zod";
 import { parseSections } from "./diff.js";
 import { globToRegExp } from "./glob.js";
 import { isMaskable, maskLine } from "./mask.js";
-import { MATCH_LABELS, type AreaHit, type ChangedFile, type Hunk } from "./types.js";
+import { DEPTHS, MATCH_LABELS, type AreaHit, type ChangedFile, type Hunk } from "./types.js";
 
 const pattern = z.string().transform((source, context) => {
   try {
@@ -28,7 +28,10 @@ const Rule = z
     message: "a rule needs paths, exts, addedLine or removedLine",
   });
 
-export const RulePack = z.strictObject({ rules: z.array(Rule) });
+export const RulePack = z.strictObject({
+  areaDepths: z.record(z.string().min(1), z.enum(DEPTHS)).optional(),
+  rules: z.array(Rule),
+});
 export type RulePack = z.infer<typeof RulePack>;
 type Rule = RulePack["rules"][number];
 

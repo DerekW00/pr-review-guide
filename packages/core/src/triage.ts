@@ -9,7 +9,7 @@ import {
   type Triage,
 } from "./types.js";
 
-const AREA_DEPTH: Readonly<Record<string, Depth>> = {
+const BUILT_IN_AREA_DEPTHS: Readonly<Record<string, Depth>> = {
   ci: "Critical",
   auth: "Critical",
   money: "Critical",
@@ -37,8 +37,8 @@ function oneBelow(depth: Depth): Depth {
   return lower === undefined || lower === "Skim" ? "Standard" : lower;
 }
 
-function depthOfHit(hit: AreaHit): Depth {
-  const base = AREA_DEPTH[hit.area] ?? UNKNOWN_AREA_DEPTH;
+function depthOfHit(hit: AreaHit, areaDepths: Readonly<Record<string, Depth>>): Depth {
+  const base = areaDepths[hit.area] ?? UNKNOWN_AREA_DEPTH;
   if (hit.label === "Confirmed") return base;
   if (hit.label === "Likely") return oneBelow(base);
   return "Skim";
@@ -68,9 +68,11 @@ export function triage(
   files: readonly ChangedFile[],
   hunks: readonly Hunk[],
   hits: readonly AreaHit[],
+  areaDepths?: Readonly<Record<string, Depth>>,
 ): Triage {
   const lines = changedLinesOutsideTests(hunks);
-  const depth = hits.map(depthOfHit).reduce(maxDepth, depthOfSize(lines));
+  const depths = { ...BUILT_IN_AREA_DEPTHS, ...areaDepths };
+  const depth = hits.map((hit) => depthOfHit(hit, depths)).reduce(maxDepth, depthOfSize(lines));
   const notChecked = files
     .filter((f) => f.patch === null && f.status !== "removed")
     .map((f) => `${f.path}: no patch text from GitHub (binary, too large, or a rename with no change)`);

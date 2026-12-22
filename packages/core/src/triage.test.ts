@@ -39,6 +39,15 @@ describe("triage", () => {
     expect(run([file("src/a.ts", 3)], [hit("something-new", "Confirmed")]).depth).toBe("Standard");
   });
 
+  it("takes area depths from the map and keeps the built-in depth of the other areas", () => {
+    const files = [file("src/a.ts", 3)];
+    const rate = (area: string) =>
+      triage(files, files.flatMap(parseFile), [hit(area, "Confirmed")], { money: "Deep", infra: "Critical" }).depth;
+    expect(rate("money")).toBe("Deep");
+    expect(rate("infra")).toBe("Critical");
+    expect(rate("ci")).toBe("Critical");
+  });
+
   it("raises depth by size outside tests only", () => {
     expect(run([file("src/a.ts", 60)], []).depth).toBe("Standard");
     expect(run([file("src/a.ts", 900)], []).depth).toBe("Deep");

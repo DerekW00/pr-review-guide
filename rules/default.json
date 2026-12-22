@@ -1,4 +1,12 @@
 {
+  "areaDepths": {
+    "ci": "Critical",
+    "auth": "Critical",
+    "money": "Critical",
+    "stored-data": "Deep",
+    "public-api": "Deep",
+    "tests-weakened": "Deep"
+  },
   "rules": [
     {
       "id": "auth-path",
