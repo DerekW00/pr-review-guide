@@ -80,11 +80,11 @@ The owner designs these types. Later tasks need the names below. The fields are 
 | `Hunk` | file path, old and new line ranges, added lines, removed lines, `contentHash` |
 | `AreaHit` | area id, match label (`Confirmed`, `Likely`, `Possible`), file path, line number, rule id, reason text |
 | `Triage` | depth, time band in minutes (low, high), hits, a list of "not checked" reasons |
-| `Stop` | id, title, hunk hashes in reading order |
+| `Stop` | id, title, `HunkKey` (path plus content hash) entries in reading order |
 | `PlanCheckResult` | ok, or the hunks that are missing and the hunks that appear twice |
 | `Unit` | a single PR or a stack with layers from the bottom up; the type makes a stack with zero layers impossible |
 
-- [ ] **Step 1:** The owner writes the types and exports them from `index.ts`.
+- [x] **Step 1:** Done on 2026-12-22: the owner accepted the types in `packages/core/src/types.ts`. A stack has at least two layers. All later tasks use these names and fields as written in that file.
 - [ ] **Step 2:** Run `pnpm typecheck`. Expected: no errors.
 - [ ] **Step 3:** The plan author updates the signatures in Tasks 3 to 10 to the owner's names, then explains any difference before a change.
 
@@ -92,7 +92,7 @@ The owner designs these types. Later tasks need the names below. The fields are 
 
 **Files:** Create `packages/core/src/diff.ts`, `hash.ts`, `diff.test.ts`, `hash.test.ts`, `fixtures/patches/*.patch`.
 
-**Interfaces:** Consumes `ChangedFile`, `Hunk`. Produces `parseFile(file: ChangedFile): Hunk[]` and `contentHash(path: string, added: string[], removed: string[]): string`.
+**Interfaces:** Consumes `ChangedFile`, `Hunk`. Produces `parseFile(file: ChangedFile): Hunk[]` (ranges are `LineRange { start, count }`) and `contentHash(path: string, added: readonly string[], removed: readonly string[]): ContentHash` (the only place that casts a string to `ContentHash`).
 
 - [ ] **Step 1:** Write failing tests:
   - a patch with two `@@` headers gives 2 hunks with the right new-line ranges;
