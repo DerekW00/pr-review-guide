@@ -58,6 +58,7 @@ export interface Hunk {
   readonly added: readonly string[];
   readonly removed: readonly string[];
   readonly contentHash: ContentHash;
+  readonly occurrence: number;
 }
 
 export interface AreaHit {
@@ -90,6 +91,7 @@ export interface Stop {
 export interface HunkKey {
   readonly path: string;
   readonly contentHash: ContentHash;
+  readonly occurrence: number;
 }
 
 export type PlanCheckResult =

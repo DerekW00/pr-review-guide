@@ -29,3 +29,15 @@ export const HEADER_LOOKALIKES = [
   "--- a comment marker",
   "+++counter;",
 ].join("\n");
+
+export const REPEATED_HUNKS = [
+  "@@ -1 +1 @@",
+  "-old",
+  "+new",
+  "@@ -10 +10 @@",
+  "-other",
+  "+changed",
+  "@@ -20 +20 @@",
+  "-old",
+  "+new",
+].join("\n");

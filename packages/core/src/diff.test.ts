@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseFile } from "./diff.js";
+import { hunkKey, parseFile } from "./diff.js";
 import { contentHash } from "./hash.js";
 import {
   CRLF,
@@ -7,6 +7,7 @@ import {
   HEADER_LOOKALIKES,
   NEW_FILE,
   NO_NEWLINE,
+  REPEATED_HUNKS,
   TWO_HUNKS,
 } from "./patches.fixtures.js";
 import type { ChangedFile } from "./types.js";
@@ -27,6 +28,7 @@ describe("parseFile", () => {
         added: ['import b from "b";'],
         removed: [],
         contentHash: contentHash("src/a.ts", ['import b from "b";'], []),
+        occurrence: 0,
       },
       {
         path: "src/a.ts",
@@ -35,8 +37,23 @@ describe("parseFile", () => {
         added: ["  return 2;"],
         removed: ["  return 1;"],
         contentHash: contentHash("src/a.ts", ["  return 2;"], ["  return 1;"]),
+        occurrence: 0,
       },
     ]);
+  });
+
+  it("numbers hunks with the same changed lines in patch order", () => {
+    const hunks = parseFile(file(REPEATED_HUNKS));
+
+    expect(hunks.map((hunk) => hunk.occurrence)).toEqual([0, 0, 1]);
+    expect(hunks.map(hunkKey)).toEqual(
+      hunks.map(({ path, contentHash, occurrence }) => ({
+        path,
+        contentHash,
+        occurrence,
+      })),
+    );
+    expect(hunks[2]?.contentHash).toBe(hunks[0]?.contentHash);
   });
 
   it("returns no hunks for a file without patch text", () => {

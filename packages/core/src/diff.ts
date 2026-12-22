@@ -1,5 +1,5 @@
 import { contentHash } from "./hash.js";
-import type { ChangedFile, Hunk, LineRange } from "./types.js";
+import type { ChangedFile, ContentHash, Hunk, HunkKey, LineRange } from "./types.js";
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
@@ -33,9 +33,15 @@ export function parseFile(file: ChangedFile): Hunk[] {
     }
   }
 
-  return sections.map((section) => ({
-    path: file.path,
-    ...section,
-    contentHash: contentHash(file.path, section.added, section.removed),
-  }));
+  const seen = new Map<ContentHash, number>();
+  return sections.map((section) => {
+    const hash = contentHash(file.path, section.added, section.removed);
+    const occurrence = seen.get(hash) ?? 0;
+    seen.set(hash, occurrence + 1);
+    return { path: file.path, ...section, contentHash: hash, occurrence };
+  });
+}
+
+export function hunkKey(h: Hunk): HunkKey {
+  return { path: h.path, contentHash: h.contentHash, occurrence: h.occurrence };
 }
