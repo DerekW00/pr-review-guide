@@ -1,0 +1,270 @@
+import { execFile } from "node:child_process";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { GhError, ghRunner, listMyPrs, loadPr, type Runner } from "./gh.js";
+
+vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
+
+const spawn = vi.mocked(execFile);
+
+type Callback = (error: object | null, stdout: string, stderr: string) => void;
+
+function spawnAnswers(error: object | null, stdout = "", stderr = ""): void {
+  spawn.mockImplementation(((...params: unknown[]) => {
+    (params.at(-1) as Callback)(error, stdout, stderr);
+  }) as unknown as typeof execFile);
+}
+
+beforeEach(() => {
+  spawn.mockReset();
+  spawnAnswers(null, "[]");
+});
+
+const ref = { owner: "octocat", repo: "hello-world", number: 7 };
+
+function item(number: number, day: number, repo = "hello-world") {
+  return {
+    number,
+    repository_url: `https://api.github.com/repos/octocat/${repo}`,
+    created_at: `2026-01-${String(day).padStart(2, "0")}T00:00:00Z`,
+  };
+}
+
+function pull(overrides: object = {}) {
+  return {
+    state: "open",
+    created_at: "2026-01-01T00:00:00Z",
+    merged_at: null,
+    changed_files: 1,
+    head: { ref: "feature", sha: "abc123" },
+    base: { ref: "main" },
+    ...overrides,
+  };
+}
+
+function apiFile(filename: string, overrides: object = {}) {
+  return {
+    filename,
+    status: "modified",
+    additions: 1,
+    deletions: 1,
+    patch: "@@ -1 +1 @@\n-a\n+b",
+    ...overrides,
+  };
+}
+
+function apiFiles(count: number) {
+  return Array.from({ length: count }, (_, index) => apiFile(`src/f${index}.ts`));
+}
+
+interface World {
+  readonly search?: Record<string, readonly object[]>;
+  readonly pull?: object;
+  readonly files?: readonly object[];
+}
+
+function fakeGh(world: World) {
+  const calls: (readonly string[])[] = [];
+  const run: Runner = async (args) => {
+    calls.push(args);
+    const url = new URL(args[3] ?? "", "https://api.github.com/");
+    const page = Number(url.searchParams.get("page") ?? 1);
+    const slice = (all: readonly object[]) => all.slice((page - 1) * 100, page * 100);
+    let body: unknown;
+    if (url.pathname === "/search/issues") {
+      const query = url.searchParams.get("q") ?? "";
+      const found = Object.entries(world.search ?? {}).find(([key]) => query.includes(`${key}:@me`));
+      body = { items: slice(found?.[1] ?? []) };
+    } else if (url.pathname.endsWith("/files")) {
+      body = slice(world.files ?? []);
+    } else {
+      body = world.pull ?? pull();
+    }
+    return { code: 0, stdout: JSON.stringify(body), stderr: "" };
+  };
+  return { run, calls };
+}
+
+function answering(code: number, stderr: string, stdout = ""): Runner {
+  return async () => ({ code, stdout, stderr });
+}
+
+describe("call shapes", () => {
+  it("only reads with gh api --method GET", async () => {
+    const { run, calls } = fakeGh({ search: { author: [item(1, 1)] }, files: apiFiles(101) });
+    await listMyPrs(run, 100);
+    await loadPr(run, ref);
+    expect(calls.length).toBeGreaterThan(5);
+    for (const args of calls) {
+      expect(args).toEqual(["api", "--method", "GET", expect.stringMatching(/^(repos\/|search\/issues\?)/)]);
+    }
+    await Promise.all(calls.map((args) => ghRunner(args)));
+    expect(spawn).toHaveBeenCalledTimes(calls.length);
+  });
+});
+
+describe("ghRunner guard", () => {
+  const get = ["api", "--method", "GET", "repos/o/r/pulls/1"];
+
+  it.each([
+    [["api", "--method", "POST", "repos/o/r/pulls"]],
+    [["api", "-X", "POST", "repos/o/r/pulls"]],
+    [["api", "-X", "DELETE", "repos/o/r"]],
+    [[...get, "-X", "PATCH"]],
+    [[...get, "-f", "title=x"]],
+    [[...get, "-F", "title=x"]],
+    [[...get, "--input", "body.json"]],
+    [[...get, "--method", "POST"]],
+    [["pr", "merge", "1"]],
+    [["pr", "review", "1", "--approve"]],
+    [["pr", "comment", "1", "--body", "x"]],
+    [["api", "repos/o/r"]],
+    [["api", "--method", "GET", "graphql"]],
+    [["api", "--method", "GET", "user"]],
+    [["api", "--method", "GET", "--input"]],
+    [["api", "--method", "GET", "search/issuesx"]],
+    [["api", "--method", "GET", "repos/o/r/../../../graphql"]],
+    [["api", "--method", "GET", "repos/o/r/%2e%2e/x"]],
+    [["api", "--method", "GET", "repos/{owner}/{repo}"]],
+    [["api", "--method", "GET", "https://api.github.com/repos/o/r"]],
+    [["auth", "status", "--show-token"]],
+    [["auth", "token"]],
+    [["auth", "logout"]],
+    [[]],
+  ])("rejects %j before any process starts", async (args) => {
+    await expect(ghRunner(args)).rejects.toThrow(GhError);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("runs gh auth status", async () => {
+    await ghRunner(["auth", "status"]);
+    expect(spawn).toHaveBeenCalledWith("gh", ["auth", "status"], expect.anything(), expect.any(Function));
+  });
+
+  it("returns the exit code and output of a failed command", async () => {
+    spawnAnswers({ code: 4 }, "out", "err");
+    await expect(ghRunner(get)).resolves.toEqual({ code: 4, stdout: "out", stderr: "err" });
+  });
+
+  it("reports a missing gh", async () => {
+    spawnAnswers({ code: "ENOENT" });
+    await expect(ghRunner(get)).rejects.toMatchObject({ name: "GhError", kind: "missing" });
+  });
+
+  it("reports a process that did not finish", async () => {
+    spawnAnswers({ code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER", message: "maxBuffer exceeded" });
+    await expect(ghRunner(get)).rejects.toMatchObject({ name: "GhError", kind: "other" });
+  });
+});
+
+describe("errors", () => {
+  it.each([
+    [4, "To get started with GitHub CLI, please run:  gh auth login", "auth"],
+    [1, "You are not logged into any GitHub hosts.", "auth"],
+    [1, "gh: Bad credentials (HTTP 401)", "auth"],
+    [1, "gh: Not Found (HTTP 404)", "other"],
+  ])("exit %i with %j is kind %s", async (code, stderr, kind) => {
+    await expect(listMyPrs(answering(code, stderr), 10)).rejects.toMatchObject({ kind });
+    await expect(loadPr(answering(code, stderr), ref)).rejects.toMatchObject({ kind });
+  });
+
+  it("keeps the message on one line", async () => {
+    const error = await loadPr(answering(1, "first\nsecond\n"), ref).catch((e: unknown) => e);
+    expect(error).toMatchObject({ message: "first" });
+  });
+
+  it.each(["not json", '{"unexpected":true}'])("rejects the response %j", async (stdout) => {
+    await expect(loadPr(answering(0, "", stdout), ref)).rejects.toMatchObject({ kind: "other" });
+  });
+});
+
+describe("listMyPrs", () => {
+  it("merges the three searches, newest first, without duplicates", async () => {
+    const { run, calls } = fakeGh({
+      search: {
+        author: [item(1, 3)],
+        assignee: [item(1, 3), item(2, 1)],
+        "review-requested": [item(1, 4, "other"), item(1, 3)],
+      },
+    });
+    await expect(listMyPrs(run, 100)).resolves.toEqual([
+      { owner: "octocat", repo: "other", number: 1 },
+      { owner: "octocat", repo: "hello-world", number: 1 },
+      { owner: "octocat", repo: "hello-world", number: 2 },
+    ]);
+    const queries = calls.map((args) => new URL(args[3] ?? "", "https://x/").searchParams);
+    expect(queries.map((q) => q.get("q"))).toEqual([
+      "is:pr author:@me",
+      "is:pr assignee:@me",
+      "is:pr review-requested:@me",
+    ]);
+    for (const q of queries) {
+      expect([q.get("sort"), q.get("order")]).toEqual(["created", "desc"]);
+    }
+  });
+
+  it("reads further pages up to the limit", async () => {
+    const author = Array.from({ length: 250 }, (_, index) => item(250 - index, 1));
+    const { run, calls } = fakeGh({ search: { author } });
+    await expect(listMyPrs(run, 150)).resolves.toHaveLength(150);
+    expect(calls).toHaveLength(4);
+  });
+});
+
+describe("loadPr", () => {
+  it("builds a PrInfo", async () => {
+    const { run } = fakeGh({
+      pull: pull({ state: "closed", merged_at: "2026-01-02T00:00:00Z", changed_files: 3 }),
+      files: [
+        apiFile("a.ts", { status: "changed" }),
+        apiFile("new.ts", { status: "renamed", previous_filename: "old.ts", additions: 0, deletions: 0, patch: undefined }),
+        apiFile("copy.ts", { status: "copied", previous_filename: "a.ts" }),
+      ],
+    });
+    await expect(loadPr(run, ref)).resolves.toEqual({
+      partial: false,
+      pr: {
+        ref,
+        headBranch: "feature",
+        baseBranch: "main",
+        headSha: "abc123",
+        state: "merged",
+        createdAt: "2026-01-01T00:00:00Z",
+        mergedAt: "2026-01-02T00:00:00Z",
+        files: [
+          { path: "a.ts", previousPath: null, status: "modified", patch: "@@ -1 +1 @@\n-a\n+b" },
+          { path: "new.ts", previousPath: "old.ts", status: "renamed", patch: null },
+          { path: "copy.ts", previousPath: null, status: "added", patch: "@@ -1 +1 @@\n-a\n+b" },
+        ],
+      },
+    });
+  });
+
+  it.each(["open", "closed"])("keeps the state %s when not merged", async (state) => {
+    const { run } = fakeGh({ pull: pull({ state }), files: apiFiles(1) });
+    await expect(loadPr(run, ref)).resolves.toMatchObject({ pr: { state } });
+  });
+
+  it("reads every page of files with per_page=100 and is partial above 100", async () => {
+    const { run, calls } = fakeGh({ pull: pull({ changed_files: 201 }), files: apiFiles(201) });
+    const { pr, partial } = await loadPr(run, ref);
+    expect(pr.files).toHaveLength(201);
+    expect(partial).toBe(true);
+    expect(calls.map((args) => args[3])).toEqual([
+      "repos/octocat/hello-world/pulls/7",
+      "repos/octocat/hello-world/pulls/7/files?per_page=100&page=1",
+      "repos/octocat/hello-world/pulls/7/files?per_page=100&page=2",
+      "repos/octocat/hello-world/pulls/7/files?per_page=100&page=3",
+    ]);
+  });
+
+  it.each([
+    ["exactly 100 files", 100, apiFiles(100), false],
+    ["fewer files than GitHub reports", 3, apiFiles(2), true],
+    ["a changed file with no patch", 1, [apiFile("big.ts", { patch: undefined })], true],
+    ["a patch with fewer lines than reported", 1, [apiFile("cut.ts", { additions: 9 })], true],
+    ["a binary file", 1, [apiFile("a.png", { additions: 0, deletions: 0, patch: undefined })], false],
+  ])("%s", async (_, changed, files, partial) => {
+    const { run } = fakeGh({ pull: pull({ changed_files: changed }), files });
+    await expect(loadPr(run, ref)).resolves.toMatchObject({ partial });
+  });
+});
