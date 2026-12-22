@@ -119,11 +119,11 @@ describe("defaultStops", () => {
   });
 
   const three = ["a.ts", "b.sql", "z.yml"].flatMap((path) => parseFile(file(path, SAME)));
-  const threeHits = [fileHit("public-api", "a.ts"), fileHit("ci", "z.yml"), fileHit("stored-data", "b.sql")];
+  const threeHits = [fileHit("stored-data", "a.ts"), fileHit("ci", "z.yml"), fileHit("public-api", "b.sql")];
 
   it("orders stops by depth, then by first path, with not-placed last", () => {
     const input = [...parseFile(file("0.ts", SAME)), ...three];
-    expect(ids(input, threeHits)).toEqual(["ci", "public-api", "stored-data", NOT_PLACED_STOP_ID]);
+    expect(ids(input, threeHits)).toEqual(["ci", "stored-data", "public-api", NOT_PLACED_STOP_ID]);
   });
 
   it("uses the area depths of the pack", () => {
