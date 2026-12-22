@@ -14,15 +14,16 @@ export function keyOf({ pr, path, contentHash, occurrence }: typeof part) {
 
 export const shown = { ...base, ...part, type: "stop_shown" };
 export const answered = { ...base, ...part, type: "answered" };
-export const selfMarked = { ...base, ...part, type: "self_marked" };
+export const selfMarked = { ...base, ...part, type: "self_marked", result: "explained" };
+export const gap = { ...selfMarked, result: "gap" };
 export const skipped = { ...base, ...part, type: "skipped" };
 export const notApplicable = { ...base, ...part, type: "not_applicable" };
-export const closed = { ...base, type: "unit_closed", endState: "can_explain", parts: [keyOf(part)] };
+export const closed = { ...base, type: "unit_closed", endState: "can_explain", prs: [7], parts: [keyOf(part)] };
 
 export const overridden = { ...base, type: "depth_overridden", depth: "Skim", reason: "generated file" };
 
 export const allEvents = [
-  { ...base, type: "unit_opened" },
+  { ...base, type: "unit_opened", prs: [7] },
   shown,
   { ...base, ...part, type: "card_shown" },
   { ...base, ...part, type: "prompt_offered" },

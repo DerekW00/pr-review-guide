@@ -14,9 +14,11 @@ const unitFields = {
 };
 
 const lineNumber = z.number().int().nonnegative();
+const prNumber = z.number().int().positive();
+const unitPrs = z.array(prNumber).min(1);
 
 const partKeyFields = {
-  pr: z.number().int().positive(),
+  pr: prNumber,
   path: z.string().min(1),
   contentHash: z.custom<ContentHash>((value) => typeof value === "string" && /^[0-9a-f]{16}$/.test(value)),
   occurrence: z.number().int().nonnegative(),
@@ -38,12 +40,12 @@ function partEvent<const Type extends string>(type: Type) {
 const Skipped = partEvent("skipped");
 
 export const RecordEvent = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("unit_opened"), ...unitFields }),
+  z.strictObject({ type: z.literal("unit_opened"), ...unitFields, prs: unitPrs }),
   partEvent("stop_shown"),
   partEvent("card_shown"),
   partEvent("prompt_offered"),
   partEvent("answered"),
-  partEvent("self_marked"),
+  z.strictObject({ type: z.literal("self_marked"), ...partFields, result: z.enum(["explained", "gap"]) }),
   Skipped,
   partEvent("not_applicable"),
   z.strictObject({
@@ -56,6 +58,7 @@ export const RecordEvent = z.discriminatedUnion("type", [
     type: z.literal("unit_closed"),
     ...unitFields,
     endState: z.enum(END_STATES),
+    prs: unitPrs,
     parts: z.array(PartKey),
   }),
 ]);
@@ -87,6 +90,10 @@ export interface UnitState {
 
 function decides({ type }: PartEvent): boolean {
   return type === "answered" || type === "self_marked" || type === "not_applicable";
+}
+
+function explains(event: PartEvent): boolean {
+  return decides(event) && !(event.type === "self_marked" && event.result === "gap");
 }
 
 function recordedPart({ pr, path, contentHash, occurrence, range, commit, at }: PartEvent): RecordedPart {
@@ -126,8 +133,10 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
     if (event.type === "not_applicable") continue;
     const isCurrent = currentKeys.has(key);
     if (!isCurrent && replaced.has(key)) continue;
-    if (decides(event) && isCurrent) explained.push(recordedPart(event));
-    else if (decides(event) || isCurrent) open.push({ ...recordedPart(event), reopened: !isCurrent });
+    if (explains(event)) {
+      if (isCurrent) explained.push(recordedPart(event));
+      else open.push({ ...recordedPart(event), reopened: true });
+    } else if (isCurrent) open.push({ ...recordedPart(event), reopened: false });
   }
 
   const prs = new Set([...current, ...parts.values()].map(({ pr }) => pr));
@@ -138,6 +147,51 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
     skipped: skipped.filter((part) => part.pr === pr),
   }));
 
-  const outdated = open.some((part) => part.reopened) || [...currentKeys].some((key) => !closedWith.has(key));
+  const outdated =
+    open.some((part) => part.reopened) ||
+    [...currentKeys].some((key) => {
+      const event = parts.get(key);
+      return !closedWith.has(key) || (event?.type === "self_marked" && event.result === "gap");
+    });
   return { layers, endState: closedAs === "can_explain" && outdated ? null : closedAs };
+}
+
+export type PartStatus = "open" | "explained" | "gap" | "skipped" | "not_applicable";
+
+export function partStatus(events: readonly RecordEvent[], part: PartKey): PartStatus {
+  const wanted = keyText(part);
+  let status: PartStatus = "open";
+  for (const event of events) {
+    if (!("contentHash" in event) || keyText(event) !== wanted) continue;
+    if (event.type === "not_applicable") status = "not_applicable";
+    else if (decides(event)) status = explains(event) ? "explained" : "gap";
+    else if (event.type === "skipped" && status === "open") status = "skipped";
+  }
+  return status;
+}
+
+export function openParts(events: readonly RecordEvent[], current: readonly PartKey[]): PartKey[] {
+  return current.filter((part) => {
+    const status = partStatus(events, part);
+    return status !== "explained" && status !== "not_applicable";
+  });
+}
+
+export function checkClose(
+  events: readonly RecordEvent[],
+  current: readonly PartKey[],
+  endState: EndState,
+): { ok: true } | { ok: false; open: readonly PartKey[] } {
+  const open = endState === "can_explain" ? openParts(events, current) : [];
+  return open.length === 0 ? { ok: true } : { ok: false, open };
+}
+
+export function eventsForPrs(events: readonly RecordEvent[], prs: readonly number[]): RecordEvent[] {
+  const asked = new Set(prs);
+  return events.flatMap((event): RecordEvent[] => {
+    if ("contentHash" in event) return asked.has(event.pr) ? [event] : [];
+    if (event.type !== "unit_closed") return [event];
+    if (!prs.every((pr) => event.prs.includes(pr))) return [];
+    return [{ ...event, parts: event.parts.filter((part) => asked.has(part.pr)) }];
+  });
 }

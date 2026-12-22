@@ -1,16 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { deriveState, PartKey, RecordEvent } from "./record.js";
+import {
+  checkClose,
+  deriveState,
+  eventsForPrs,
+  openParts,
+  PartKey,
+  partStatus,
+  RecordEvent,
+} from "./record.js";
 import * as fixtures from "./record.fixtures.js";
 import { END_STATES } from "./types.js";
 
-const { answered, base, closed, keyOf, part, selfMarked, shown, skipped } = fixtures;
+const { answered, base, closed, gap, keyOf, notApplicable, part, selfMarked, shown, skipped } = fixtures;
 const changed = { ...part, contentHash: "fedcba9876543210" };
 
+function parsed(events: object[]) {
+  return events.map((event) => RecordEvent.parse(event));
+}
+
+function keys(current: (typeof part)[]) {
+  return current.map((each) => PartKey.parse(keyOf(each)));
+}
+
 function derive(events: object[], ...current: (typeof part)[]) {
-  return deriveState(
-    events.map((event) => RecordEvent.parse(event)),
-    current.map((each) => PartKey.parse(keyOf(each))),
-  );
+  return deriveState(parsed(events), keys(current));
 }
 
 describe("RecordEvent", () => {
@@ -32,6 +45,12 @@ describe("RecordEvent", () => {
     ["a content hash that is not 16 hex digits", { ...answered, contentHash: "hash-one" }],
     ["a content hash in upper case", { ...answered, contentHash: "0123456789ABCDEF" }],
     ["a content hash that is too long", { ...answered, contentHash: "0123456789abcdef0" }],
+    ["a self mark without a result", { ...selfMarked, result: undefined }],
+    ["a self mark with a verdict as its result", { ...selfMarked, result: "approved" }],
+    ["a close without the PRs of the unit", { ...closed, prs: undefined }],
+    ["a close with no PR", { ...closed, prs: [] }],
+    ["an open without the PRs of the unit", { ...base, type: "unit_opened" }],
+    ["an open with no PR", { ...base, type: "unit_opened", prs: [] }],
   ])("rejects %s", (_, event) => {
     expect(RecordEvent.safeParse(event).success).toBe(false);
   });
@@ -147,5 +166,104 @@ describe("deriveState", () => {
 
   it("has no end state before the unit is closed", () => {
     expect(derive([shown], part).endState).toBeNull();
+  });
+
+  it("leaves a part open on a gap", () => {
+    const [layer] = derive([shown, gap], part).layers;
+    expect(layer?.explained).toEqual([]);
+    expect(layer?.open).toMatchObject([{ ...part, reopened: false }]);
+  });
+
+  it("takes the last mark", () => {
+    expect(derive([selfMarked, gap], part).layers[0]).toMatchObject({ explained: [], open: [part] });
+    expect(derive([gap, selfMarked], part).layers[0]).toMatchObject({ explained: [part], open: [] });
+  });
+
+  it("drops a gap on a part that is gone", () => {
+    expect(derive([gap], changed).layers[0]?.open).toEqual([]);
+  });
+
+  it("withdraws can_explain when a gap is marked after the close", () => {
+    expect(derive([answered, closed, gap], part).endState).toBeNull();
+    expect(derive([answered, closed, gap, selfMarked], part).endState).toBe("can_explain");
+  });
+});
+
+describe("partStatus", () => {
+  it.each([
+    ["no event", [], "open"],
+    ["a shown stop", [shown], "open"],
+    ["a skip", [skipped], "skipped"],
+    ["a gap", [gap], "gap"],
+    ["a self mark", [selfMarked], "explained"],
+    ["an answer", [answered], "explained"],
+    ["not applicable", [notApplicable], "not_applicable"],
+    ["a skip after a mark", [selfMarked, skipped], "explained"],
+    ["a stop shown again after a skip", [skipped, shown], "skipped"],
+    ["an event of another part", [{ ...selfMarked, ...changed }], "open"],
+  ])("reads %s", (_, events, status) => {
+    expect(partStatus(parsed(events), PartKey.parse(keyOf(part)))).toBe(status);
+  });
+});
+
+describe("openParts", () => {
+  it("lists a current part with no event", () => {
+    expect(openParts(parsed([selfMarked]), keys([part, changed]))).toEqual([keyOf(changed)]);
+  });
+});
+
+describe("checkClose", () => {
+  it.each([
+    ["no event", []],
+    ["a shown stop", [shown]],
+    ["a skip", [skipped]],
+    ["a gap", [gap]],
+  ])("refuses can_explain for a part with %s", (_, events) => {
+    expect(checkClose(parsed(events), keys([part]), "can_explain")).toEqual({
+      ok: false,
+      open: [keyOf(part)],
+    });
+  });
+
+  it("allows can_explain when every part is explained or not applicable", () => {
+    const events = parsed([selfMarked, { ...notApplicable, ...changed }]);
+    expect(checkClose(events, keys([part, changed]), "can_explain")).toEqual({ ok: true });
+    expect(checkClose([], [], "can_explain")).toEqual({ ok: true });
+  });
+
+  it.each(END_STATES.filter((endState) => endState !== "can_explain"))(
+    "allows %s with open parts",
+    (endState) => {
+      expect(checkClose([], keys([part]), endState)).toEqual({ ok: true });
+    },
+  );
+});
+
+describe("eventsForPrs", () => {
+  const upper = { ...part, pr: 8 };
+  const stackClosed = { ...closed, prs: [7, 8], parts: [keyOf(part), keyOf(upper)] };
+
+  it("drops the part events of other PRs, also from the parts of a close", () => {
+    const events = parsed([answered, { ...answered, pr: 8 }, stackClosed]);
+    expect(eventsForPrs(events, [8])).toEqual(
+      parsed([{ ...answered, pr: 8 }, { ...stackClosed, parts: [keyOf(upper)] }]),
+    );
+  });
+
+  it("drops a close that does not hold every asked PR", () => {
+    expect(eventsForPrs(parsed([stackClosed]), [8, 9])).toEqual([]);
+  });
+
+  it("keeps can_explain when the bottom PR of a stack merges", () => {
+    const events = parsed([answered, { ...answered, pr: 8 }, stackClosed]);
+    const { endState, layers } = deriveState(eventsForPrs(events, [8]), keys([upper]));
+    expect(endState).toBe("can_explain");
+    expect(layers.flatMap((layer) => layer.open)).toEqual([]);
+  });
+
+  it("asks again when a PR joins the stack", () => {
+    const events = parsed([answered, { ...stackClosed, endState: "open_gaps" }]);
+    const current = keys([part, upper, { ...part, pr: 9 }]);
+    expect(deriveState(eventsForPrs(events, [7, 8, 9]), current).endState).toBeNull();
   });
 });
