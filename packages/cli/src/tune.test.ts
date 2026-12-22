@@ -106,6 +106,24 @@ function fixture(repo: string, number: number): PrInfo {
 const docs = () => fixture("hono", 5527);
 const everyMarkdown = { id: "private-docs", area: "money", label: "Confirmed", reason: "x", exts: ["md"] };
 
+function large(number: number, path: string): PrInfo {
+  const patch = `@@ -1,0 +1,900 @@\n${Array.from({ length: 900 }, (_, i) => `+line ${i}`).join("\n")}`;
+  return {
+    ...docs(),
+    ref: { ...docs().ref, number },
+    files: [{ path, previousPath: null, status: "modified", patch, additions: 900, deletions: 0 }],
+  };
+}
+
+function decidedBy(text: string): string[] {
+  return /^Decided by \(units\):\n((?: {2}.*\n)*)(?=Stacks:)/m.exec(text)?.[1]?.trimEnd().split("\n") ?? [];
+}
+
+async function decidedByRules(prs: readonly PrInfo[], rules: readonly unknown[]) {
+  const { text } = await tune(fakeGh(prs), writeJson(join(configDir, "pack.json"), { rules }));
+  return decidedBy(text);
+}
+
 describe("runTune", () => {
   it("lists the four depths with shares that add to 100%", async () => {
     const { exitCode, text } = await tune();
@@ -151,15 +169,64 @@ describe("runTune", () => {
   });
 
   it("counts the units whose depth came from size and not from a rule", async () => {
-    const lines = Array.from({ length: 900 }, (_, i) => `+line ${i}`).join("\n");
-    const large = (number: number, path: string): PrInfo => ({
-      ...docs(),
-      ref: { ...docs().ref, number },
-      files: [{ path, previousPath: null, status: "modified", patch: `@@ -1,0 +1,900 @@\n${lines}`, additions: 900, deletions: 0 }],
-    });
     const { text } = await tune(fakeGh([docs(), large(1, "src/a.ts"), large(2, "Dockerfile")]));
     expect(depthRows(text).map((row) => row.units)).toEqual([1, 0, 1, 1]);
     expect(text).toContain("Depth from size alone: 1");
+  });
+
+  it("puts a unit raised only by size under size at its depth", async () => {
+    await expect(decidedByRules([large(1, "src/a.ts")], [])).resolves.toEqual([
+      "  Standard  none",
+      "  Deep      size 1",
+      "  Critical  none",
+    ]);
+  });
+
+  it("puts a unit with a Confirmed hit under the rule and not under size", async () => {
+    await expect(decidedByRules([docs()], [everyMarkdown])).resolves.toEqual([
+      "  Standard  none",
+      "  Deep      none",
+      "  Critical  private-docs 1",
+    ]);
+  });
+
+  it("counts a unit once under each rule that gives its depth", async () => {
+    const rows = await decidedByRules([docs()], [everyMarkdown, { ...everyMarkdown, id: "also-docs" }]);
+    expect(rows).toContain("  Critical  also-docs 1, private-docs 1");
+  });
+
+  it("leaves out a rule whose hit gives less than the unit depth", async () => {
+    const lower = { ...everyMarkdown, id: "lower-docs", area: "stored-data" };
+    const rows = await decidedByRules([docs()], [everyMarkdown, lower]);
+    expect(rows).toEqual(["  Standard  none", "  Deep      none", "  Critical  private-docs 1"]);
+  });
+
+  it("counts a stack once for a rule that hits both layers", async () => {
+    const everyFile = { ...everyMarkdown, id: "every-file", exts: undefined, paths: ["**"] };
+    const stack = [fixture("better-auth", 13094), fixture("better-auth", 13095)];
+    const rows = await decidedByRules([...stack, docs()], [everyFile]);
+    expect(rows).toContain("  Critical  every-file 2");
+  });
+
+  it("orders the deciders by count and then by name, size among them", async () => {
+    const lockfile = { ...everyMarkdown, id: "zz-lock", area: "stored-data", exts: undefined, paths: ["yarn.lock"] };
+    const early = { ...lockfile, id: "aa-lock" };
+    const prs = [large(1, "src/a.ts"), large(2, "src/b.ts"), large(3, "yarn.lock")];
+    const rows = await decidedByRules(prs, [lockfile, early]);
+    expect(rows).toContain("  Deep      size 2, aa-lock 1, zz-lock 1");
+  });
+
+  it("names no owner, repository, path or branch in the deciders", async () => {
+    const block = decidedBy((await tune()).text).join("\n");
+    expect(block).toMatch(/ \d/);
+    const secrets = fixtures.flatMap((pr) => [
+      pr.ref.owner,
+      pr.ref.repo,
+      pr.headBranch,
+      pr.baseBranch,
+      ...pr.files.map((file) => file.path),
+    ]);
+    for (const secret of secrets) expect(block).not.toContain(secret);
   });
 
   it("lists rule ids by number of hits, at most 10", async () => {

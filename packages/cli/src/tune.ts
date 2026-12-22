@@ -9,6 +9,7 @@ import {
   parseRulePack,
   triage,
   unitDepth,
+  type AreaHit,
   type Depth,
   type PrInfo,
   type PrRef,
@@ -110,8 +111,12 @@ function triagePr(pr: PrInfo, partial: boolean, pack: RulePack): Triage {
   return partial ? { ...result, notChecked: [...result.notChecked, PARTLY_READ] } : result;
 }
 
-function depthFromRules({ hits }: Triage, { areaDepths }: RulePack): Depth {
+function depthFromRules(hits: readonly AreaHit[], { areaDepths }: RulePack): Depth {
   return triage([], [], hits, areaDepths).depth;
+}
+
+function decidingRules({ hits }: Triage, pack: RulePack, depth: Depth): string[] {
+  return hits.filter((hit) => depthFromRules([hit], pack) === depth).map((hit) => hit.ruleId);
 }
 
 function layersOf(unit: Unit): readonly PrInfo[] {
@@ -135,25 +140,42 @@ interface Summary {
   readonly prs: number;
   readonly depths: readonly Depth[];
   readonly fromSizeAlone: number;
+  readonly decidedBy: ReadonlyMap<Depth, ReadonlyMap<string, number>>;
   readonly stacks: number;
   readonly partlyRead: number;
   readonly ruleHits: ReadonlyMap<string, number>;
 }
 
-function render({ prs, depths, fromSizeAlone, stacks, partlyRead, ruleHits }: Summary): string {
+function byCount(counts: ReadonlyMap<string, number>): [string, number][] {
+  return [...counts].sort(([aName, a], [bName, b]) => b - a || aName.localeCompare(bName));
+}
+
+function increment(counts: Map<string, number>, name: string): void {
+  counts.set(name, (counts.get(name) ?? 0) + 1);
+}
+
+function decidedByLines(decidedBy: Summary["decidedBy"]): string[] {
+  return DEPTHS.filter((depth) => depth !== "Skim").map((depth) => {
+    const entries = byCount(decidedBy.get(depth) ?? new Map()).map(([name, units]) => `${name} ${units}`);
+    return `  ${depth.padEnd(8)}  ${entries.join(", ") || "none"}`;
+  });
+}
+
+function render({ prs, depths, fromSizeAlone, decidedBy, stacks, partlyRead, ruleHits }: Summary): string {
   const counts = DEPTHS.map((depth) => depths.filter((each) => each === depth).length);
   const shares = percentShares(counts);
   const depthLines = DEPTHS.map(
     (depth, i) => `${depth.padEnd(8)}  ${String(counts[i]).padStart(4)}  ${String(shares[i]).padStart(3)}%`,
   );
-  const top = [...ruleHits]
-    .sort(([aId, a], [bId, b]) => b - a || aId.localeCompare(bId))
+  const top = byCount(ruleHits)
     .slice(0, TOP_RULES)
     .map(([id, hits]) => `  ${id}  ${hits}`);
   return [
     `Units: ${depths.length} (from ${prs} PRs)`,
     ...depthLines,
     `Depth from size alone: ${fromSizeAlone}`,
+    "Decided by (units):",
+    ...decidedByLines(decidedBy),
     `Stacks: ${stacks}`,
     `Partly read: ${partlyRead}`,
     "Top rules by hits:",
@@ -174,29 +196,35 @@ async function summarize(run: Runner, { limit, configDir, rules }: TuneOptions):
   const units = groupUnits([...partial.keys()]);
   const depths: Depth[] = [];
   const ruleHits = new Map<string, number>();
+  const decidedBy = new Map<Depth, Map<string, number>>();
   let fromSizeAlone = 0;
   let partlyRead = 0;
   for (const unit of units) {
-    const layers: Triage[] = [];
+    const layers: { result: Triage; pack: RulePack }[] = [];
     let rulesDepth: Depth = "Skim";
     for (const pr of layersOf(unit)) {
       const pack = await packFor(pr.ref);
       const layer = triagePr(pr, partial.get(pr) ?? false, pack);
-      layers.push(layer);
-      rulesDepth = maxDepth(rulesDepth, depthFromRules(layer, pack));
+      layers.push({ result: layer, pack });
+      rulesDepth = maxDepth(rulesDepth, depthFromRules(layer.hits, pack));
     }
-    const depth = unitDepth(layers);
+    const results = layers.map(({ result }) => result);
+    const depth = unitDepth(results);
     depths.push(depth);
-    if (depth !== rulesDepth) fromSizeAlone++;
-    if (layers.some((layer) => layer.notChecked.includes(PARTLY_READ))) partlyRead++;
-    for (const { ruleId } of layers.flatMap((layer) => layer.hits)) {
-      ruleHits.set(ruleId, (ruleHits.get(ruleId) ?? 0) + 1);
-    }
+    const bySize = depth !== rulesDepth;
+    if (bySize) fromSizeAlone++;
+    const deciders = bySize ? ["size"] : layers.flatMap(({ result, pack }) => decidingRules(result, pack, depth));
+    const atDepth = decidedBy.get(depth) ?? new Map<string, number>();
+    for (const name of new Set(deciders)) increment(atDepth, name);
+    decidedBy.set(depth, atDepth);
+    if (results.some((result) => result.notChecked.includes(PARTLY_READ))) partlyRead++;
+    for (const { ruleId } of results.flatMap((result) => result.hits)) increment(ruleHits, ruleId);
   }
   return {
     prs: partial.size,
     depths,
     fromSizeAlone,
+    decidedBy,
     stacks: units.filter((unit) => unit.kind === "stack").length,
     partlyRead,
     ruleHits,
