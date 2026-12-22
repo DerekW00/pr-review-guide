@@ -1,0 +1,158 @@
+{
+  "rules": [
+    {
+      "id": "auth-path",
+      "area": "auth",
+      "label": "Likely",
+      "reason": "Sign-in or permission file changed",
+      "paths": [
+        "**/{auth,authn,authz,oauth,permissions,rbac}/**",
+        "**/{auth,authn,authz,oauth,session,sessions,permissions,rbac}.*"
+      ]
+    },
+    {
+      "id": "auth-code",
+      "area": "auth",
+      "label": "Likely",
+      "reason": "Sign-in or permission code changed",
+      "addedLine": "\\b(jwt|verifyToken|verifySignature|hasPermission|requireAuth|isAdmin|bcrypt|argon2|setCookie)\\b",
+      "removedLine": "\\b(jwt|verifyToken|verifySignature|hasPermission|requireAuth|isAdmin|bcrypt|argon2|setCookie)\\b"
+    },
+    {
+      "id": "money-path",
+      "area": "money",
+      "label": "Likely",
+      "reason": "Billing or payment file changed",
+      "paths": [
+        "**/{billing,payment,payments,checkout,pricing}/**",
+        "**/{billing,payment,payments,checkout,pricing}.*"
+      ]
+    },
+    {
+      "id": "money-code",
+      "area": "money",
+      "label": "Likely",
+      "reason": "Charge, refund or invoice code changed",
+      "addedLine": "\\b(stripe|paymentIntents?|chargeCard|chargeCustomer|createCharge|createRefund|createInvoice|createSubscription)\\b",
+      "removedLine": "\\b(stripe|paymentIntents?|chargeCard|chargeCustomer|createCharge|createRefund|createInvoice|createSubscription)\\b"
+    },
+    {
+      "id": "data-file",
+      "area": "stored-data",
+      "label": "Confirmed",
+      "reason": "Schema or migration file changed",
+      "paths": [
+        "**/*.sql",
+        "**/{migrations,migrate}/**",
+        "**/schema.prisma"
+      ]
+    },
+    {
+      "id": "data-code",
+      "area": "stored-data",
+      "label": "Likely",
+      "reason": "Code that deletes or reshapes stored data changed",
+      "addedLine": "\\.(deleteMany|dropTable|dropColumn|alterTable|renameColumn)\\(",
+      "removedLine": "\\.(deleteMany|dropTable|dropColumn|alterTable|renameColumn)\\("
+    },
+    {
+      "id": "ci-file",
+      "area": "ci",
+      "label": "Confirmed",
+      "reason": "Build or CI setup changed",
+      "paths": [
+        ".github/{workflows,actions}/**",
+        ".circleci/**",
+        "**/.gitlab-ci.yml",
+        "**/Dockerfile"
+      ]
+    },
+    {
+      "id": "api-contract",
+      "area": "public-api",
+      "label": "Confirmed",
+      "reason": "API contract file changed",
+      "paths": [
+        "**/{openapi,swagger}.{yaml,yml,json}",
+        "**/*.{proto,graphql}"
+      ]
+    },
+    {
+      "id": "api-export",
+      "area": "public-api",
+      "label": "Likely",
+      "reason": "Export removed or changed in an index file",
+      "paths": [
+        "**/index.{ts,js}"
+      ],
+      "removedLine": "^\\s*export\\b"
+    },
+    {
+      "id": "test-skip-js",
+      "area": "tests-weakened",
+      "label": "Confirmed",
+      "reason": "Test skipped or narrowed",
+      "paths": [
+        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}",
+        "**/__tests__/**"
+      ],
+      "addedLine": "\\b(it|test|describe)\\.(skip|only|todo)\\b|\\b(xit|xdescribe)\\("
+    },
+    {
+      "id": "test-assert-js",
+      "area": "tests-weakened",
+      "label": "Possible",
+      "reason": "Assertion removed or changed",
+      "paths": [
+        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}",
+        "**/__tests__/**"
+      ],
+      "removedLine": "\\b(expect|assert)\\w*\\s*[(.]"
+    },
+    {
+      "id": "test-skip-py",
+      "area": "tests-weakened",
+      "label": "Confirmed",
+      "reason": "Test skipped",
+      "paths": [
+        "**/test_*.py",
+        "**/*_test.py",
+        "**/tests/**/*.py"
+      ],
+      "addedLine": "@pytest\\.mark\\.(skip|skipif|xfail)\\b|@unittest\\.skip|\\bpytest\\.skip\\("
+    },
+    {
+      "id": "test-assert-py",
+      "area": "tests-weakened",
+      "label": "Possible",
+      "reason": "Assertion removed or changed",
+      "paths": [
+        "**/test_*.py",
+        "**/*_test.py",
+        "**/tests/**/*.py"
+      ],
+      "removedLine": "^\\s*assert\\b|\\bself\\.assert\\w+\\("
+    },
+    {
+      "id": "test-skip-go",
+      "area": "tests-weakened",
+      "label": "Confirmed",
+      "reason": "Test skipped",
+      "paths": [
+        "**/*_test.go"
+      ],
+      "addedLine": "\\bt\\.(Skip|Skipf|SkipNow)\\("
+    },
+    {
+      "id": "test-skip-rs-java",
+      "area": "tests-weakened",
+      "label": "Confirmed",
+      "reason": "Test skipped",
+      "exts": [
+        "rs",
+        "java"
+      ],
+      "addedLine": "#\\[ignore\\b|@(Disabled|Ignore)\\b"
+    }
+  ]
+}

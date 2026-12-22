@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { isMaskable, maskLine } from "./mask.js";
+
+function words(line: string, ext: string): string {
+  return maskLine(line, ext).replace(/\s+/g, " ").trim();
+}
+
+describe("maskLine", () => {
+  it("blanks strings and line comments and keeps the code and the length", () => {
+    const line = 'const a = "retry" // retry';
+    const masked = maskLine(line, "ts");
+
+    expect(masked).not.toContain("retry");
+    expect(masked).toHaveLength(line.length);
+    expect(masked.startsWith('const a = "     "')).toBe(true);
+  });
+
+  it.each([
+    ["ts", "run() /* retry */ + 1", "run() + 1"],
+    ["ts", "/* retry", ""],
+    ["ts", "   * retry the call", ""],
+    ["ts", " * retry */ go()", "go()"],
+    ["ts", "a('x\\'retry') + b", "a(' ') + b"],
+    ["ts", "go(`retry ${attempt(\"retry\")} retry`)", "go(` ${attempt(\" \")} `)"],
+    ["ts", "const q = `retry", "const q = `"],
+    ["tsx", "<p>Don't</p>{retry()}", "<p>Don't</p>{retry()}"],
+    ["js", "s.replace(/\\/\\//g, retry)", "s.replace(/\\/\\//g, retry)"],
+    ["js", "s.split(/['\"]/).map(retry) // x", "s.split(/['\"]/).map(retry)"],
+    ["go", "x := `retry` // retry", "x := ` `"],
+    ["rs", "fn f<'a>(x: &'a str) { retry('\"') }", "fn f<'a>(x: &'a str) { retry(' ') }"],
+    ["java", 'log("""retry""");', 'log(""" """);'],
+    ["py", "x = a // retry  # retry", "x = a // retry"],
+    ["py", '"""retry', '"""'],
+    ["sql", "SELECT 'it''s retry' -- retry", "SELECT ' '' '"],
+    ["sql", 'DROP TABLE "users" /* retry */', 'DROP TABLE "users"'],
+  ])("masks %s: %s", (ext, line, expected) => {
+    expect(words(line, ext)).toBe(expected);
+  });
+
+  it("leaves a line of an unknown file type as it is", () => {
+    expect(isMaskable("yml")).toBe(false);
+    expect(maskLine('run: "retry" # retry', "yml")).toBe('run: "retry" # retry');
+  });
+});

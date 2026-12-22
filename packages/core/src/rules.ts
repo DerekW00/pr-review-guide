@@ -1,0 +1,92 @@
+import { z } from "zod";
+import { parseSections } from "./diff.js";
+import { globToRegExp } from "./glob.js";
+import { isMaskable, maskLine } from "./mask.js";
+import { MATCH_LABELS, type AreaHit, type ChangedFile, type Hunk } from "./types.js";
+
+const pattern = z.string().transform((source, context) => {
+  try {
+    return new RegExp(source);
+  } catch {
+    context.addIssue({ code: "custom", message: "not a regular expression" });
+    return z.NEVER;
+  }
+});
+
+const Rule = z
+  .strictObject({
+    id: z.string().min(1),
+    area: z.string().min(1),
+    label: z.enum(MATCH_LABELS),
+    reason: z.string().min(1),
+    paths: z.array(z.string().min(1).transform(globToRegExp)).min(1).optional(),
+    exts: z.array(z.string().min(1)).min(1).optional(),
+    addedLine: pattern.optional(),
+    removedLine: pattern.optional(),
+  })
+  .refine((rule) => rule.paths ?? rule.exts ?? rule.addedLine ?? rule.removedLine, {
+    message: "a rule needs paths, exts, addedLine or removedLine",
+  });
+
+export const RulePack = z.strictObject({ rules: z.array(Rule) });
+export type RulePack = z.infer<typeof RulePack>;
+type Rule = RulePack["rules"][number];
+
+export function parseRulePack(json: unknown): RulePack {
+  return RulePack.parse(json);
+}
+
+function extension(path: string): string {
+  return /\.([^./]+)$/.exec(path)?.[1]?.toLowerCase() ?? "";
+}
+
+function selects(rule: Rule, path: string): boolean {
+  return (
+    (rule.paths?.some((glob) => glob.test(path)) ?? true) &&
+    (rule.exts?.includes(extension(path)) ?? true)
+  );
+}
+
+function sectionKey({ oldRange, newRange }: Pick<Hunk, "oldRange" | "newRange">): string {
+  return `${oldRange.start}:${newRange.start}`;
+}
+
+function lineHits(rule: Rule, file: ChangedFile, hunks: readonly Hunk[]): AreaHit[] {
+  const ext = extension(file.path);
+  const label = isMaskable(ext) ? rule.label : "Possible";
+  const wanted = new Set(hunks.filter((hunk) => hunk.path === file.path).map(sectionKey));
+  const sections = parseSections(file.patch ?? "").filter((section) =>
+    wanted.has(sectionKey(section)),
+  );
+
+  return sections.flatMap((section) =>
+    [
+      { regex: rule.addedLine, lines: section.added },
+      { regex: rule.removedLine, lines: section.removed },
+    ].flatMap(({ regex, lines }) =>
+      lines
+        .filter(({ text }) => regex?.test(maskLine(text, ext)))
+        .map(({ line }) => hit(rule, label, file.path, line)),
+    ),
+  );
+}
+
+function hit(rule: Rule, label: AreaHit["label"], path: string, line: number): AreaHit {
+  return { area: rule.area, label, path, line, ruleId: rule.id, reason: rule.reason };
+}
+
+export function matchRules(
+  files: ChangedFile[],
+  hunks: Hunk[],
+  pack: RulePack,
+): AreaHit[] {
+  return files.flatMap((file) =>
+    pack.rules
+      .filter((rule) => selects(rule, file.path))
+      .flatMap((rule) =>
+        rule.addedLine || rule.removedLine
+          ? lineHits(rule, file, hunks)
+          : [hit(rule, rule.label, file.path, 0)],
+      ),
+  );
+}
