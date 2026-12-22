@@ -115,7 +115,7 @@ describe("runTune", () => {
     expect(rows.reduce((sum, row) => sum + row.units, 0)).toBe(5);
   });
 
-  it.each([1, 3, 6, 7])("keeps the shares at 100%% for %i units", async (count) => {
+  it.each([1, 3, 6, 7])("keeps the shares adding to 100 for %i units", async (count) => {
     const prs = Array.from({ length: count }, (_, i) => ({
       ...docs(),
       ref: { ...docs().ref, number: i + 1 },
@@ -137,6 +137,15 @@ describe("runTune", () => {
     const onlyTop = { ...everyMarkdown, area: "ci", exts: undefined, paths: [".changeset/jwt-jwks-rsa-crv.md"] };
     writePrivate(top, { rules: [onlyTop] });
     const { text } = await tune(fakeGh([fixture("better-auth", 13094), top]));
+    expect(text).toContain("Units: 1 (from 2 PRs)");
+    expect(depthRows(text).find((row) => row.depth === "Critical")?.units).toBe(1);
+  });
+
+  it("rates a stack by its bottom layer when that one is deeper", async () => {
+    const bottomOnly = { ...everyMarkdown, exts: undefined, paths: ["packages/better-auth/src/plugins/jwt/sign.ts"] };
+    const rules = writeJson(join(configDir, "pack.json"), { rules: [bottomOnly] });
+    const prs = [fixture("better-auth", 13094), fixture("better-auth", 13095)];
+    const { text } = await tune(fakeGh(prs), rules);
     expect(text).toContain("Units: 1 (from 2 PRs)");
     expect(depthRows(text).find((row) => row.depth === "Critical")?.units).toBe(1);
   });
@@ -229,6 +238,11 @@ describe("runTune", () => {
     expect(text).toContain(expected);
     expect(text).not.toContain("\n");
     expect(text).not.toContain("honojs");
+  });
+
+  it("names the HTTP status of a failed read", async () => {
+    const run: Runner = async () => ({ code: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)\n" });
+    await expect(tune(run)).resolves.toEqual({ exitCode: 2, text: "gh request failed (HTTP 404)" });
   });
 
   it.each([
