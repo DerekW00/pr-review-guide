@@ -103,6 +103,11 @@ describe("triage", () => {
     expect(result.notChecked[0]).toContain("logo.png");
   });
 
+  it("lists a removed file with no patch text as not checked", () => {
+    const removed: ChangedFile = { ...unshown("old.png", 0), status: "removed" };
+    expect(run([removed], []).notChecked).toEqual([expect.stringContaining("old.png")]);
+  });
+
   it("rates a source file with no patch text by the line counts of the file", () => {
     const result = run([unshown("src/a.ts", 5000)], []);
     expect(result.depth).toBe("Deep");

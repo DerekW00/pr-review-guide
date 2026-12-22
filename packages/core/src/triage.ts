@@ -77,7 +77,7 @@ export function triage(
   const depths = { ...BUILT_IN_AREA_DEPTHS, ...areaDepths };
   const depth = hits.map((hit) => depthOfHit(hit, depths)).reduce(maxDepth, depthOfSize(lines));
   const notChecked = files
-    .filter((f) => f.patch === null && f.status !== "removed")
+    .filter((f) => f.patch === null)
     .map((f) => `${f.path}: no patch text from GitHub (binary, too large, or a rename with no change)`);
   return { depth, timeBand: timeBand(depth, lines), hits, notChecked };
 }
