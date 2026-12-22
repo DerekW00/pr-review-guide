@@ -128,6 +128,19 @@ describe("deriveState", () => {
     expect(endState).toBeNull();
   });
 
+  it("forgets that a part was replaced when a later close lists it again", () => {
+    const without = { ...closed, parts: [] };
+    const events = [answered, without, closed];
+    expect(derive(events)).toEqual(derive([answered, closed]));
+    expect(derive(events).endState).toBeNull();
+    expect(derive(events).layers[0]?.open).toMatchObject([{ ...part, reopened: true }]);
+  });
+
+  it("reopens a replaced part that is seen again and then goes", () => {
+    const [layer] = derive([answered, { ...closed, parts: [] }, shown]).layers;
+    expect(layer?.open).toMatchObject([{ ...part, reopened: true }]);
+  });
+
   it("has no end state before the unit is closed", () => {
     expect(derive([shown], part).endState).toBeNull();
   });

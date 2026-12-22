@@ -110,6 +110,7 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
       closedAs = event.endState;
       closedWith = new Set(event.parts.map(keyText));
       for (const key of parts.keys()) if (!closedWith.has(key)) replaced.add(key);
+      for (const key of closedWith) replaced.delete(key);
     }
     if (event.type === "skipped") skipped.push(event);
     if (!("contentHash" in event)) continue;
