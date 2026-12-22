@@ -46,6 +46,11 @@ describe("triage", () => {
     expect(run([file("src/a.ts", 3)], [hit("stored-data", "Likely")]).depth).toBe("Standard");
   });
 
+  it("keeps a Likely hit at Skim when its area depth is Skim", () => {
+    const files = [file("src/a.ts", 3)];
+    expect(triage(files, files.flatMap(parseFile), [hit("auth", "Likely")], { auth: "Skim" }).depth).toBe("Skim");
+  });
+
   it("rates an unknown area as Standard", () => {
     expect(run([file("src/a.ts", 3)], [hit("something-new", "Confirmed")]).depth).toBe("Standard");
   });

@@ -36,8 +36,8 @@ const GENERATED_PATH =
   /(^|\/)(dist|vendor)\/|(^|\/)(pnpm-lock\.yaml|package-lock\.json|go\.sum)$|\.(lock|snap|min\.js)$|\.generated\.[^/]+$/i;
 
 function oneBelow(depth: Depth): Depth {
-  const lower = DEPTHS[DEPTHS.indexOf(depth) - 1];
-  return lower === undefined || lower === "Skim" ? "Standard" : lower;
+  if (depth === "Critical") return "Deep";
+  return depth === "Deep" ? "Standard" : depth;
 }
 
 function depthOfHit(hit: AreaHit, areaDepths: Readonly<Record<string, Depth>>): Depth {
