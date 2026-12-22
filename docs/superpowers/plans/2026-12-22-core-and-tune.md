@@ -184,7 +184,7 @@ A PR whose base branch is the head branch of another PR in the list, in the same
 
 **Interfaces:** Produces `type Runner = (args: readonly string[]) => Promise<{ code: number; stdout: string; stderr: string }>`, `listMyPrs(run: Runner, limit: number): Promise<PrRef[]>`, `loadPr(run: Runner, ref: PrRef): Promise<{ pr: PrInfo; partial: boolean }>`, `ghRunner: Runner`, and `GhError` with a `kind` of `missing`, `auth` or `other`.
 
-Allowed argument shapes, and no others: `gh api --method GET <path>` where the path starts with `repos/` or `search/issues`, and `gh auth status`. `listMyPrs` uses three searches (author, assignee, review requested, each `is:pr`, sorted by created date) and removes duplicates.
+Allowed argument shapes, and no others: `gh api --method GET <path>` where the path starts with `repos/` or `search/issues`, and `gh auth status`. `listMyPrs` uses four searches (author, assignee, review requested, reviewed by, each `is:pr`, sorted by created date) and removes duplicates.
 
 - [ ] **Step 1:** Write failing tests with a fake `Runner`:
   - every call that `listMyPrs` and `loadPr` make matches the allowed shapes;
@@ -201,7 +201,7 @@ Allowed argument shapes, and no others: `gh api --method GET <path>` where the p
 
 **Files:** Create `packages/core/src/record.ts`, `record.test.ts`.
 
-**Interfaces:** Consumes `EndState`, `Depth`. Produces `RecordEvent` (zod schema and type, a union on `type`: `unit_opened`, `stop_shown`, `card_shown`, `prompt_offered`, `answered`, `self_marked`, `skipped`, `not_applicable`, `depth_overridden`, `unit_closed`), each with `at` (ISO time), `unit` id and `commit`; part events also carry `path`, `contentHash` and line range. Produces `deriveState(events: RecordEvent[], currentHashes: Set<string>): UnitState`, where `UnitState` lists open parts, explained parts and the end state.
+**Interfaces:** Consumes `EndState`, `Depth`. Produces `RecordEvent` (zod schema and type, a union on `type`: `unit_opened`, `stop_shown`, `card_shown`, `prompt_offered`, `answered`, `self_marked`, `skipped`, `not_applicable`, `depth_overridden`, `unit_closed`), each with `at` (ISO time), `unit` id and `commit`; part events also carry `path`, `contentHash` and line range. Produces `deriveState(events: RecordEvent[], current: readonly PartKey[]): UnitState` with state per PR in `layers` (changed by the final review), where `UnitState` lists open parts, explained parts and the end state.
 
 - [ ] **Step 1:** Write failing tests:
   - a part answered at hash H is "explained" while H is in `currentHashes`, and "reopened" when it is not;
