@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { parseFile } from "./diff.js";
+import { triage } from "./triage.js";
+import { DEPTHS, type AreaHit, type ChangedFile, type MatchLabel } from "./types.js";
+
+function file(path: string, added: number): ChangedFile {
+  const body = Array.from({ length: added }, (_, i) => `+line ${i}`).join("\n");
+  return { path, previousPath: null, status: "modified", patch: `@@ -1,0 +1,${added} @@\n${body}` };
+}
+
+function hit(area: string, label: MatchLabel, path = "src/a.ts"): AreaHit {
+  return { area, label, path, line: 1, ruleId: `${area}-rule`, reason: "test" };
+}
+
+function run(files: ChangedFile[], hits: AreaHit[]) {
+  return triage(files, files.flatMap(parseFile), hits);
+}
+
+describe("triage", () => {
+  it("rates a small change with no hits as Skim", () => {
+    expect(run([file("src/a.ts", 3)], []).depth).toBe("Skim");
+  });
+
+  it("rates one Confirmed CI hit as Critical", () => {
+    expect(run([file(".github/workflows/ci.yml", 1)], [hit("ci", "Confirmed")]).depth).toBe("Critical");
+  });
+
+  it("gives Possible hits no effect on depth", () => {
+    const files = [file("src/a.ts", 3)];
+    expect(run(files, [hit("auth", "Possible"), hit("money", "Possible")]).depth).toBe(run(files, []).depth);
+  });
+
+  it("rates a Likely hit one level below its area and never below Standard", () => {
+    expect(run([file("src/a.ts", 3)], [hit("auth", "Likely")]).depth).toBe("Deep");
+    expect(run([file("src/a.ts", 3)], [hit("stored-data", "Likely")]).depth).toBe("Standard");
+  });
+
+  it("rates an unknown area as Standard", () => {
+    expect(run([file("src/a.ts", 3)], [hit("something-new", "Confirmed")]).depth).toBe("Standard");
+  });
+
+  it("raises depth by size outside tests only", () => {
+    expect(run([file("src/a.ts", 60)], []).depth).toBe("Standard");
+    expect(run([file("src/a.ts", 900)], []).depth).toBe("Deep");
+    expect(run([file("src/a.test.ts", 900)], []).depth).toBe("Skim");
+  });
+
+  it("lists a file with no patch text as not checked", () => {
+    const binary: ChangedFile = { path: "logo.png", previousPath: null, status: "added", patch: null };
+    const result = run([binary], []);
+    expect(result.notChecked).toHaveLength(1);
+    expect(result.notChecked[0]).toContain("logo.png");
+  });
+
+  it("never lowers the depth when a hit is added", () => {
+    const files = [file("src/a.ts", 60)];
+    const areas = ["ci", "auth", "money", "stored-data", "public-api", "tests-weakened", "other"];
+    const labels: MatchLabel[] = ["Confirmed", "Likely", "Possible"];
+    for (const first of areas) {
+      for (const label of labels) {
+        const before = run(files, [hit(first, label)]).depth;
+        for (const second of areas) {
+          for (const secondLabel of labels) {
+            const after = run(files, [hit(first, label), hit(second, secondLabel)]).depth;
+            expect(DEPTHS.indexOf(after)).toBeGreaterThanOrEqual(DEPTHS.indexOf(before));
+          }
+        }
+      }
+    }
+  });
+
+  it("gives a time band that grows with size and has low at or below high", () => {
+    const small = run([file("src/a.ts", 60)], []).timeBand;
+    const large = run([file("src/a.ts", 900)], []).timeBand;
+    expect(small.lowMinutes).toBeLessThanOrEqual(small.highMinutes);
+    expect(large.lowMinutes).toBe(135);
+    expect(large.highMinutes).toBe(270);
+    expect(large.lowMinutes).toBeGreaterThan(small.lowMinutes);
+  });
+});
