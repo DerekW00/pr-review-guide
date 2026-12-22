@@ -228,6 +228,14 @@ describe("runTune", () => {
     expect(rows).toEqual(["  Standard  none", "  Deep      size 1", "  Critical  none"]);
   });
 
+  it("leaves a lower hit out when size and another rule both give the unit depth", async () => {
+    const rows = await decidedByRules(
+      [large(1, "src/a.ts")],
+      [onPath("data-a", "stored-data", "src/a.ts"), onPath("data-b", "stored-data", "src/a.ts", "Likely")],
+    );
+    expect(rows).toEqual(["  Standard  none", "  Deep      data-a 1", "  Critical  none"]);
+  });
+
   it.each([
     ["bottom", "packages/better-auth/src/plugins/jwt/sign.ts", "packages/better-auth/src/plugins/jwt/jwt.test.ts"],
     ["top", "packages/better-auth/src/plugins/jwt/jwt.test.ts", "packages/better-auth/src/plugins/jwt/sign.ts"],
