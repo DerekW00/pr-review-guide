@@ -46,7 +46,7 @@
     },
     {
       "id": "data-file",
-      "area": "stored-data",
+      "area": "schema",
       "label": "Confirmed",
       "reason": "Schema or migration file changed",
       "paths": [
@@ -54,6 +54,16 @@
         "**/{migrations,migrate}/**",
         "**/schema.prisma"
       ]
+    },
+    {
+      "id": "data-destructive",
+      "area": "stored-data",
+      "label": "Confirmed",
+      "reason": "A migration drops, renames, retypes, constrains or deletes stored data",
+      "exts": [
+        "sql"
+      ],
+      "addedLine": "\\b(?:DROP|drop)\\s+(?:TABLE|table|COLUMN|column|CONSTRAINT|constraint|SCHEMA|schema|DATABASE|database)\\b|\\b(?:RENAME|rename)\\s+(?:TO|to|COLUMN|column)\\b|\\b(?:SET|set)\\s+(?:NOT|not)\\s+(?:NULL|null)\\b|\\b(?:ALTER|alter)\\s+(?:COLUMN|column)\\s+\\S+\\s+(?:(?:SET|set)\\s+(?:DATA|data)\\s+)?(?:TYPE|type)\\b|\\b(?:TRUNCATE|truncate)\\b|\\b(?:DELETE|delete)\\s+(?:FROM|from)\\b"
     },
     {
       "id": "data-code",

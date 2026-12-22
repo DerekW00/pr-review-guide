@@ -19,7 +19,7 @@ const expected = {
   "ci-workflow": ["ci"],
   "docs-only": [],
   "renamed-file": [],
-  "sql-migration": ["stored-data"],
+  "sql-migration": ["schema"],
   "stack-bottom-auth": ["auth"],
   "stack-top": ["auth"],
 };
