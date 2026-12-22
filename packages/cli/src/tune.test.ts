@@ -208,6 +208,50 @@ describe("runTune", () => {
     expect(rows).toContain("  Critical  every-file 2");
   });
 
+  const onPath = (id: string, area: string, path: string, label = "Confirmed") => ({
+    ...everyMarkdown,
+    id,
+    area,
+    label,
+    exts: undefined,
+    paths: [path],
+  });
+
+  it("puts a unit under the rule and not under size when both give its depth", async () => {
+    const rows = await decidedByRules([large(1, "src/a.ts")], [onPath("data-a", "stored-data", "src/a.ts")]);
+    expect(rows).toEqual(["  Standard  none", "  Deep      data-a 1", "  Critical  none"]);
+  });
+
+  it("leaves a lower hit out of a unit decided by size", async () => {
+    const likely = onPath("data-a", "stored-data", "src/a.ts", "Likely");
+    const rows = await decidedByRules([large(1, "src/a.ts")], [likely]);
+    expect(rows).toEqual(["  Standard  none", "  Deep      size 1", "  Critical  none"]);
+  });
+
+  it.each([
+    ["bottom", "packages/better-auth/src/plugins/jwt/sign.ts", "packages/better-auth/src/plugins/jwt/jwt.test.ts"],
+    ["top", "packages/better-auth/src/plugins/jwt/jwt.test.ts", "packages/better-auth/src/plugins/jwt/sign.ts"],
+  ])("lists only the deeper rule of a stack when the %s layer hits it", async (_, deeper, lower) => {
+    const stack = [fixture("better-auth", 13094), fixture("better-auth", 13095)];
+    const rows = await decidedByRules(stack, [
+      onPath("critical-one", "money", deeper),
+      onPath("deep-one", "stored-data", lower),
+    ]);
+    expect(rows).toEqual(["  Standard  none", "  Deep      none", "  Critical  critical-one 1"]);
+  });
+
+  it("decides with the area depths of the private file", async () => {
+    writePrivate(docs(), { areaDepths: { money: "Deep" }, rules: [everyMarkdown] });
+    const rows = await decidedByRules([docs()], []);
+    expect(rows).toEqual(["  Standard  none", "  Deep      private-docs 1", "  Critical  none"]);
+  });
+
+  it("sorts size after a rule with the same count and an earlier name", async () => {
+    const prs = [large(1, "src/a.ts"), large(2, "yarn.lock")];
+    const rows = await decidedByRules(prs, [onPath("aa-lock", "stored-data", "yarn.lock")]);
+    expect(rows).toContain("  Deep      aa-lock 1, size 1");
+  });
+
   it("orders the deciders by count and then by name, size among them", async () => {
     const lockfile = { ...everyMarkdown, id: "zz-lock", area: "stored-data", exts: undefined, paths: ["yarn.lock"] };
     const early = { ...lockfile, id: "aa-lock" };
