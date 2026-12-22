@@ -54,7 +54,7 @@ packages/core/src/views.ts           QueueView, UnitView and their parts
 packages/cli/src/errors.ts           UserError, describeFailure
 packages/cli/src/rule-packs.ts       moved from tune.ts: pack files
 packages/cli/src/load-units.ts       loadPrs, triagePr, triageUnits
-packages/cli/src/gh.ts               change: timeout, scope, incomplete, comments
+packages/cli/src/gh.ts               change: timeout, scope, incomplete, comments, head SHA
 packages/cli/src/fixtures-runner.ts  Runner that answers from fixtures/
 packages/cli/src/clock.ts            localIso
 packages/cli/src/settings.ts         settings file
@@ -257,7 +257,7 @@ Rules: order is depth from Critical down, then oldest `createdAt`, then id. A un
   - a record with `depth_overridden` to `Skim` moves the unit; a record closed as each of the four end states, with all current parts and PRs, takes the unit out and `closedUnits` is 1; a record found through the top PR of the stack does the same;
   - "lists a unit again when a PR joined after the close" (Review Focus 2): a close of `open_gaps` with `prs: [13094]` leaves the stack in the list;
   - `unread` and `searchIncomplete` pass through; a PR that answers 404 leaves the other units listed;
-  - `renderQueue`: one line per unit with depth, `29 to 58 min`, `fits` or `does not fit`, id and, for a stack, `stack of 2`; a unit that does not fit is followed by the three `WAYS_OUT`; `Could not read: 1` when `unread` is 1 and not when 0; an empty queue prints `No open units.`;
+  - `renderQueue`: one line per unit with depth, `29 to 58 min`, `fits` or `does not fit`, id and, for a stack, `stack of 2`; a unit that does not fit is followed by the three `WAYS_OUT`; `Could not read: 1` when `unread` is 1 and not when 0; `Search incomplete: GitHub returned only part of the list` (the text of `tune`) when `searchIncomplete` is true, also when the list is empty, and not when false; an empty queue prints `No open units.`;
   - "prints a title as plain characters" (Review Focus 4): title `a\u001b[2Jb\nc` prints with neither `\u001b` nor an extra line;
   - `parseCommand`: `queue`, `open`, `open octo/widgets#7`, `today` and `tune --limit 5` parse; `open octo/widgets`, `open a/b#0`, `today --fixtures x`, `tune --fixtures x` and no arguments give `null`; `configDir` is `<home>/.config/prg` unless `--config-dir` is given; `USAGE` names the four commands and neither `--fixtures` nor `--config-dir`.
 - [ ] **Step 2:** Run `pnpm test day workbench queue args`. Expected: FAIL.
@@ -267,25 +267,28 @@ Rules: order is depth from Critical down, then oldest `createdAt`, then id. A un
 
 ### Task 8: One unit: view and actions
 
-**Files:** Create `packages/core/src/actions.ts`, `packages/cli/src/unit.test.ts`. Modify `packages/core/src/views.ts`, `index.ts`, `packages/cli/src/workbench.ts`. Split `workbench.ts` into `workbench.ts` and `unit-view.ts` (builds `UnitView` from a `TriagedUnit`, threads and events, no I/O).
+**Files:** Create `packages/core/src/actions.ts`, `packages/cli/src/unit.test.ts`. Modify `packages/core/src/views.ts`, `index.ts`, `packages/cli/src/gh.ts`, `gh.test.ts`, `workbench.ts`. Split `workbench.ts` into `workbench.ts` and `unit-view.ts` (builds `UnitView` from a `TriagedUnit`, threads and events, no I/O).
 
 **Interfaces:**
-- Consumes: `defaultStops`, `planCheck`, `hunkTexts`, `placeThreads`, `loadThreads`, `partStatus`, `checkClose`, `renderRecordPage`, `appendEvents`, `writeRecordPage`, `localIso`, `changedLogicLines`.
+- Consumes: `hitDepth`, `defaultStops`, `planCheck`, `hunkTexts`, `placeThreads`, `loadThreads`, `partStatus`, `checkClose`, `renderRecordPage`, `appendEvents`, `writeRecordPage`, `localIso`, `changedLogicLines`.
 - Produces:
   - `actions.ts`: `UnitAction`, a zod union on `action` with its type: `{ action: "opened" }`, `{ action: "shown", pr: number, stopId: string }`, `{ action: "mark", part: PartKey, mark: "explained" | "gap" | "skip" | "not_applicable" }`, `{ action: "override", depth: Depth, reason: string }` (same reason rule as `depth_overridden`), `{ action: "close", endState: EndState }`
   - `views.ts`:
     - `interface HunkView { part: PartKey; oldRange: LineRange; newRange: LineRange; text: string; status: PartStatus; threads: readonly ReviewThread[] }`
     - `interface StopView { id: string; title: string; hunks: readonly HunkView[] }`
-    - `interface LayerView { ref: PrRef; title: string; commit: string; depth: Depth; timeBand: TimeBand; hits: readonly AreaHit[]; logicLines: number; notChecked: readonly string[]; stops: readonly StopView[]; otherThreads: readonly ReviewThread[] }`
+    - `interface LayerView { ref: PrRef; title: string; commit: string; depth: Depth; timeBand: TimeBand; hits: readonly AreaHit[]; logicLines: number; sizeDecides: boolean; notChecked: readonly string[]; stops: readonly StopView[]; otherThreads: readonly ReviewThread[] }`
     - `interface UnitView { id: string; depth: Depth; ruleDepth: Depth; override: { depth: Depth; reason: string } | null; timeBand: TimeBand; layers: readonly LayerView[]; openHunks: number; endState: EndState | null }`
+  - `gh.ts`: `loadHeadSha(run: Runner, ref: PrRef): Promise<string>`, one read of `repos/{o}/{r}/pulls/{n}`
   - `Workbench` also has `unit(ref: PrRef): Promise<UnitView>`, `act(ref: PrRef, action: UnitAction): Promise<UnitView>`, `recordPage(ref: PrRef): Promise<string>`
 
 Behavior:
-- `unit(ref)` finds the queue unit that holds `ref` (any member), reads its PRs and threads again, and keeps the result in memory for `act`. A `ref` outside the queue is read alone. It writes nothing.
+- `unit(ref)` looks in all grouped open units, before closed units are removed from the queue list, for the one that holds `ref` (any member). It reads that unit's PRs and threads again, and keeps the result in memory for `act`. Only a `ref` that is in none of the owner's open PRs is read alone. It writes nothing.
+- `sizeDecides` is computed in `unit-view.ts` as `!triage.hits.some((hit) => hitDepth(hit, pack.areaDepths) === triage.depth)`, with the `pack` of the `TriagedLayer`. The page does not work it out.
 - With no record location, `unit`, `act` and `recordPage` throw `noRecordLocation` before they read the PR.
 - The client sends keys only. `act` takes commit, range and path from the unit in memory. `commit` is the head SHA of the part's PR, and of the top layer for `opened`, `override` and `close`. `range` is the new range of the hunk.
+- Before `mark` and `close`, `act` reads the head SHA of the PRs concerned with `loadHeadSha` (the part's PR for `mark`, every layer for `close`). If one differs from memory, it loads the unit again and checks against the new parts. So an unchanged hunk after a rebase is accepted, at the new commit.
 - `opened` writes nothing when the record already has `unit_opened` for this commit and these PRs. `shown` writes `stop_shown` for each hunk of the stop that has none at this commit.
-- `mark`: `explained` and `gap` write `self_marked`, `skip` writes `skipped`, `not_applicable` writes `not_applicable`. A part that is not in the unit in memory throws `UserError` `This part changed on GitHub. Reload the page.`
+- `mark`: `explained` and `gap` write `self_marked`, `skip` writes `skipped`, `not_applicable` writes `not_applicable`. A part that is not in the unit after that check throws `UserError` `This part changed on GitHub. Reload the page.`
 - `close` runs `checkClose` first. A refusal is a `UserError` that names each open part as `path:line`. A close writes `parts` (all current parts) and `prs`, then the Markdown page.
 - Events go to the first record of `findRecords`, else to `recordPath`. Calls to `act` run one after another.
 - When threads cannot be read (`GhError` kind `other`), the unit still opens and the layer's `notChecked` gets `review threads: could not be read from GitHub`.
@@ -298,14 +301,19 @@ Behavior:
   - each mark gives the matching `status` and the matching event in the file;
   - `close can_explain` with one hunk left rejects, names that hunk's `path:line`, and writes nothing; each other end state closes; after every hunk is marked explained or not applicable, `can_explain` closes and `endState` is `can_explain`;
   - `override` changes `depth`, keeps `ruleDepth`, and `queue()` shows the new depth;
-  - "refuses a part that is gone" (Review Focus 1): the runner starts to answer with a changed patch, `unit` is read again in between, the old key rejects with `Reload the page` and the file is unchanged;
+  - "refuses a part that is gone" (Review Focus 1): the runner starts to answer with a new head SHA and a changed patch, the old key rejects with `Reload the page` and the file is unchanged;
+  - "accepts an unchanged hunk after a rebase": the runner starts to answer with a new head SHA and the same patches, the mark is accepted and its event has the new SHA as `commit`;
+  - "checks a close against the new push": every hunk is explained, then the runner answers with a new head SHA and a changed patch in the top layer; `close can_explain` rejects, names the changed hunk's `path:line`, and writes nothing;
+  - `sizeDecides` of `honojs/hono#5670` is `false` with the default pack; with a private rule file that sets `ci` to `Standard` the depth is `Standard` and `sizeDecides` is still `false`; with `ci` set to `Skim` the depth is `Standard` and `sizeDecides` is `true`; it is `true` for `honojs/hono#5527`, which has no hit;
+  - "reads a closed stack as a stack": after `close`, `unit(#13095)` still gives id `better-auth/better-auth#13094`, two layers and the chosen `endState`;
   - "opens a unit with no hunk" (Review Focus 5): a PR with one binary file and one pure rename (served by `servePrs`) gives no stop, 2 `notChecked` lines, and closes as `not_read_closely`;
   - a repository with no record location rejects with a message that has `recordDirs`, and no `pulls` path was read for it;
+  - `loadHeadSha` gives the head SHA with one read, and its call passes the guard of `ghRunner` (extend the "call shapes" test);
   - with the bottom PR no longer served, `unit(#13095)` continues the same record file and its earlier marks;
   - two `act` calls started together both end up in the file as whole lines;
   - "holds no diff text": after a full unit is marked and closed, neither the `.jsonl` nor the `.md` contains any added or removed line of the unit (trimmed, 12 characters or more), a PR title or a thread body;
   - the files match neither `/\bapprov\w*|\bLGTM\b/i` nor `/\d\s*%/`.
-- [ ] **Step 2:** Run `pnpm test unit workbench`. Expected: FAIL.
+- [ ] **Step 2:** Run `pnpm test unit workbench gh`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run `pnpm test && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5:** Commit: `feat(cli): unit view, marks, override and close`.
@@ -391,14 +399,14 @@ Setup values:
 
 Content, top to bottom: link back to the queue; unit id; depth and band; when overridden, "Rules say <ruleDepth>" and the reason; for each layer, bottom first: title, PR number, short commit, the reasons, the "Not checked" list, the stops, "Threads outside the shown hunks"; then the override form, the close form, and a button "Show the record page".
 
-A reason line is `<area>, <match label>: <reason> (<path>, new line 12)`, or `old line`, or `whole file`. When no hit gives the layer's depth, or there is no hit, the line `Size: <logicLines> changed lines outside tests and generated files` is shown too.
+A reason line is `<area>, <match label>: <reason> (<path>, new line 12)`, or `old line`, or `whole file`. The line `Size: <logicLines> changed lines outside tests and generated files` is shown too when `layer.sizeDecides` is true.
 
 Each stop is a section with a button that opens it (`aria-expanded`). The first stop of the unit is open at load, the others are closed. A stop sends `shown` when it opens. Each hunk has its path, the diff text, its status, its threads, and the four buttons "I read and can explain this", "I have a gap here", "skip", "not applicable"; the button of the current status has `aria-pressed="true"`. Added and removed lines keep their `+` and `-`, so color is not the only sign.
 
 - [ ] **Step 1:** Write failing tests with a fake `Api` that records calls:
   - at load it calls `unit`, then `act` with `opened`, then `shown` for the first stop only; opening the second stop sends its `shown`;
   - a two-layer view shows the bottom PR first; `not-placed` is the last stop of a layer;
-  - each reason shows area, match label, reason, path and side with line; a layer with no hit shows the size line; the "Not checked" list shows each entry;
+  - each reason shows area, match label, reason, path and side with line; the size line shows when `sizeDecides` is true, also on a layer with hits, and not when it is false; the "Not checked" list shows each entry;
   - each of the four buttons sends `mark` with the hunk's `part` and its value, and the screen shows the returned view; buttons are disabled while a call runs;
   - a rejected action keeps the screen and shows the message in role `alert`;
   - the close form has exactly four radio buttons with the words of `END_STATE_LABELS`, none chosen at first; the submit sends `close`; the open hunk count and the number of files not checked are shown beside it;
