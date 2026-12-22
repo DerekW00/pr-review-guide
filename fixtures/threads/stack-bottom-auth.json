@@ -1,0 +1,69 @@
+[
+  {
+    "id": 1001,
+    "path": "packages/better-auth/src/plugins/jwt/sign.ts",
+    "line": 127,
+    "original_line": 127,
+    "side": "RIGHT",
+    "subject_type": "line",
+    "user": { "login": "mira-example" },
+    "body": "Which key is picked when the row has no alg?",
+    "created_at": "2026-12-04T17:55:00Z"
+  },
+  {
+    "id": 1002,
+    "in_reply_to_id": 1001,
+    "path": "packages/better-auth/src/plugins/jwt/sign.ts",
+    "line": 127,
+    "original_line": 127,
+    "side": "RIGHT",
+    "subject_type": "line",
+    "user": { "login": "tobi-example" },
+    "body": "The configured one. A legacy row is read with it.",
+    "created_at": "2026-12-04T18:02:00Z"
+  },
+  {
+    "id": 1003,
+    "path": "packages/better-auth/src/plugins/jwt/sign.ts",
+    "line": 126,
+    "original_line": 126,
+    "side": "LEFT",
+    "subject_type": "line",
+    "user": { "login": "mira-example" },
+    "body": "Was this branch ever reached?",
+    "created_at": "2026-12-04T18:05:00Z"
+  },
+  {
+    "id": 1004,
+    "path": "packages/better-auth/src/plugins/jwt/multi-alg.test.ts",
+    "line": 451,
+    "original_line": 451,
+    "side": "RIGHT",
+    "subject_type": "line",
+    "user": { "login": "tobi-example" },
+    "body": "<script>alert(1)</script> Is this row covered?",
+    "created_at": "2026-12-04T18:10:00Z"
+  },
+  {
+    "id": 1005,
+    "path": "packages/better-auth/src/plugins/jwt/adapter.ts",
+    "line": null,
+    "original_line": 40,
+    "side": "RIGHT",
+    "subject_type": "line",
+    "user": { "login": "mira-example" },
+    "body": "This helper could be shared.",
+    "created_at": "2026-12-04T18:15:00Z"
+  },
+  {
+    "id": 1006,
+    "path": "packages/better-auth/src/plugins/jwt/schema.ts",
+    "line": null,
+    "original_line": null,
+    "side": "RIGHT",
+    "subject_type": "file",
+    "user": null,
+    "body": "Does this need a migration note?",
+    "created_at": "2026-12-04T18:20:00Z"
+  }
+]

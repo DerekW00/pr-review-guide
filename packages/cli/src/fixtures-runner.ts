@@ -1,0 +1,99 @@
+import { readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { PrInfo } from "@prg/core";
+import type { Runner } from "./gh.js";
+
+export interface FixturePr extends PrInfo {
+  readonly comments: readonly object[];
+  readonly reportedFiles?: number;
+}
+
+const PULL_PATH = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/files|\/comments)?$/;
+
+function pageOf<T>(all: readonly T[], query: URLSearchParams): T[] {
+  const size = Number(query.get("per_page") ?? 30);
+  const start = (Number(query.get("page") ?? 1) - 1) * size;
+  return all.slice(start, start + size);
+}
+
+function searchAnswer(prs: readonly FixturePr[], query: URLSearchParams) {
+  const openOnly = query.get("q")?.split(" ").includes("is:open") ?? false;
+  const found = openOnly ? prs.filter((pr) => pr.state === "open") : prs;
+  return {
+    incomplete_results: false,
+    items: pageOf(found, query).map(({ ref, createdAt }) => ({
+      number: ref.number,
+      created_at: createdAt,
+      repository_url: `https://api.github.com/repos/${ref.owner}/${ref.repo}`,
+    })),
+  };
+}
+
+function pullAnswer(pr: FixturePr) {
+  return {
+    title: pr.title,
+    state: pr.state === "open" ? "open" : "closed",
+    created_at: pr.createdAt,
+    merged_at: pr.mergedAt,
+    changed_files: pr.reportedFiles ?? pr.files.length,
+    head: {
+      ref: pr.headBranch,
+      sha: pr.headSha,
+      repo: pr.headOwner === null ? null : { owner: { login: pr.headOwner } },
+    },
+    base: { ref: pr.baseBranch },
+  };
+}
+
+function fileAnswers(pr: FixturePr) {
+  return pr.files.map((file) => ({
+    filename: file.path,
+    ...(file.previousPath === null ? {} : { previous_filename: file.previousPath }),
+    status: file.status,
+    ...(file.patch === null ? {} : { patch: file.patch }),
+    additions: file.additions,
+    deletions: file.deletions,
+  }));
+}
+
+function answer(prs: readonly FixturePr[], { pathname, searchParams }: URL): unknown {
+  if (pathname === "/search/issues") return searchAnswer(prs, searchParams);
+  const [matched, owner, repo, number, tail] = PULL_PATH.exec(pathname) ?? [];
+  const pr = prs.find(
+    ({ ref }) => ref.owner === owner && ref.repo === repo && String(ref.number) === number,
+  );
+  if (matched === undefined || pr === undefined) return undefined;
+  if (tail === "/files") return pageOf(fileAnswers(pr), searchParams);
+  if (tail === "/comments") return pageOf(pr.comments, searchParams);
+  return pullAnswer(pr);
+}
+
+export function servePrs(prs: readonly FixturePr[]): Runner {
+  return async (args) => {
+    const body = answer(prs, new URL(args[3] ?? "", "https://api.github.com/"));
+    return body === undefined
+      ? { code: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }
+      : { code: 0, stdout: JSON.stringify(body), stderr: "" };
+  };
+}
+
+async function readComments(path: string): Promise<readonly object[]> {
+  try {
+    return JSON.parse(await readFile(path, "utf8")) as object[];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+}
+
+export async function fixturesRunner(dir: string): Promise<Runner> {
+  const names = (await readdir(join(dir, "prs"))).filter((name) => name.endsWith(".json")).sort();
+  const prs = await Promise.all(
+    names.map(async (name): Promise<FixturePr> => {
+      const pr = JSON.parse(await readFile(join(dir, "prs", name), "utf8")) as PrInfo;
+      const comments = await readComments(join(dir, "threads", name));
+      return { ...pr, state: "open", mergedAt: null, comments };
+    }),
+  );
+  return servePrs(prs);
+}

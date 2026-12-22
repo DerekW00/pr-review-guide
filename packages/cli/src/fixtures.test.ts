@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import {
   defaultStops,
+  hunkTexts,
   matchRules,
   NOT_PLACED_STOP_ID,
   parseFile,
@@ -66,6 +67,13 @@ describe("public PR fixtures", () => {
     const hits = matchRules([...pr.files], hunks, pack);
     expect([...new Set(hits.map((hit) => hit.area))]).toEqual(areas);
     expect(planCheck(hunks, defaultStops(hunks, hits, pack.areaDepths))).toEqual({ ok: true });
+  });
+
+  it.each(Object.keys(expected))("%s splits each patch into its hunk texts", (name) => {
+    for (const file of load(name).files) {
+      expect(hunkTexts(file).join("\n")).toBe(file.patch ?? "");
+      expect(hunkTexts(file)).toHaveLength(parseFile(file).length);
+    }
   });
 
   it("gives the auth stop only the hunk that was hit", () => {

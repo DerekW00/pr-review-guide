@@ -12,3 +12,5 @@
 | `stack-top.json` | https://github.com/better-auth/better-auth/pull/13095 | [MIT](https://github.com/better-auth/better-auth/blob/main/LICENSE.md) | 2024-present Bereket Engida |
 
 `stack-bottom-auth.json` is both the auth change and the lower layer of the two-PR stack: `stack-top.json` has its head branch as base branch.
+
+`threads/` holds review comments in the shape of the GitHub REST API, one file for the PR fixture of the same name. They are not GitHub data: the logins and the comments are invented.

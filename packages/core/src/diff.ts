@@ -45,6 +45,15 @@ export function parseSections(patch: string): Section[] {
   return sections;
 }
 
+export function hunkTexts(file: ChangedFile): string[] {
+  const texts: string[][] = [];
+  for (const line of file.patch?.split("\n") ?? []) {
+    if (HUNK_HEADER.test(line)) texts.push([line]);
+    else texts.at(-1)?.push(line);
+  }
+  return texts.map((lines) => lines.join("\n"));
+}
+
 export function parseFile(file: ChangedFile): Hunk[] {
   if (file.patch === null) return [];
 

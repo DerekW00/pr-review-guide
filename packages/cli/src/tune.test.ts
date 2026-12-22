@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEPTHS, parseRulePack, triage, type AreaHit, type PrInfo } from "@prg/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { servePrs } from "./fixtures-runner.js";
 import { GhError, type Runner } from "./gh.js";
 import { runTune } from "./tune.js";
 
@@ -17,51 +18,9 @@ const defaultRulesPath = fileURLToPath(new URL("rules/default.json", root));
 const titleOf = (pr: PrInfo) => `Secret title of change ${pr.ref.number}`;
 
 function fakeGh(prs: readonly PrInfo[], reported: (pr: PrInfo) => number = (pr) => pr.files.length): Runner {
-  return async (args) => {
-    const url = new URL(args[3] ?? "", "https://api.github.com/");
-    let body: unknown;
-    if (url.pathname === "/search/issues") {
-      body = {
-        incomplete_results: false,
-        items: prs.map((pr) => ({
-          number: pr.ref.number,
-          created_at: pr.createdAt,
-          title: titleOf(pr),
-          repository_url: `https://api.github.com/repos/${pr.ref.owner}/${pr.ref.repo}`,
-        })),
-      };
-    } else {
-      const [, , owner, repo, , number, tail] = url.pathname.split("/");
-      const pr = prs.find(
-        (p) => p.ref.owner === owner && p.ref.repo === repo && String(p.ref.number) === number,
-      );
-      if (!pr) return { code: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" };
-      body =
-        tail === "files"
-          ? pr.files.map((file) => ({
-              filename: file.path,
-              ...(file.previousPath === null ? {} : { previous_filename: file.previousPath }),
-              status: file.status,
-              ...(file.patch === null ? {} : { patch: file.patch }),
-              additions: file.additions,
-              deletions: file.deletions,
-            }))
-          : {
-              title: titleOf(pr),
-              state: "closed",
-              created_at: pr.createdAt,
-              merged_at: pr.mergedAt,
-              changed_files: reported(pr),
-              head: {
-                ref: pr.headBranch,
-                sha: pr.headSha,
-                repo: pr.headOwner === null ? null : { owner: { login: pr.headOwner } },
-              },
-              base: { ref: pr.baseBranch },
-            };
-    }
-    return { code: 0, stdout: JSON.stringify(body), stderr: "" };
-  };
+  return servePrs(
+    prs.map((pr) => ({ ...pr, title: titleOf(pr), comments: [], reportedFiles: reported(pr) })),
+  );
 }
 
 function failing(error: GhError): Runner {

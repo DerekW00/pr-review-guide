@@ -1,5 +1,15 @@
 import { execFile } from "node:child_process";
-import { parseSections, type ChangedFile, type FileStatus, type PrInfo, type PrRef, type PrState } from "@prg/core";
+import {
+  parseSections,
+  type ChangedFile,
+  type FileStatus,
+  type HitSide,
+  type PrInfo,
+  type PrRef,
+  type PrState,
+  type ReviewThread,
+  type ThreadComment,
+} from "@prg/core";
 import { z } from "zod";
 
 export type Runner = (
@@ -171,6 +181,48 @@ const FILE_STATUS: Record<ApiFile["status"], FileStatus> = {
   unchanged: "modified",
 };
 
+const commentsSchema = z.array(
+  z.object({
+    path: z.string(),
+    line: z.number().int().nullish(),
+    original_line: z.number().int().nullish(),
+    side: z.enum(["LEFT", "RIGHT"]).nullish(),
+    subject_type: z.enum(["line", "file"]).nullish(),
+    user: z.object({ login: z.string() }).nullable(),
+    body: z.string(),
+    created_at: z.string(),
+  }),
+);
+
+type ApiComment = z.infer<typeof commentsSchema>[number];
+
+const DELETED_ACCOUNT = "ghost";
+
+function placeOf(comment: ApiComment): Omit<ReviewThread, "comments"> {
+  const { path } = comment;
+  if (comment.subject_type === "file") return { path, line: null, side: "file", outdated: false };
+  const side: HitSide = comment.side === "LEFT" ? "old" : "new";
+  const current = comment.line ?? null;
+  if (current !== null) return { path, line: current, side, outdated: false };
+  return { path, line: comment.original_line ?? null, side, outdated: true };
+}
+
+function toThreads(comments: readonly ApiComment[]): ReviewThread[] {
+  const threads = new Map<string, ReviewThread & { comments: ThreadComment[] }>();
+  for (const comment of [...comments].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    const place = placeOf(comment);
+    const key = JSON.stringify(place);
+    const thread = threads.get(key) ?? { ...place, comments: [] };
+    thread.comments.push({
+      author: comment.user?.login ?? DELETED_ACCOUNT,
+      body: comment.body,
+      createdAt: comment.created_at,
+    });
+    threads.set(key, thread);
+  }
+  return [...threads.values()];
+}
+
 function toChangedFile(file: ApiFile): ChangedFile {
   const status = FILE_STATUS[file.status];
   return {
@@ -191,16 +243,27 @@ function isTruncated(file: ApiFile): boolean {
   return shown < file.additions + file.deletions;
 }
 
-export async function loadPr(run: Runner, ref: PrRef): Promise<{ pr: PrInfo; partial: boolean }> {
-  const base = `repos/${ref.owner}/${ref.repo}/pulls/${ref.number}`;
-  const pull = await get(run, base, pullSchema);
+function pullPath({ owner, repo, number }: PrRef): string {
+  return `repos/${owner}/${repo}/pulls/${number}`;
+}
 
-  const files: ApiFile[] = [];
+async function getAllPages<T>(run: Runner, path: string, schema: z.ZodType<T[]>): Promise<T[]> {
+  const items: T[] = [];
   for (let page = 1; ; page++) {
-    const batch = await get(run, `${base}/files?per_page=${PAGE_SIZE}&page=${page}`, filesSchema);
-    files.push(...batch);
-    if (batch.length < PAGE_SIZE) break;
+    const batch = await get(run, `${path}?per_page=${PAGE_SIZE}&page=${page}`, schema);
+    items.push(...batch);
+    if (batch.length < PAGE_SIZE) return items;
   }
+}
+
+export async function loadThreads(run: Runner, ref: PrRef): Promise<ReviewThread[]> {
+  return toThreads(await getAllPages(run, `${pullPath(ref)}/comments`, commentsSchema));
+}
+
+export async function loadPr(run: Runner, ref: PrRef): Promise<{ pr: PrInfo; partial: boolean }> {
+  const base = pullPath(ref);
+  const pull = await get(run, base, pullSchema);
+  const files = await getAllPages(run, `${base}/files`, filesSchema);
 
   const state: PrState = pull.merged_at === null ? pull.state : "merged";
   return {

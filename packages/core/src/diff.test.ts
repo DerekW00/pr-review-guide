@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hunkKey, parseFile } from "./diff.js";
+import { hunkKey, hunkTexts, parseFile } from "./diff.js";
 import { contentHash } from "./hash.js";
 import {
   CRLF,
@@ -103,5 +103,19 @@ describe("parseFile", () => {
     expect(parseFile(file(HEADER_LOOKALIKES))).toMatchObject([
       { added: ["++counter;"], removed: ["-- a comment marker"] },
     ]);
+  });
+});
+
+describe("hunkTexts", () => {
+  it.each([TWO_HUNKS, REPEATED_HUNKS, NO_NEWLINE, CRLF, HEADER_LOOKALIKES])(
+    "cuts the patch at its headers and keeps every line",
+    (patch) => {
+      expect(hunkTexts(file(patch)).join("\n")).toBe(patch);
+      expect(hunkTexts(file(patch))).toHaveLength(parseFile(file(patch)).length);
+    },
+  );
+
+  it("gives nothing for a file without patch text", () => {
+    expect(hunkTexts(file(null))).toEqual([]);
   });
 });

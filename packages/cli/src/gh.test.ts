@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GhError, ghRunner, listMyPrs, loadPr, type Runner } from "./gh.js";
+import { GhError, ghRunner, listMyPrs, loadPr, loadThreads, type Runner } from "./gh.js";
 
 vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
 
@@ -81,6 +81,8 @@ function fakeGh(world: World) {
       };
     } else if (url.pathname.endsWith("/files")) {
       body = slice(world.files ?? []);
+    } else if (url.pathname.endsWith("/comments")) {
+      body = [];
     } else {
       body = world.pull ?? pull();
     }
@@ -98,6 +100,7 @@ describe("call shapes", () => {
     const { run, calls } = fakeGh({ search: { author: [item(1, 1)] }, files: apiFiles(101) });
     await listMyPrs(run, 100, "all");
     await loadPr(run, ref);
+    await loadThreads(run, ref);
     expect(calls.length).toBeGreaterThan(5);
     for (const args of calls) {
       expect(args).toEqual(["api", "--method", "GET", expect.stringMatching(/^(repos\/|search\/issues\?)/)]);
