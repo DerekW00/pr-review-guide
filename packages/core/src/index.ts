@@ -8,3 +8,6 @@ export * from "./record.js";
 export * from "./triage.js";
 export * from "./plan-check.js";
 export * from "./threads.js";
+export * from "./labels.js";
+export * from "./text.js";
+export * from "./record-page.js";

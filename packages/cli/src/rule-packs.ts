@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseRulePack, type PrRef, type RulePack } from "@prg/core";
 import { z, ZodError } from "zod";
-import { UserError } from "./errors.js";
+import { isMissingFile, UserError } from "./errors.js";
 
 export type PackLoader = (ref: PrRef) => Promise<RulePack>;
 
@@ -22,10 +22,6 @@ function describeProblem(error: unknown, json: unknown): string {
   const rule = ruleShape.safeParse(packShape.safeParse(json).data?.rules[index]);
   const name = rule.success ? JSON.stringify(rule.data.id) : String(index + 1);
   return `rule ${name}: ${[...field.map(String), issue.message].join(": ")}`;
-}
-
-function isMissingFile(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
 async function readPack(path: string | URL, what: string): Promise<RulePack | null> {

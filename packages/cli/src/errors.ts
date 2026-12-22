@@ -4,6 +4,10 @@ export class UserError extends Error {
   override readonly name = "UserError";
 }
 
+export function isMissingFile(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
 function ghFailure({ kind, message }: GhError): string {
   if (kind === "missing") return "gh is not installed or not on PATH";
   if (kind === "auth") return "gh is not logged in to GitHub. Run: gh auth login";
