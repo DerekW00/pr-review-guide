@@ -64,6 +64,27 @@ describe("groupUnits", () => {
     expect(shape(A, OTHER_REPO_ON_A)).toEqual([[1], [11]]);
   });
 
+  it("does not link branches of the same repository name under another owner", () => {
+    const otherOwner: PrInfo = { ...B, ref: { ...B.ref, owner: "them" } };
+    expect(shape(A, otherOwner)).toEqual([[1], [2]]);
+  });
+
+  it("does not stack on a PR that was merged before the child was created", () => {
+    const mergedBefore: PrInfo = { ...A, state: "merged", mergedAt: "2026-01-01T12:00:00Z" };
+    expect(shape(mergedBefore, B)).toEqual([[1], [2]]);
+    const mergedAfter: PrInfo = { ...A, state: "merged", mergedAt: "2026-01-03T00:00:00Z" };
+    expect(shape(mergedAfter, B)).toEqual([[1, 2]]);
+  });
+
+  it("gives the child slot to an open or merged PR before a closed one", () => {
+    const closedFirst: PrInfo = { ...B, state: "closed" };
+    expect(shape(A, closedFirst, SECOND_ON_A)).toEqual([[1, 5], [2]]);
+    const mergedSecond: PrInfo = { ...SECOND_ON_A, state: "merged", mergedAt: "2026-01-09T00:00:00Z" };
+    expect(shape(A, closedFirst, mergedSecond)).toEqual([[1, 5], [2]]);
+    expect(shape(A, closedFirst, { ...SECOND_ON_A, state: "closed" })).toEqual([[1, 2], [5]]);
+    expect(shape(A, closedFirst)).toEqual([[1, 2]]);
+  });
+
   it("does not stack on a PR whose head has the name of its base", () => {
     expect(shape(A, ON_MAIN, FORK_MAIN)).toEqual([[1], [4], [12]]);
   });

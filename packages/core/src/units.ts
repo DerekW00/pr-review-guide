@@ -17,7 +17,9 @@ function findParents(sorted: readonly PrInfo[]): Map<PrInfo, PrInfo> {
   }
   const parents = new Map<PrInfo, PrInfo>();
   for (const pr of sorted) {
-    const candidates = (byHead.get(branchKey(pr, pr.baseBranch)) ?? []).filter((other) => other !== pr);
+    const candidates = (byHead.get(branchKey(pr, pr.baseBranch)) ?? []).filter(
+      (other) => other !== pr && (other.mergedAt === null || other.mergedAt >= pr.createdAt),
+    );
     const parent = candidates.findLast((other) => oldestFirst(other, pr) < 0) ?? candidates[0];
     if (parent) parents.set(pr, parent);
   }
@@ -40,7 +42,8 @@ export function groupUnits(prs: PrInfo[]): Unit[] {
   const onCycle = new Set(sorted.filter((pr) => isOnCycle(pr, parents)));
   const childOf = new Map<PrInfo, PrInfo>();
   const stacked = new Set<PrInfo>();
-  for (const pr of sorted) {
+  const closedLast = [...sorted].sort((a, b) => Number(a.state === "closed") - Number(b.state === "closed"));
+  for (const pr of closedLast) {
     const parent = parents.get(pr);
     if (!parent || onCycle.has(pr) || childOf.has(parent)) continue;
     childOf.set(parent, pr);
