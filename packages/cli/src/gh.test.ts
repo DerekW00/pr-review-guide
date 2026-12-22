@@ -135,6 +135,16 @@ describe("ghRunner guard", () => {
     expect(spawn).not.toHaveBeenCalled();
   });
 
+  it("hands gh exactly the checked arguments and no shell", async () => {
+    await ghRunner(get);
+    expect(spawn).toHaveBeenCalledTimes(1);
+    const [command, args, options] = spawn.mock.calls[0] ?? [];
+    expect(command).toBe("gh");
+    expect(args).toEqual(["api", "--method", "GET", "repos/o/r/pulls/1"]);
+    expect(options).toBeDefined();
+    expect(options).not.toHaveProperty("shell");
+  });
+
   it("runs gh auth status", async () => {
     await ghRunner(["auth", "status"]);
     expect(spawn).toHaveBeenCalledWith("gh", ["auth", "status"], expect.anything(), expect.any(Function));
