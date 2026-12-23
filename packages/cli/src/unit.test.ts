@@ -17,6 +17,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { servePrs, type FixturePr } from "./fixtures-runner.js";
 import type { Runner } from "./gh.js";
+import { runToday } from "./today.js";
 import { createWorkbench, type Workbench } from "./workbench.js";
 
 const fixtures = new URL("../../../fixtures/", import.meta.url);
@@ -352,7 +353,15 @@ describe("act", () => {
     expect(hunkIn(view, 13095, "jwt.test.ts").status).toBe("explained");
     await bench.act(TOP, { action: "opened" });
     expect(files()).toEqual(["better-auth__better-auth__13094.jsonl"]);
-    expect(events()).toHaveLength(2);
+    expect(events().map((event) => event.unit)).toEqual([UNIT, UNIT]);
+  });
+
+  it("counts a unit once for the day when its bottom PR goes between two closes", async () => {
+    await workbench().act(TOP, { action: "close", endState: "need_person" });
+    served = servePrs(prs.filter((pr) => pr.ref.number !== 13094));
+    await workbench().act(TOP, { action: "close", endState: "open_gaps" });
+    const today = JSON.parse(await runToday({ configDir, now: new Date(2026, 11, 22, 23) }));
+    expect(today.unitsClosed).toEqual({ can_explain: 0, open_gaps: 1, need_person: 0, not_read_closely: 0 });
   });
 
   it("writes whole lines for two calls started together", async () => {

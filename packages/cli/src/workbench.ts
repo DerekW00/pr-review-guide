@@ -66,7 +66,11 @@ function recordOf(records: readonly RecordFile[], dir: string, triaged: TriagedU
   const history = found
     .flatMap((record) => record.events)
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return { path: found[0]?.path ?? recordPath(dir, triaged.id), history };
+  return {
+    path: found[0]?.path ?? recordPath(dir, triaged.id),
+    unit: found[0]?.unit ?? triaged.id,
+    history,
+  };
 }
 
 function candidate(
@@ -94,11 +98,11 @@ function samePrs(a: readonly number[], b: readonly number[]): boolean {
 function newEvents(
   action: UnitAction,
   triaged: TriagedUnit,
+  unit: string,
   view: UnitView,
   events: readonly RecordEvent[],
   at: string,
 ): RecordEvent[] {
-  const unit = view.id;
   const prs = view.layers.map((layer) => layer.ref.number);
   const commit = view.layers.at(-1)?.commit ?? "";
   switch (action.action) {
@@ -204,9 +208,9 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
     let loaded = await current(ref);
     if (await pushedSince(loaded, action)) loaded = await load(ref);
     const { triaged, threads } = loaded;
-    const { path, history } = recordOf(await readRecords(dir), dir, triaged);
+    const { path, unit, history } = recordOf(await readRecords(dir), dir, triaged);
     const view = buildUnitView(triaged, threads, history);
-    const added = newEvents(action, triaged, view, unitEvents(triaged, history), localIso(now()));
+    const added = newEvents(action, triaged, unit, view, unitEvents(triaged, history), localIso(now()));
     hold(loaded);
     if (added.length === 0) return view;
     await appendEvents(path, added);
