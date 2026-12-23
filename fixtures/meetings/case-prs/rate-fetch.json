@@ -1,0 +1,25 @@
+{
+  "ref": {
+    "owner": "octo",
+    "repo": "rates",
+    "number": 32
+  },
+  "title": "Read the current rate",
+  "headOwner": "octo",
+  "headBranch": "read-current-rate",
+  "baseBranch": "main",
+  "headSha": "3232323232323232323232323232323232323232",
+  "state": "merged",
+  "createdAt": "2026-11-02T09:00:00Z",
+  "mergedAt": "2026-11-03T09:00:00Z",
+  "files": [
+    {
+      "path": "src/rates.ts",
+      "previousPath": null,
+      "status": "modified",
+      "patch": "@@ -1,2 +1,7 @@\n export const RATE_URL = \"https://rates.example.com/latest\";\n \n+export async function fetchRate(code: string): Promise<number> {\n+  const response = await fetch(`${RATE_URL}?code=${code}`);\n+  const body = await response.json();\n+  return body.rate;\n+}",
+      "additions": 5,
+      "deletions": 0
+    }
+  ]
+}

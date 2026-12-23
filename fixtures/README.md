@@ -18,3 +18,5 @@
 `threads/` holds review comments in the shape of the GitHub REST API, one file for the PR fixture of the same name. They are not GitHub data: the logins and the comments are invented.
 
 `cards/` holds four teaching cards in the card file format. They are test data written for this project, not the cards the tool ships, and their status fields are set for the tests.
+
+`meetings/cases.json` holds two study cases in the public case format, and `meetings/case-prs/` holds their two pull requests, `note-lookup.json` in `octo/notes` and `rate-fetch.json` in `octo/rates`. The repositories and the code are invented. They are not GitHub data: all of it was written for this project.
