@@ -1,9 +1,11 @@
-import { showBidi, type UnitAction, type UnitView } from "@prg/core";
+import { showBidi, type CardAction, type UnitAction, type UnitView } from "@prg/core";
 import { useEffect, useState } from "react";
 import type { Api } from "./api.js";
+import { CardLinks } from "./card-links.js";
 import { CloseForm } from "./close-form.js";
 import { LayerSection, stopKey } from "./layer-section.js";
 import { OverrideForm } from "./override-form.js";
+import { StopCards } from "./stop-cards.js";
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -35,11 +37,14 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
     }
   }
 
-  function act(action: UnitAction): Promise<boolean> {
+  function change(request: () => Promise<UnitView>): Promise<boolean> {
     setFailure(null);
     setRecordPage(null);
-    return call(async () => setView(await api.act(id, action)));
+    return call(async () => setView(await request()));
   }
+
+  const act = (action: UnitAction) => change(() => api.act(id, action));
+  const onCard = (action: CardAction) => change(() => api.cardAct(id, action));
 
   useEffect(() => {
     let shown = true;
@@ -103,8 +108,14 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
               busy={busy}
               onToggle={toggle}
               onMark={(part, mark) => void act({ action: "mark", part, mark })}
+              cardsAt={(stop) =>
+                view.cards && (
+                  <StopCards cards={view.cards} stop={stop} commit={layer.commit} busy={busy} onCard={onCard} />
+                )
+              }
             />
           ))}
+          {view.cards && <CardLinks links={view.cards.links} busy={busy} onCard={onCard} />}
           <OverrideForm busy={busy} onOverride={(depth, reason) => act({ action: "override", depth, reason })} />
           <CloseForm
             busy={busy}

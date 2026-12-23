@@ -35,6 +35,16 @@ describe("createApi", () => {
     expect(JSON.parse(String(init?.body))).toEqual({ ref: "octo/widgets#7", action: { action: "opened" } });
   });
 
+  it("posts a card step to its own route", async () => {
+    const fetcher = answering(JSON.stringify(unitView));
+    const action = { action: "open_card", card: "errors-swallowed-failure" } as const;
+    await expect(createApi("t", fetcher).cardAct("octo/widgets#7", action)).resolves.toEqual(unitView);
+    const [url, init] = fetcher.mock.calls[0] ?? [];
+    expect([url, init?.method]).toEqual(["/api/unit/cards", "POST"]);
+    expect(new Headers(init?.headers).get("x-prg-token")).toBe("t");
+    expect(JSON.parse(String(init?.body))).toEqual({ ref: "octo/widgets#7", action });
+  });
+
   it("gives the record page as text", async () => {
     await expect(createApi("t", answering("# Record")).recordPage("octo/widgets#7")).resolves.toBe("# Record");
   });

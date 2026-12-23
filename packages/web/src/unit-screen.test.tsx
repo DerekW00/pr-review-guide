@@ -28,6 +28,7 @@ function fakeApi(view: UnitView, act: (action: UnitAction) => Promise<UnitView> 
       calls.push(["act", id, action]);
       return act(action);
     },
+    cardAct: () => Promise.reject(new Error("not used")),
     recordPage: async (id) => {
       calls.push(["recordPage", id]);
       return "# record <img src=x>";

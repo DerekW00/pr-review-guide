@@ -1,4 +1,5 @@
-import { showBidi, type AreaHit, type LayerView } from "@prg/core";
+import { showBidi, type AreaHit, type LayerView, type StopView } from "@prg/core";
+import type { ReactNode } from "react";
 import { StopSection, type Mark } from "./stop-section.js";
 import { ThreadList } from "./thread-list.js";
 
@@ -26,9 +27,10 @@ interface LayerProps {
   readonly busy: boolean;
   readonly onToggle: (pr: number, stopId: string) => void;
   readonly onMark: (part: LayerView["stops"][number]["hunks"][number]["part"], mark: Mark) => void;
+  readonly cardsAt?: (stop: StopView) => ReactNode;
 }
 
-export function LayerSection({ layer, openStops, busy, onToggle, onMark }: LayerProps) {
+export function LayerSection({ layer, openStops, busy, onToggle, onMark, cardsAt }: LayerProps) {
   const { ref, title, commit, hits, logicLines, sizeDecides, notChecked, stops, otherThreads } = layer;
   return (
     <section className="layer">
@@ -60,7 +62,9 @@ export function LayerSection({ layer, openStops, busy, onToggle, onMark }: Layer
           onToggle={() => onToggle(ref.number, stop.id)}
           busy={busy}
           onMark={onMark}
-        />
+        >
+          {cardsAt?.(stop)}
+        </StopSection>
       ))}
       {otherThreads.length > 0 && (
         <>

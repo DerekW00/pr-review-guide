@@ -1,9 +1,10 @@
-import type { QueueView, UnitAction, UnitView } from "@prg/core";
+import type { CardAction, QueueView, UnitAction, UnitView } from "@prg/core";
 
 export interface Api {
   queue(): Promise<QueueView>;
   unit(id: string): Promise<UnitView>;
   act(id: string, action: UnitAction): Promise<UnitView>;
+  cardAct(id: string, action: CardAction): Promise<UnitView>;
   recordPage(id: string): Promise<string>;
 }
 
@@ -20,8 +21,13 @@ async function refusal(response: Response): Promise<ApiError> {
   return new ApiError(message);
 }
 
+interface Step {
+  readonly ref: string;
+  readonly action: UnitAction | CardAction;
+}
+
 export function createApi(token: string, fetcher: typeof fetch = fetch): Api {
-  async function send(path: string, action?: { ref: string; action: UnitAction }): Promise<Response> {
+  async function send(path: string, action?: Step): Promise<Response> {
     const headers = { "x-prg-token": token };
     const response = await fetcher(
       path,
@@ -33,7 +39,7 @@ export function createApi(token: string, fetcher: typeof fetch = fetch): Api {
     return response;
   }
 
-  async function view<View>(path: string, action?: { ref: string; action: UnitAction }): Promise<View> {
+  async function view<View>(path: string, action?: Step): Promise<View> {
     return (await (await send(path, action)).json()) as View;
   }
 
@@ -43,6 +49,7 @@ export function createApi(token: string, fetcher: typeof fetch = fetch): Api {
     queue: () => view<QueueView>("/api/queue"),
     unit: (id) => view<UnitView>(about("/api/unit", id)),
     act: (id, action) => view<UnitView>("/api/unit/actions", { ref: id, action }),
+    cardAct: (id, action) => view<UnitView>("/api/unit/cards", { ref: id, action }),
     recordPage: async (id) => (await send(about("/api/record-page", id))).text(),
   };
 }

@@ -1,5 +1,5 @@
 import { isOpen, showBidi, type HunkView, type PartStatus, type StopView, type UnitAction } from "@prg/core";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { DiffText } from "./diff-text.js";
 import { ThreadList } from "./thread-list.js";
 
@@ -45,9 +45,10 @@ interface StopProps extends MarkProps {
   readonly stop: StopView;
   readonly open: boolean;
   readonly onToggle: () => void;
+  readonly children?: ReactNode;
 }
 
-export function StopSection({ stop, open, onToggle, busy, onMark }: StopProps) {
+export function StopSection({ stop, open, onToggle, busy, onMark, children }: StopProps) {
   const content = useId();
   const total = stop.hunks.length;
   const stillOpen = stop.hunks.filter((hunk) => isOpen(hunk.status)).length;
@@ -59,6 +60,7 @@ export function StopSection({ stop, open, onToggle, busy, onMark }: StopProps) {
         </button>
       </h3>
       <div id={content} hidden={!open}>
+        {children}
         {open &&
           stop.hunks.map((hunk) => (
             <Hunk

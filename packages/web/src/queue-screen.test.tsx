@@ -10,6 +10,7 @@ const api: Api = {
   queue: async () => queueView,
   unit: async () => unitView,
   act: async () => unitView,
+  cardAct: async () => unitView,
   recordPage: async () => "",
 };
 

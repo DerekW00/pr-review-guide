@@ -164,3 +164,53 @@ main > button {
 input[type="text"] {
   margin-left: 0.5rem;
 }
+
+.card {
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  padding: 0 0.75rem;
+  margin-bottom: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.card fieldset {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.card textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+
+.card code {
+  white-space: pre-wrap;
+}
+
+.card-text ul,
+.card-text ol {
+  padding-left: 1.5rem;
+  list-style: revert;
+}
+
+.card-text li {
+  border: 0;
+  padding: 0;
+}
+
+.compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: 0.75rem;
+}
+
+.compare figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.links > button {
+  margin-top: 0.75rem;
+}
