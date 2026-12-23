@@ -9,6 +9,8 @@ export interface FixturePr extends PrInfo {
 }
 
 const PULL_PATH = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/files|\/comments)?$/;
+const COMPARE_PATH = /^\/repos\/([^/]+)\/([^/]+)\/compare\/[^/]+\.\.\.([^/]+)$/;
+const FIXTURE_BASE_SHA = "0".repeat(40);
 
 function pageOf<T>(all: readonly T[], query: URLSearchParams): T[] {
   const size = Number(query.get("per_page") ?? 30);
@@ -41,7 +43,7 @@ function pullAnswer(pr: FixturePr) {
       sha: pr.headSha,
       repo: pr.headOwner === null ? null : { owner: { login: pr.headOwner } },
     },
-    base: { ref: pr.baseBranch },
+    base: { ref: pr.baseBranch, sha: FIXTURE_BASE_SHA },
   };
 }
 
@@ -56,8 +58,17 @@ function fileAnswers(pr: FixturePr) {
   }));
 }
 
+function compareAnswer(prs: readonly FixturePr[], [, owner, repo, head]: RegExpExecArray) {
+  const pr = prs.find(
+    ({ ref, headSha }) => ref.owner === owner && ref.repo === repo && headSha === head,
+  );
+  return pr === undefined ? undefined : { files: fileAnswers(pr) };
+}
+
 function answer(prs: readonly FixturePr[], { pathname, searchParams }: URL): unknown {
   if (pathname === "/search/issues") return searchAnswer(prs, searchParams);
+  const compared = COMPARE_PATH.exec(pathname);
+  if (compared !== null) return compareAnswer(prs, compared);
   const [matched, owner, repo, number, tail] = PULL_PATH.exec(pathname) ?? [];
   const pr = prs.find(
     ({ ref }) => ref.owner === owner && ref.repo === repo && String(ref.number) === number,
