@@ -52,3 +52,32 @@ describe("USAGE", () => {
     expect(USAGE).not.toMatch(/--fixtures|--config-dir/);
   });
 });
+
+describe("the hidden options of a test run", () => {
+  const now = "2026-12-21T10:00:00Z";
+
+  it.each([
+    [`today --now ${now}`, { name: "today", now, configDir }],
+    ["today --now 2026-12-21T10:00:00", { name: "today", now: "2026-12-21T10:00:00", configDir }],
+    ["today --now 2026-12-21T10:00:00-08:00", { name: "today", now: "2026-12-21T10:00:00-08:00", configDir }],
+    [`open --now ${now} --cards dir`, { name: "open", ref: null, now, cards: "dir", configDir }],
+  ])("reads %s", (line, command) => {
+    expect(parse(line)).toEqual(command);
+  });
+
+  it.each([
+    "today --now yesterday",
+    "today --now 2026-12-21",
+    "open --now 2026-02-30T10:00:00Z",
+    `queue --now ${now}`,
+    `tune --now ${now}`,
+    "today --cards dir",
+    "queue --cards dir",
+  ])("rejects %j", (line) => {
+    expect(parse(line)).toBeNull();
+  });
+
+  it("are not named in the usage text", () => {
+    expect(USAGE).not.toMatch(/--now|--cards/);
+  });
+});

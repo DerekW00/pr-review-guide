@@ -1,12 +1,20 @@
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { PrRef } from "@prg/core";
+import { z } from "zod";
 
 export type Command =
   | { readonly name: "tune"; readonly limit: number; readonly rules?: string; readonly configDir: string }
   | { readonly name: "queue"; readonly fixtures?: string; readonly configDir: string }
-  | { readonly name: "open"; readonly ref: PrRef | null; readonly fixtures?: string; readonly configDir: string }
-  | { readonly name: "today"; readonly configDir: string };
+  | {
+      readonly name: "open";
+      readonly ref: PrRef | null;
+      readonly fixtures?: string;
+      readonly now?: string;
+      readonly cards?: string;
+      readonly configDir: string;
+    }
+  | { readonly name: "today"; readonly now?: string; readonly configDir: string };
 
 export const USAGE = [
   "Usage:",
@@ -19,9 +27,11 @@ export const USAGE = [
 const FLAGS: Readonly<Record<Command["name"], readonly string[]>> = {
   tune: ["limit", "rules", "config-dir"],
   queue: ["fixtures", "config-dir"],
-  open: ["fixtures", "config-dir"],
-  today: ["config-dir"],
+  open: ["fixtures", "now", "cards", "config-dir"],
+  today: ["now", "config-dir"],
 };
+
+const isoTime = z.iso.datetime({ offset: true, local: true });
 
 const REF = /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/;
 
@@ -39,6 +49,8 @@ function readArgs(argv: readonly string[]) {
         limit: { type: "string" },
         rules: { type: "string" },
         fixtures: { type: "string" },
+        now: { type: "string" },
+        cards: { type: "string" },
         "config-dir": { type: "string" },
       },
     });
@@ -59,9 +71,11 @@ export function parseCommand(argv: readonly string[], home: string): Command | n
   if (!isCommandName(name) || extra.length > 0) return null;
   if (Object.keys(values).some((flag) => !FLAGS[name].includes(flag))) return null;
   if (target !== undefined && name !== "open") return null;
+  if (values.now !== undefined && !isoTime.safeParse(values.now).success) return null;
 
   const configDir = values["config-dir"] ?? join(home, ".config", "prg");
   const fixtures = values.fixtures === undefined ? {} : { fixtures: values.fixtures };
+  const now = values.now === undefined ? {} : { now: values.now };
   switch (name) {
     case "tune": {
       const limit = Number(values.limit ?? 100);
@@ -74,9 +88,10 @@ export function parseCommand(argv: readonly string[], home: string): Command | n
     case "open": {
       const ref = target === undefined ? null : parseRef(target);
       if (target !== undefined && !ref) return null;
-      return { name, ref, ...fixtures, configDir };
+      const cards = values.cards === undefined ? {} : { cards: values.cards };
+      return { name, ref, ...fixtures, ...now, ...cards, configDir };
     }
     case "today":
-      return { name, configDir };
+      return { name, ...now, configDir };
   }
 }

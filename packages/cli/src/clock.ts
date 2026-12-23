@@ -10,3 +10,10 @@ export function localIso(at: Date): string {
   const zone = `${offset < 0 ? "-" : "+"}${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
   return `${date}T${time}${zone}`;
 }
+
+export function clockFrom(start?: string): () => Date {
+  if (start === undefined) return () => new Date();
+  const from = Date.parse(start);
+  const called = performance.now();
+  return () => new Date(from + (performance.now() - called));
+}

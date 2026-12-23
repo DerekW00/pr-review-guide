@@ -53,3 +53,51 @@ describe("runToday", () => {
     await expect(runToday({ configDir, now })).resolves.toBe(line(0, 0));
   });
 });
+
+describe("runToday promptCompleted", () => {
+  const part = { pr: 1, path: "src/a.ts", contentHash: "0123456789abcdef", occurrence: 0 };
+  const area = { prompt: "area", area: "auth" };
+  const answer = { type: "prompt_answered", ...area, words: "it signs in", earlier: null, earlierMissing: null };
+  const today = "2026-12-22T09:00:00-08:00";
+
+  async function record(dir: string, at: string, fields: object): Promise<void> {
+    const base = { at, unit: "octo/widgets#1", commit: "aaa111", ...part, range: { start: 1, count: 1 } };
+    await appendEvents(recordPath(dir, "octo/widgets#1"), [RecordEvent.parse({ ...base, ...fields })]);
+  }
+
+  async function prompted(): Promise<boolean> {
+    return (JSON.parse(await runToday({ configDir, now })) as { promptCompleted: boolean }).promptCompleted;
+  }
+
+  function folders(): [string, string] {
+    const dirs: [string, string] = [join(configDir, "records"), join(configDir, "other")];
+    writeFileSync(
+      join(configDir, "settings.json"),
+      JSON.stringify({ recordDirs: { "octo/widgets": dirs[0], "octo/gears": dirs[1] } }),
+    );
+    return dirs;
+  }
+
+  it("is true after an answer today", async () => {
+    const [first] = folders();
+    await record(first, today, answer);
+    await expect(prompted()).resolves.toBe(true);
+  });
+
+  it("finds the answer in the second folder", async () => {
+    const [, second] = folders();
+    await record(second, today, answer);
+    await expect(prompted()).resolves.toBe(true);
+  });
+
+  it.each([
+    ["an answer yesterday", "2026-12-21T23:59:00-08:00", answer],
+    ["an offer", today, { type: "prompt_offered", ...area }],
+    ["a skip", today, { type: "prompt_skipped", ...area }],
+    ["a guess", today, { type: "card_guessed", card: "errors-swallowed-failure", words: "lost" }],
+  ])("stays false after %s", async (_, at, fields) => {
+    const [first] = folders();
+    await record(first, at, fields);
+    await expect(prompted()).resolves.toBe(false);
+  });
+});

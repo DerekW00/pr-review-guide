@@ -2,6 +2,7 @@
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseCommand, USAGE, type Command } from "./args.js";
+import { clockFrom } from "./clock.js";
 import { describeFailure } from "./errors.js";
 import { fixturesRunner } from "./fixtures-runner.js";
 import { ghRunner, type Runner } from "./gh.js";
@@ -13,7 +14,6 @@ import { createWorkbench } from "./workbench.js";
 
 type Outcome = TuneResult & { readonly note?: string };
 
-const now = () => new Date();
 const webDir = fileURLToPath(new URL("../../web/dist/", import.meta.url));
 
 async function runnerFor(fixtures: string | undefined): Promise<Runner> {
@@ -26,14 +26,22 @@ async function execute(command: Command): Promise<Outcome> {
       return runTune(ghRunner, command);
     case "queue": {
       const { fixtures, configDir } = command;
-      const view = await createWorkbench({ run: await runnerFor(fixtures), configDir, now }).queue();
+      const view = await createWorkbench({ run: await runnerFor(fixtures), configDir, now: clockFrom() }).queue();
       return { exitCode: 0, text: renderQueue(view) };
     }
     case "today":
-      return { exitCode: 0, text: await runToday({ configDir: command.configDir, now: now() }) };
+      {
+      const { configDir } = command;
+      return { exitCode: 0, text: await runToday({ configDir, now: clockFrom(command.now)() }) };
+    }
     case "open": {
-      const { fixtures, configDir, ref } = command;
-      const workbench = createWorkbench({ run: await runnerFor(fixtures), configDir, now });
+      const { fixtures, configDir, ref, cards } = command;
+      const workbench = createWorkbench({
+        run: await runnerFor(fixtures),
+        configDir,
+        now: clockFrom(command.now),
+        ...(cards === undefined ? {} : { cardsDir: cards }),
+      });
       const { url } = await openServer({ workbench, webDir, configDir, ref });
       return { exitCode: 0, text: url, note: "Press Ctrl-C to stop." };
     }

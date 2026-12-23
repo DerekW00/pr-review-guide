@@ -11,7 +11,8 @@ import { describeFailure } from "./errors.js";
 import { listMyPrs, type Runner } from "./gh.js";
 import { loadPrs, PARTLY_READ, triageUnits } from "./load-units.js";
 import { SEARCH_INCOMPLETE } from "./messages.js";
-import { packLoader, readBasePack } from "./rule-packs.js";
+import { cardPackLoader, packLoader, readBasePack, readCardPack } from "./rule-packs.js";
+import { cardLines } from "./tune-cards.js";
 
 export interface TuneOptions {
   readonly limit: number;
@@ -57,6 +58,7 @@ interface Summary {
   readonly ruleHits: ReadonlyMap<string, number>;
   readonly unread: number;
   readonly incomplete: boolean;
+  readonly cards: readonly string[];
 }
 
 function byCount(counts: ReadonlyMap<string, number>): [string, number][] {
@@ -75,7 +77,7 @@ function decidedByLines(decidedBy: Summary["decidedBy"]): string[] {
 }
 
 function render(summary: Summary): string {
-  const { prs, depths, fromSizeAlone, decidedBy, stacks, partlyRead, ruleHits, unread, incomplete } = summary;
+  const { prs, depths, fromSizeAlone, decidedBy, stacks, partlyRead, ruleHits, unread, incomplete, cards } = summary;
   const counts = DEPTHS.map((depth) => depths.filter((each) => each === depth).length);
   const shares = percentShares(counts);
   const depthLines = DEPTHS.map(
@@ -94,6 +96,7 @@ function render(summary: Summary): string {
     `Partly read: ${partlyRead}`,
     `Could not read: ${unread}`,
     ...(incomplete ? [SEARCH_INCOMPLETE] : []),
+    ...cards,
     "Top rules by hits:",
     ...(top.length === 0 ? ["  none"] : top),
   ].join("\n");
@@ -101,8 +104,13 @@ function render(summary: Summary): string {
 
 async function summarize(run: Runner, { limit, configDir, rules }: TuneOptions): Promise<Summary> {
   const packFor = packLoader(await readBasePack(rules), configDir);
+  const cardPack = await readCardPack();
+  const cardPackFor = cardPackLoader(cardPack, configDir);
   const { refs, incomplete } = await listMyPrs(run, limit, "all");
-  for (const ref of refs) await packFor(ref);
+  for (const ref of refs) {
+    await packFor(ref);
+    await cardPackFor(ref);
+  }
   const { loaded, unread } = await loadPrs(run, refs);
 
   const units = await triageUnits(loaded, packFor);
@@ -134,6 +142,7 @@ async function summarize(run: Runner, { limit, configDir, rules }: TuneOptions):
     ruleHits,
     unread,
     incomplete,
+    cards: await cardLines(units, cardPackFor, [...new Set(cardPack.rules.map((rule) => rule.area))]),
   };
 }
 
