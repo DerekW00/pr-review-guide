@@ -10,17 +10,23 @@ import {
   plainLine,
   planDay,
   END_STATE_LABELS,
+  guideSource,
   refKey,
   renderRecordPage,
   stepEvents,
   unitTimeBand,
+  withGuide,
   type CardAction,
   type CardSituation,
+  type GuideSource,
+  type HunkView,
+  type LayerView,
   type PartKey,
   type PrRef,
   type QueueItem,
   type QueueView,
   type RecordEvent,
+  type StoredGuideRead,
   type UnitAction,
   type UnitView,
 } from "@prg/core";
@@ -28,16 +34,18 @@ import { CARDS_DIR } from "./card-store.js";
 import { localIso } from "./clock.js";
 import { UserError } from "./errors.js";
 import { GhError, listMyPrs, loadHeadSha, loadPr, loadThreads, type Runner } from "./gh.js";
+import { readGuide } from "./guide-store.js";
 import { loadPrs, triageUnits, type TriagedUnit } from "./load-units.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
-import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
+import { modelRouteFor, modelRouteOff, noRecordLocation, readSettings, recordDirFor } from "./settings.js";
 import { createCardDesk } from "./unit-cards.js";
 import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
 
 const QUEUE_PRS = 100;
 const PART_CHANGED = "This part changed on GitHub. Reload the page.";
 const STEP_REFUSED = "This card cannot take that step now. Reload the page.";
+const NO_MODEL_ORDER = "The model order is not available. Reload the page.";
 
 export interface WorkbenchOptions {
   readonly run: Runner;
@@ -52,6 +60,7 @@ export interface Workbench {
   act(ref: PrRef, action: UnitAction): Promise<UnitView>;
   cardAct(ref: PrRef, action: CardAction): Promise<UnitView>;
   recordPage(ref: PrRef): Promise<string>;
+  guideSource(ref: PrRef): Promise<GuideSource>;
 }
 
 interface LoadedUnit {
@@ -148,6 +157,23 @@ function cardEvents(
   );
 }
 
+function unshown(
+  layer: LayerView,
+  hunks: readonly HunkView[],
+  events: readonly RecordEvent[],
+  unit: string,
+  at: string,
+): RecordEvent[] {
+  return hunks
+    .filter(
+      ({ part }) =>
+        !events.some(
+          (event) => event.type === "stop_shown" && event.commit === layer.commit && samePart(event, part),
+        ),
+    )
+    .map(({ part, newRange }) => ({ type: "stop_shown", at, unit, commit: layer.commit, ...part, range: newRange }));
+}
+
 function newEvents(
   action: UnitAction,
   triaged: TriagedUnit,
@@ -169,14 +195,18 @@ function newEvents(
       const layer = view.layers.find((each) => each.ref.number === action.pr);
       const stop = layer?.stops.find((each) => each.id === action.stopId);
       if (!layer || !stop) throw new UserError(PART_CHANGED);
-      return stop.hunks
-        .filter(
-          ({ part }) =>
-            !events.some(
-              (event) => event.type === "stop_shown" && event.commit === layer.commit && samePart(event, part),
-            ),
-        )
-        .map(({ part, newRange }) => ({ type: "stop_shown", at, unit, commit: layer.commit, ...part, range: newRange }));
+      return unshown(layer, stop.hunks, events, unit, at);
+    }
+    case "guide_shown": {
+      const stops = view.guide?.state === "open" ? view.guide.stops : [];
+      const stop = stops.find((each) => each.id === action.stopId);
+      if (!stop) throw new UserError(NO_MODEL_ORDER);
+      return view.layers.flatMap((layer) => {
+        const hunks = layer.stops
+          .flatMap((each) => each.hunks)
+          .filter((hunk) => stop.hunks.some((part) => samePart(part, hunk.part)));
+        return unshown(layer, hunks, events, unit, at);
+      });
     }
     case "mark": {
       const layer = view.layers.find((each) => each.ref.number === action.part.pr);
@@ -233,6 +263,18 @@ export function createWorkbench({
     }
   }
 
+  async function storedGuide(ref: PrRef, unit: string): Promise<StoredGuideRead> {
+    return modelRouteFor(await readSettings(configDir), ref) === "agent" ? readGuide(configDir, unit) : null;
+  }
+
+  function guidedView(
+    { triaged, threads }: LoadedUnit,
+    stored: StoredGuideRead,
+    history: readonly RecordEvent[],
+  ): UnitView {
+    return withGuide(buildUnitView(triaged, threads, history), stored, unitEvents(triaged, history));
+  }
+
   function hold(loaded: LoadedUnit): void {
     for (const member of refsOf(loaded.triaged)) held.set(refKey(member), loaded);
   }
@@ -270,8 +312,13 @@ export function createWorkbench({
     return desk.at(triaged, buildUnitView(triaged, threads, history).depth, dir);
   }
 
-  async function viewOf(loaded: LoadedUnit, history: readonly RecordEvent[], dir: string): Promise<UnitView> {
-    const view = buildUnitView(loaded.triaged, loaded.threads, history);
+  async function viewOf(
+    loaded: LoadedUnit,
+    stored: StoredGuideRead,
+    history: readonly RecordEvent[],
+    dir: string,
+  ): Promise<UnitView> {
+    const view = guidedView(loaded, stored, history);
     return withCards(view, await desk.at(loaded.triaged, view.depth, dir));
   }
 
@@ -279,9 +326,10 @@ export function createWorkbench({
     const dir = await recordDirOf(ref);
     let loaded = await current(ref);
     if (await pushedSince(loaded, action)) loaded = await load(ref);
-    const { triaged, threads } = loaded;
+    const { triaged } = loaded;
     const { path, unit, history } = recordOf(await readRecords(dir), dir, triaged);
-    const view = buildUnitView(triaged, threads, history);
+    const stored = await storedGuide(ref, triaged.id);
+    const view = guidedView(loaded, stored, history);
     const at = localIso(now());
     const added = newEvents(action, triaged, unit, view, unitEvents(triaged, history), at);
     if (action.action === "opened" || action.action === "shown") {
@@ -289,11 +337,11 @@ export function createWorkbench({
       if (situation) added.push(...cardEvents(action, view, situation, at));
     }
     hold(loaded);
-    if (added.length === 0) return viewOf(loaded, history, dir);
+    if (added.length === 0) return viewOf(loaded, stored, history, dir);
     await appendEvents(path, added);
     const after = [...history, ...added];
     if (action.action === "close") await writeRecordPage(path, renderRecordPage(after));
-    return viewOf(loaded, after, dir);
+    return viewOf(loaded, stored, after, dir);
   }
 
   async function applyCard(ref: PrRef, action: CardAction): Promise<UnitView> {
@@ -314,7 +362,8 @@ export function createWorkbench({
     const step = situation ? stepEvents(situation, action, localIso(now())) : null;
     if (!step?.ok) throw new UserError(STEP_REFUSED);
     if (step.events.length > 0) await appendEvents(record.path, step.events);
-    return viewOf(loaded, [...record.history, ...step.events], dir);
+    const stored = await storedGuide(ref, loaded.triaged.id);
+    return viewOf(loaded, stored, [...record.history, ...step.events], dir);
   }
 
   function inTurn<T>(turn: () => Promise<T>): Promise<T> {
@@ -353,7 +402,9 @@ export function createWorkbench({
       const dir = await recordDirOf(ref);
       const loaded = await load(ref);
       hold(loaded);
-      return viewOf(loaded, recordOf(await readRecords(dir), dir, loaded.triaged).history, dir);
+      const { triaged } = loaded;
+      const { history } = recordOf(await readRecords(dir), dir, triaged);
+      return viewOf(loaded, await storedGuide(ref, triaged.id), history, dir);
     },
 
     act(ref, action) {
@@ -368,6 +419,15 @@ export function createWorkbench({
       const dir = await recordDirOf(ref);
       const { triaged } = await current(ref);
       return renderRecordPage(recordOf(await readRecords(dir), dir, triaged).history);
+    },
+
+    async guideSource(ref) {
+      if (modelRouteFor(await readSettings(configDir), ref) === "off") throw modelRouteOff(configDir, ref);
+      const { triaged } = await load(ref);
+      const layers = triaged.layers.map(({ pr, triage }) => ({ pr, hits: triage.hits, notChecked: triage.notChecked }));
+      const source = guideSource(triaged.id, triaged.depth, layers);
+      if (source.hunks.length === 0) throw new UserError(`${triaged.id} has no hunk to guide`);
+      return source;
     },
   };
 }

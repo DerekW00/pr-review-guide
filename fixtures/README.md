@@ -18,3 +18,5 @@
 `threads/` holds review comments in the shape of the GitHub REST API, one file for the PR fixture of the same name. They are not GitHub data: the logins and the comments are invented.
 
 `cards/` holds four teaching cards in the card file format. They are test data written for this project, not the cards the tool ships, and their status fields are set for the tests.
+
+`guides/` holds guides for two of the PR fixtures, one file for the unit named after its bottom PR. They were written by hand, not by a model. Their quotes are lines of those PR fixtures and stay under the same licenses.

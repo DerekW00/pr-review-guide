@@ -64,7 +64,7 @@ export function StopSection({ stop, open, onToggle, busy, onMark, children }: St
         {open &&
           stop.hunks.map((hunk) => (
             <Hunk
-              key={JSON.stringify([hunk.part.path, hunk.part.contentHash, hunk.part.occurrence])}
+              key={JSON.stringify([hunk.part.pr, hunk.part.path, hunk.part.contentHash, hunk.part.occurrence])}
               hunk={hunk}
               busy={busy}
               onMark={onMark}

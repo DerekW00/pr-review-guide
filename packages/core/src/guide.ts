@@ -1,0 +1,41 @@
+import { z } from "zod";
+import { PartKey } from "./record.js";
+import { DEPTHS } from "./types.js";
+
+export const GUIDE_LIMITS = { title: 80, text: 300, stops: 30, context: 6 } as const;
+
+const text = z.string().regex(/\S/);
+const positive = z.int().positive();
+const hunkId = z.string().regex(/^h[1-9]\d*$/);
+const depth = z.enum(DEPTHS);
+const commits = z.array(z.strictObject({ pr: positive, commit: text }));
+
+export const Cite = z.strictObject({ hunk: hunkId, line: positive, quote: text });
+export type Cite = z.infer<typeof Cite>;
+
+export const Guide = z.strictObject({
+  unit: text,
+  commits,
+  stops: z
+    .array(z.strictObject({ title: text, reason: text, cite: Cite, hunks: z.array(hunkId).min(1) }))
+    .min(1),
+  context: z.array(z.strictObject({ text, cite: Cite.nullable() })),
+  question: text,
+  raiseDepth: z.strictObject({ depth, reason: text, cite: Cite }).optional(),
+});
+export type Guide = z.infer<typeof Guide>;
+
+export const StoredCite = z.strictObject({ part: PartKey, line: positive });
+export type StoredCite = z.infer<typeof StoredCite>;
+
+export const StoredGuide = z.strictObject({
+  unit: text,
+  commits,
+  stops: z.array(z.strictObject({ title: text, reason: text, cite: StoredCite, hunks: z.array(PartKey) })),
+  context: z.array(z.strictObject({ text, cite: StoredCite.nullable() })),
+  question: text,
+  raiseDepth: z.strictObject({ depth, reason: text, cite: StoredCite }).nullable(),
+});
+export type StoredGuide = z.infer<typeof StoredGuide>;
+
+export type StoredGuideRead = StoredGuide | "unreadable" | null;

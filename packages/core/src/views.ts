@@ -1,5 +1,6 @@
 import type { CardsView } from "./card-views.js";
 import type { DayCandidate } from "./day.js";
+import type { GuideView } from "./guide-view.js";
 import type { PartKey, PartStatus } from "./record.js";
 import type { ReviewThread } from "./threads.js";
 import type { AreaHit, Depth, EndState, LineRange, PrRef, TimeBand } from "./types.js";
@@ -62,4 +63,5 @@ export interface UnitView {
   readonly openHunks: number;
   readonly endState: EndState | null;
   readonly cards?: CardsView;
+  readonly guide?: GuideView;
 }

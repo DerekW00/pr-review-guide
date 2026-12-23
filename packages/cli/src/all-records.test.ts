@@ -31,7 +31,7 @@ async function write(dir: string, unit: string): Promise<void> {
 }
 
 function settings(recordDirs: Record<string, string>) {
-  return { dailyMinutes: 60, recordDirs };
+  return { dailyMinutes: 60, recordDirs, modelRoute: {} };
 }
 
 describe("readAllRecords", () => {

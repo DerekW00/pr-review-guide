@@ -3,7 +3,13 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UserError } from "./errors.js";
-import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
+import {
+  modelRouteFor,
+  modelRouteOff,
+  noRecordLocation,
+  readSettings,
+  recordDirFor,
+} from "./settings.js";
 
 let configDir: string;
 
@@ -23,7 +29,11 @@ const ref = { owner: "octo", repo: "widgets", number: 7 };
 
 describe("readSettings", () => {
   it("has defaults when there is no file", async () => {
-    await expect(readSettings(configDir)).resolves.toEqual({ dailyMinutes: 60, recordDirs: {} });
+    await expect(readSettings(configDir)).resolves.toEqual({
+      dailyMinutes: 60,
+      recordDirs: {},
+      modelRoute: {},
+    });
   });
 
   it.each([
@@ -33,6 +43,8 @@ describe("readSettings", () => {
     ['{"daily\\nMinutes":5}', "daily"],
     ['{"recordDirs":{"octo/widgets":"records"}}', "recordDirs.octo/widgets"],
     ['{"recordDirs":{"widgets":"/records"}}', "recordDirs.widgets"],
+    ['{"modelRoute":{"widgets":"agent"}}', "modelRoute"],
+    ['{"modelRoute":{"octo/widgets":"api"}}', "modelRoute"],
     ["{dailyMinutes", "not JSON"],
   ])("refuses %s on one line", async (source, named) => {
     write(source);
@@ -59,5 +71,27 @@ describe("record location", () => {
     expect(error.message).toContain("octo/widgets");
     expect(error.message).toContain(join(configDir, "settings.json"));
     expect(error.message).toContain("recordDirs");
+  });
+});
+
+describe("model route", () => {
+  it.each([
+    ["{}", "off"],
+    ['{"modelRoute":{"octo/gears":"agent"}}', "off"],
+    ['{"modelRoute":{"octo/widgets":"off"}}', "off"],
+    ['{"modelRoute":{"Octo/Widgets":"agent"}}', "agent"],
+    ['{"modelRoute":{"Octo/Widgets":"agent","octo/widgets":"off"}}', "off"],
+    ['{"modelRoute":{"Octo/Widgets":"off","octo/widgets":"agent"}}', "off"],
+  ])("reads %s as %s", async (source, route) => {
+    write(source);
+    expect(modelRouteFor(await readSettings(configDir), ref)).toBe(route);
+  });
+
+  it("names what to set when it is off", () => {
+    const error = modelRouteOff(configDir, ref);
+    expect(error).toBeInstanceOf(UserError);
+    expect(error.message).toBe(
+      `the model route is off for octo/widgets. To use it, set "modelRoute": {"octo/widgets": "agent"} in ${join(configDir, "settings.json")}`,
+    );
   });
 });

@@ -78,6 +78,15 @@ form {
   padding: 0.5rem 0;
 }
 
+.guide-stop {
+  border-top: 1px solid var(--line);
+  padding-top: 0.5rem;
+}
+
+.guide-stop > .stop {
+  border-top: 0;
+}
+
 h2,
 h3,
 h4 {
@@ -133,6 +142,12 @@ pre {
 
 .diff .removed {
   background: color-mix(in srgb, #cf222e 18%, transparent);
+}
+
+.cited {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .diff .header,

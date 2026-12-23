@@ -12,5 +12,6 @@ export const UnitAction = z.discriminatedUnion("action", [
   }),
   z.strictObject({ action: z.literal("override"), depth: z.enum(DEPTHS), reason: overrideReason }),
   z.strictObject({ action: z.literal("close"), endState: z.enum(END_STATES) }),
+  z.strictObject({ action: z.literal("guide_shown"), stopId: z.string().min(1) }),
 ]);
 export type UnitAction = z.infer<typeof UnitAction>;
