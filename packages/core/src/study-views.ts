@@ -24,6 +24,7 @@ export interface CaseView {
   readonly commit: string;
   readonly code: string;
   readonly changed: boolean;
+  readonly words: string | null;
   readonly reveal: {
     readonly decision: string;
     readonly look: string;

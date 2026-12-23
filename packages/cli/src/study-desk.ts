@@ -3,6 +3,7 @@ import {
   caseRef,
   cardsView,
   caseView,
+  caseWords,
   dayOf,
   eventsOfItem,
   foldCards,
@@ -147,11 +148,16 @@ function recordHolding({ records }: Snapshot, item: StudyOwnItem) {
     );
 }
 
-function itemView(shown: Shown, index: number, { state }: SessionItem): StudyItemView {
+function itemView(
+  shown: Shown,
+  { session, index, entry: { state } }: Target,
+  log: readonly StudyEvent[],
+): StudyItemView {
   if (shown.kind === "unread") return { kind: "unread", index, state, text: UNREAD_TEXTS[shown.cause] };
   if (shown.kind === "case") {
     const { each, card, code, headSha } = shown;
-    const view = caseView({ each, card, text: code, changed: headSha !== each.headSha, state });
+    const words = caseWords(log, session, index);
+    const view = caseView({ each, card, text: code, changed: headSha !== each.headSha, state, words });
     return { kind: "case", index, state, case: view };
   }
   const { item, situation, code } = shown;
@@ -315,7 +321,7 @@ export function createStudyDesk({
     const view = viewOf(shot, session);
     if (index === null) return { view, item: null };
     const target = targetOf(session, index);
-    return { view, item: itemView(await load(shot, target, before), index, target.entry) };
+    return { view, item: itemView(await load(shot, target, before), target, shot.log) };
   }
 
   async function append(events: StudyEvent[]): Promise<void> {

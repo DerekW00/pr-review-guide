@@ -154,10 +154,7 @@ function expectCleanOutput(): void {
     expect(leakedLines(content, lines), path).toEqual([]);
     expect(content, path).not.toMatch(FORBIDDEN);
   }
-  for (const response of responses) {
-    expect(response).not.toMatch(FORBIDDEN);
-    for (const words of [AREA_WORDS, CARD_WORDS, CASE_WORDS]) expect(response).not.toContain(words);
-  }
+  for (const response of responses) expect(response).not.toMatch(FORBIDDEN);
   expect(existsSync(marker)).toBe(false);
 }
 
@@ -202,7 +199,7 @@ describe("study sessions with the built tool", () => {
     const marked = await running.meet(session, 0, CARD);
     expect(marked.item).toMatchObject({
       state: "done",
-      card: { outcome: "Meeting 2 of 3 recorded. Returns after 2026-12-31." },
+      card: { words: CARD_WORDS, outcome: "Meeting 2 of 3 recorded. Returns after 2026-12-31." },
     });
 
     const [cited, other] = hunksOf("case-prs/note-lookup.json");
@@ -215,7 +212,7 @@ describe("study sessions with the built tool", () => {
     const answered = await running.act({ action: "answer_case", session, item: 1, words: CASE_WORDS });
     const note = json<{ cases: PublicCase[] }>(join(MEETINGS, "cases.json")).cases[0];
     const { decision, look, limits } = note ?? {};
-    expect(answered.item).toMatchObject({ state: "answered", case: { reveal: { decision, look, limits } } });
+    expect(answered.item).toMatchObject({ state: "answered", case: { words: CASE_WORDS, reveal: { decision, look, limits } } });
     const points = answered.item?.kind === "case" ? (answered.item.case.reveal?.points ?? []) : [];
     expect(points.length).toBeGreaterThan(0);
     const kept = [decision, look, limits, ...points.map((point) => point.text)];
@@ -239,6 +236,8 @@ describe("study sessions with the built tool", () => {
     const resumed = await again.view();
     expect(resumed).toMatchObject({ due: 0, session: { id: session, over: true } });
     expect(resumed.next.map((line) => line.place)).toEqual(["octo/rates#32"]);
+    const reread = await again.act({ action: "show", session, item: 1 });
+    expect(reread.item).toMatchObject({ state: "done", case: { words: CASE_WORDS } });
     const next = await again.begin();
     expect(next).not.toBe(session);
     await again.act({ action: "show", session: next, item: 0 });

@@ -387,7 +387,9 @@ describe("an own item", () => {
   });
 
   it("shows no form when done", async () => {
-    await show(ownItem({ state: "marked", points: cardText.points }, "done"), DONE);
+    await show(ownItem({ state: "marked", points: cardText.points, words: "both lose it" }, "done"), DONE);
+    expect(screen.getByText("Your answer")).toBeDefined();
+    expect(screen.getByText("both lose it")).toBeDefined();
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(boxes()).toEqual([]);
     expect(noButton("Skip this item")).toBeNull();
@@ -487,6 +489,23 @@ describe("a case", () => {
     expect(button("Skip this item")).toBeDefined();
   });
 
+  it("shows the saved words above the points, while ticking and after the points are saved", async () => {
+    const saved = { reveal, words: "any user reads it" };
+    const over = running([itemLine(ownLine, "done", DONE), itemLine(caseLine, "done", DONE)], true);
+    const { user } = await show(caseItem(saved, "answered"), reply(over, caseItem(saved, "done")));
+    const wordsStandAbove = () => {
+      expect(screen.getByText("Your answer")).toBeDefined();
+      const point = screen.getByText("what the caller receives");
+      const words = screen.getByText("any user reads it");
+      expect(words.compareDocumentPosition(point) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    };
+    wordsStandAbove();
+    await user.click(button("Save the points"));
+    await screen.findByRole("button", { name: "See what was done" });
+    expect(boxes()).toEqual([]);
+    wordsStandAbove();
+  });
+
   it("shows the decision after a skip, with nothing left to fill in", async () => {
     const skipped = running([itemLine(ownLine, "done", DONE), itemLine(caseLine, "skipped", "Skipped.")], true);
     const { sent, user } = await show(caseItem(), reply(skipped, caseItem({ reveal }, "skipped")));
@@ -494,6 +513,7 @@ describe("a case", () => {
     await user.click(button("Skip this item"));
     await screen.findByText("Skipped.");
     shown();
+    expect(screen.queryByText("Your answer")).toBeNull();
     expect(boxes()).toEqual([]);
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(noButton("Skip this item")).toBeNull();
@@ -540,7 +560,7 @@ describe("text from a repository or a case", () => {
 
   it("is text in a case", async () => {
     const item = caseItem(
-      { repo: hostile, path: hostile, code: `+${hostile}`, reveal: { ...reveal, decision: hostile } },
+      { repo: hostile, path: hostile, code: `+${hostile}`, words: hostile, reveal: { ...reveal, decision: hostile } },
       "answered",
       0,
     );

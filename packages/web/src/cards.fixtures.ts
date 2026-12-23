@@ -46,6 +46,7 @@ export const glanceCard: OpenCardView = {
   question: "When this fails, who finds out?",
   asks: false,
   state: "open",
+  words: null,
   points: null,
   earlier: null,
   full: null,
@@ -98,4 +99,4 @@ export function withCards(cards: Partial<CardsView>, view: UnitView = unitView):
   return { ...view, cards: { area: null, open: null, links: [], ...cards } };
 }
 
-export const areaQuestion = { area: "auth", part, state: "open" } as const;
+export const areaQuestion = { area: "auth", part, state: "open", words: null } as const;

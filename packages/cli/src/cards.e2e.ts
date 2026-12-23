@@ -122,7 +122,7 @@ describe("two card meetings with the built tool", () => {
     });
 
     const answeredArea = await first.card({ action: "answer_area", area: "auth", words: AREA_WORDS });
-    expect(answeredArea.cards?.area?.state).toBe("answered");
+    expect(answeredArea.cards?.area).toMatchObject({ state: "answered", words: AREA_WORDS });
     const opened = await first.card({ action: "open_card", card: CARD });
     expect(opened.cards?.open?.full?.points).toHaveLength(3);
     for (const { part } of hunksOf(opened)) await first.act({ action: "mark", part, mark: "explained" });
@@ -150,6 +150,9 @@ describe("two card meetings with the built tool", () => {
     expect(answered.cards?.open?.points?.map((point) => point.text)).toEqual(pointTexts);
     const marked = await second.card({ action: "self_mark", card: CARD, ticked: ["a", "b", "c"] });
     expect(marked.cards?.open?.outcome).toBe("Meeting 2 of 3 recorded. Returns after 2026-12-31.");
+    const restarted = await start(SECOND, 25);
+    const reloaded = await view(await restarted.get(`/api/unit?ref=${encodeURIComponent(SECOND)}`));
+    expect(reloaded.cards?.open).toMatchObject({ state: "marked", words: CARD_WORDS });
 
     expect(await promptCompleted(25)).toBe(true);
     expect(await promptCompleted(26)).toBe(false);
@@ -190,11 +193,7 @@ describe("two card meetings with the built tool", () => {
       expect(leakedLines(content, lines)).toEqual([]);
       expect(content).not.toMatch(FORBIDDEN);
     }
-    for (const response of responses) {
-      expect(response).not.toMatch(FORBIDDEN);
-      expect(response).not.toContain(AREA_WORDS);
-      expect(response).not.toContain(CARD_WORDS);
-    }
+    for (const response of responses) expect(response).not.toMatch(FORBIDDEN);
     expect(existsSync(marker)).toBe(false);
   });
 

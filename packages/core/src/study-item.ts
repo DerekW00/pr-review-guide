@@ -114,12 +114,14 @@ export function caseView({
   text,
   changed,
   state,
+  words,
 }: {
   readonly each: PublicCase;
   readonly card: Card;
   readonly text: string;
   readonly changed: boolean;
   readonly state: StudyItemState;
+  readonly words: string | null;
 }): CaseView {
   const { repo, pr, license, path, headSha, decision, look, limits } = each;
   return {
@@ -134,6 +136,7 @@ export function caseView({
     commit: headSha,
     code: text,
     changed,
+    words,
     reveal: state === "open" ? null : { decision, look, limits, points: card.points },
   };
 }

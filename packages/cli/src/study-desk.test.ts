@@ -305,15 +305,16 @@ describe("a meeting on an own change", () => {
     expect(events()).toEqual(written);
 
     const answered = await study.act(step(session, 0, { action: "answer_card", card: CARD, words: WORDS }));
-    expect(answered.item).toMatchObject({ state: "answered" });
-    expect(JSON.stringify(answered)).not.toContain(WORDS);
+    expect(answered.item).toMatchObject({ state: "answered", card: { words: WORDS } });
     const marked = await study.act(step(session, 0, { action: "self_mark", card: CARD, ticked: ["a", "b", "c"] }));
     expect(marked.item).toMatchObject({
       state: "done",
-      card: { outcome: "Meeting 2 of 3 recorded. Returns after 2026-12-31." },
+      card: { words: WORDS, outcome: "Meeting 2 of 3 recorded. Returns after 2026-12-31." },
     });
     expect(marked.view.session?.items[0]).toMatchObject({ state: "done", fact: "Answer and points recorded." });
     expect(calls).toEqual([]);
+    const reloaded = await desk().act({ action: "show", session, item: 0 });
+    expect(reloaded.item).toMatchObject({ state: "done", card: { words: WORDS } });
 
     expect(cardStates().get(CARD)).toMatchObject({ stage: 2, dueOn: "2027-01-01" });
     const review = await bench().unit(SECOND);
@@ -643,7 +644,7 @@ describe("a case", () => {
       kind: "case",
       index: 1,
       state: "open",
-      case: { repo: "octo/notes", pr: 31, changed: false, reveal: null },
+      case: { repo: "octo/notes", pr: 31, changed: false, words: null, reveal: null },
     });
     expect(JSON.stringify(shown)).not.toContain("finds a note by its id alone");
     expect(await logTypes()).toEqual(["study_started"]);
@@ -655,16 +656,17 @@ describe("a case", () => {
     expect(calls).toEqual([]);
     expect(answered.item).toMatchObject({
       state: "answered",
-      case: { reveal: { decision: "The new lookup finds a note by its id alone." } },
+      case: { words: WORDS, reveal: { decision: "The new lookup finds a note by its id alone." } },
     });
-    expect(JSON.stringify(answered)).not.toContain(WORDS);
+    const reloaded = await desk().act({ action: "show", session, item: 1 });
+    expect(reloaded.item).toMatchObject({ state: "answered", case: { words: WORDS } });
     await refused(study, { action: "answer_case", session, item: 1, words: WORDS });
     await refused(study, { action: "mark_case", session, item: 1, ticked: ["no-such-point"] });
 
     const reveal = answered.item?.kind === "case" ? answered.item.case.reveal : null;
     const ticked = reveal?.points.map((point) => point.id) ?? [];
     const marked = await study.act({ action: "mark_case", session, item: 1, ticked });
-    expect(marked.item).toMatchObject({ state: "done" });
+    expect(marked.item).toMatchObject({ state: "done", case: { words: WORDS } });
     expect(marked.view.session?.items[1]?.fact).toBe(
       "Answer and points recorded. Extra practice: no card moved forward.",
     );
@@ -684,7 +686,7 @@ describe("a case", () => {
     const { study, session } = await onCase();
     await study.act({ action: "show", session, item: 1 });
     const skipped = await study.act({ action: "skip_item", session, item: 1 });
-    expect(skipped.item).toMatchObject({ state: "skipped", case: { reveal: expect.anything() } });
+    expect(skipped.item).toMatchObject({ state: "skipped", case: { words: null, reveal: expect.anything() } });
     expect(await logTypes()).toEqual(["study_started", "case_skipped"]);
   });
 

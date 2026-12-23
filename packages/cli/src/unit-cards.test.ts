@@ -449,7 +449,7 @@ describe("cards on the unit", () => {
 });
 
 describe("POST /api/unit/cards", () => {
-  it("takes a step, refuses the rest and answers without the owner's words", async () => {
+  it("takes a step, refuses the rest and gives the saved words back, also after a reload", async () => {
     const workbench = bench();
     await open(workbench, FIRST);
     const server = await startServer(workbench, new Map());
@@ -471,8 +471,9 @@ describe("POST /api/unit/cards", () => {
 
       const taken = await post({ ref, action });
       expect(taken.status).toBe(200);
-      expect((JSON.parse(taken.body) as UnitView).cards?.area?.state).toBe("answered");
-      expect(taken.body).not.toContain("my own words");
+      const answered = { state: "answered", words: "my own words" };
+      expect((JSON.parse(taken.body) as UnitView).cards?.area).toMatchObject(answered);
+      expect((await bench().unit(FIRST)).cards?.area).toMatchObject(answered);
 
       const again = await post({ ref, action });
       expect(again.status).toBe(409);

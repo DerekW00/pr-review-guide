@@ -2,6 +2,7 @@ import { showBidi, type AreaQuestionView } from "@prg/core";
 import { useId, type FormEvent } from "react";
 import type { OnCard } from "./card-panel.js";
 import { useDraft } from "./drafts.js";
+import { SavedWords } from "./saved-words.js";
 
 interface AreaProps {
   readonly question: AreaQuestionView;
@@ -9,7 +10,7 @@ interface AreaProps {
   readonly onCard: OnCard;
 }
 
-export function AreaQuestion({ question: { area, state }, busy, onCard }: AreaProps) {
+export function AreaQuestion({ question: { area, state, words: saved }, busy, onCard }: AreaProps) {
   const heading = useId();
   const [{ words }, change] = useDraft("area", area);
   const ready = !busy && words.trim() !== "";
@@ -43,6 +44,7 @@ export function AreaQuestion({ question: { area, state }, busy, onCard }: AreaPr
           </div>
         </form>
       )}
+      <SavedWords label="Your answer" words={saved} />
       <p role="status">{state === "answered" ? "Answer recorded." : state === "skipped" ? "Skip recorded." : ""}</p>
     </section>
   );

@@ -356,6 +356,16 @@ summary {
   overflow-wrap: anywhere;
 }
 
+.saved-words {
+  margin: 0.625rem 0;
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--control);
+}
+
+.saved-words p {
+  margin: 0;
+}
+
 .model {
   padding-left: 0.75rem;
   font-style: italic;

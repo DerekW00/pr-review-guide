@@ -288,12 +288,21 @@ function fullText(card: Card, mine: readonly CardEvent[]): CardText | null {
   return { problem, notWhen, check, apply, points, sources };
 }
 
+function answeredWords(events: readonly CardEvent[]): string | null {
+  return events.find((event) => event.type === "prompt_answered")?.words ?? null;
+}
+
+function savedWords(mine: readonly CardEvent[], meeting: CardMeeting): string | null {
+  if (meeting !== 1) return answeredWords(mine);
+  return mine.find((event) => event.type === "card_guessed")?.words ?? null;
+}
+
 function areaView(situation: CardSituation): AreaQuestionView | null {
   const { area } = situation.selection;
   if (!area) return null;
   const mine = eventsOfArea(situation, area.area);
   const state = has(mine, "prompt_skipped") ? "skipped" : has(mine, "prompt_answered") ? "answered" : "open";
-  return { area: area.area, part: area.part, state };
+  return { area: area.area, part: area.part, state, words: answeredWords(mine) };
 }
 
 function earlierView({ earlier }: CardSituation, meeting: CardMeeting): EarlierView | null {
@@ -363,6 +372,7 @@ function openView(situation: CardSituation): OpenCardView | null {
     question: meeting === 1 ? card.title : comparing ? "What do these two changes share?" : card.apply,
     asks,
     state: cardStateIn(mine),
+    words: savedWords(mine, meeting),
     points: pointsOpen ? card.points : null,
     earlier,
     full: fullText(card, mine),

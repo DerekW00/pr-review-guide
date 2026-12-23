@@ -206,6 +206,38 @@ describe("meeting 1", () => {
   });
 });
 
+describe("the saved words", () => {
+  const words = "both drop\nthe error <b>";
+  const saved = () => panel().getByText((_, element) => element?.textContent === words);
+
+  it("stand as a guess above the points of the opened card at meeting 1", async () => {
+    await open(withCards({ open: { ...glanceCard, guess: false, full: cardText, words } }));
+    expect(panel().getByText("Your guess")).toBeDefined();
+    const point = panel().getByText("what the caller receives");
+    expect(saved().compareDocumentPosition(point) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it.each([compareCard, closedCard])("stand above the points to tick at meeting $meeting", async (card) => {
+    await open(withCards({ open: { ...card, state: "answered", points: cardText.points, words } }));
+    expect(panel().getByText("Your answer")).toBeDefined();
+    const points = panel().getByRole("group", { name: "Which points did your answer cover?" });
+    expect(saved().compareDocumentPosition(points) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it.each([compareCard, closedCard])("stay once the points are saved at meeting $meeting", async (card) => {
+    const full = cardText;
+    await open(withCards({ open: { ...card, state: "marked", points: cardText.points, words, full } }));
+    const point = panel().getByText("what the caller receives");
+    expect(saved().compareDocumentPosition(point) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it("have no label without words", async () => {
+    await open(withCards({ open: { ...compareCard, state: "skipped" }, area: { ...areaQuestion, state: "skipped" } }));
+    expect(screen.queryByText("Your answer")).toBeNull();
+    expect(screen.queryByText("Your guess")).toBeNull();
+  });
+});
+
 describe("meetings 2 and 3", () => {
   it("shows the earlier change beside the current hunk, each with path, pull request and commit", async () => {
     await open(withCards({ open: compareCard }));
@@ -360,8 +392,11 @@ describe("area question", () => {
     ["answered", "Answer recorded."],
     ["skipped", "Skip recorded."],
   ] as const)("says it was %s and asks no more", async (state, message) => {
-    await open(withCards({ area: { ...areaQuestion, state } }));
+    const words = state === "answered" ? "sign in and out" : null;
+    await open(withCards({ area: { ...areaQuestion, state, words } }));
     expect(region().getByRole("status").textContent).toBe(message);
+    expect(region().queryAllByText("Your answer")).toHaveLength(words === null ? 0 : 1);
+    if (words !== null) expect(region().getByText(words)).toBeDefined();
     expect(region().queryByRole("textbox")).toBeNull();
     expect(region().queryByRole("button")).toBeNull();
     noVerdict();
@@ -406,11 +441,13 @@ describe("text from a repository or a card", () => {
       sources: [{ title: evil, url: "https://example.org/a" }],
     };
     const earlier = { state: "shown", path: evil, pr: 3, commit: "abcdef0", text: `+${evil}` } as const;
-    const card = { ...compareCard, text: evil, cause: evil, reason: `${evil} reason`, question: evil, earlier, full };
-    const { user } = await open(withCards({ open: card, links: [{ ...linkView, title: evil }] }));
+    const card = { ...compareCard, text: evil, cause: evil, reason: `${evil} reason`, question: evil, earlier, full, words: `${evil} words` };
+    const area = { ...areaQuestion, state: "answered", words: `${evil} area` } as const;
+    const { user } = await open(withCards({ open: card, area, links: [{ ...linkView, title: evil }] }));
     await user.click(screen.getByRole("button", { name: "Other cards that match (1)" }));
     expect(document.querySelector("img")).toBeNull();
     expect(document.body.innerHTML).not.toContain("\u202E");
+    for (const own of ["words", "area"]) expect(screen.getByText(`${tag}\\u202E ${own}`)).toBeDefined();
     expect(pageText()).toContain(`+${tag}\\u202E`);
     expect(screen.getAllByText(`${tag}\\u202E`).length).toBeGreaterThan(3);
   });

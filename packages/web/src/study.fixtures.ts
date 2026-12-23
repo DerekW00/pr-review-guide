@@ -62,6 +62,7 @@ export const caseView: CaseView = {
   commit: "fedcba9876543210fedcba9876543210fedcba98",
   code: "@@ -3 +3 @@\n+return notes.find(id);",
   changed: false,
+  words: null,
   reveal: null,
 };
 

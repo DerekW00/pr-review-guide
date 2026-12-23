@@ -3,6 +3,7 @@ import { useId } from "react";
 import { AnswerForm, PointsForm } from "./answer-forms.js";
 import { DRAFT_LABEL } from "./card-panel.js";
 import { DiffText } from "./diff-text.js";
+import { SavedWords } from "./saved-words.js";
 
 const EXTRA_PRACTICE =
   "Extra practice. This does not move the card forward: meetings count only on your own changes.";
@@ -25,7 +26,7 @@ function Part({ heading, text }: { heading: string; text: string }) {
   );
 }
 
-function Reveal({ view: { reveal, url }, state, busy, onMark }: CaseProps) {
+function Reveal({ view: { reveal, url, words }, state, busy, onMark }: CaseProps) {
   if (!reveal) return null;
   const { decision, look, limits, points } = reveal;
   return (
@@ -33,6 +34,7 @@ function Reveal({ view: { reveal, url }, state, busy, onMark }: CaseProps) {
       <Part heading="Decision" text={decision} />
       <Part heading="What to look at" text={look} />
       {limits !== null && <Part heading="Limits" text={limits} />}
+      <SavedWords label="Your answer" words={words} />
       <h4>Points</h4>
       {state === "answered" ? (
         <PointsForm draft={["points", url]} points={points} legend="Which points did your answer cover?" busy={busy} onSave={onMark} />

@@ -50,6 +50,7 @@ export interface OpenCardView extends CardMatchView {
   readonly question: string;
   readonly asks: boolean;
   readonly state: "open" | "answered" | "marked" | "skipped";
+  readonly words: string | null;
   readonly points: readonly CardPoint[] | null;
   readonly earlier: EarlierView | null;
   readonly full: CardText | null;
@@ -60,6 +61,7 @@ export interface AreaQuestionView {
   readonly area: string;
   readonly part: PartKey;
   readonly state: "open" | "answered" | "skipped";
+  readonly words: string | null;
 }
 
 export interface CardsView {

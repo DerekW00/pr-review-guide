@@ -411,7 +411,7 @@ describe("caseView", () => {
     license: "MIT",
   };
   const view = (state: "open" | "answered" | "skipped" | "done") =>
-    caseView({ each, card: CARD_FILE, text: "+code", changed: true, state });
+    caseView({ each, card: CARD_FILE, text: "+code", changed: true, state, words: state === "open" ? null : "my words" });
   const hidden = ["secret decision", "secret look", "secret limits", "point a text", "point b text"];
 
   it("holds the question and the code, and no note, while open", () => {
@@ -427,12 +427,14 @@ describe("caseView", () => {
       commit: "a".repeat(40),
       code: "+code",
       changed: true,
+      words: null,
       reveal: null,
     });
     for (const text of hidden) expect(JSON.stringify(view("open"))).not.toContain(text);
   });
 
-  it.each(["answered", "skipped", "done"] as const)("holds every note once %s", (state) => {
+  it.each(["answered", "skipped", "done"] as const)("holds every note and the saved words once %s", (state) => {
+    expect(view(state).words).toBe("my words");
     for (const text of hidden) expect(JSON.stringify(view(state))).toContain(text);
   });
 });

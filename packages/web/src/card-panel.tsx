@@ -4,6 +4,7 @@ import { AnswerForm, PointsForm } from "./answer-forms.js";
 import { CardTextView } from "./card-text.js";
 import { DiffText } from "./diff-text.js";
 import { useDraft } from "./drafts.js";
+import { SavedWords } from "./saved-words.js";
 
 export type OnCard = (action: CardAction) => Promise<boolean>;
 
@@ -126,9 +127,10 @@ function Recall({ card, newText, newCommit, busy, onCard }: StepProps & { newTex
           {!(asks && state === "open") && <p>{showBidi(card.question)}</p>}
           {state === "open" && <Answer card={card} busy={busy} onCard={onCard} />}
           {state === "answered" && <p>Answer recorded.</p>}
-          {waiting && <Points card={card} busy={busy} onCard={onCard} />}
         </>
       )}
+      <SavedWords label="Your answer" words={card.words} />
+      {!unread && waiting && <Points card={card} busy={busy} onCard={onCard} />}
       {state === "open" && !full && (
         <p>If you open the card before you {asks ? "answer" : "save the points"}, this meeting does not count.</p>
       )}
@@ -178,6 +180,7 @@ export function CardPanel({ card, newText, newCommit, busy, onCard }: PanelProps
         {card.noQuestion !== null && <p>{showBidi(card.noQuestion)}</p>}
         {card.draft && <p>{DRAFT_LABEL}</p>}
       </div>
+      {card.meeting === 1 && <SavedWords label="Your guess" words={card.words} />}
       {card.full && <CardTextView text={card.full} />}
     </section>
   );

@@ -347,12 +347,12 @@ describe("the area question", () => {
 
   it("takes one answer", () => {
     const unit = asked();
-    expect(unit.view().area).toEqual({ area: "auth", part: areaMatch("auth", 1).part, state: "open" });
+    expect(unit.view().area).toEqual({ area: "auth", part: areaMatch("auth", 1).part, state: "open", words: null });
     expect(unit.send(answerArea)).toEqual({
       ok: true,
       events: [{ ...base, type: "prompt_answered", words: ANSWER, earlier: null, earlierMissing: null }],
     });
-    expect(unit.view().area?.state).toBe("answered");
+    expect(unit.view().area).toMatchObject({ state: "answered", words: ANSWER });
     expect(unit.send(answerArea)).toEqual(REFUSED);
     expect(unit.send(skipArea)).toEqual(REFUSED);
   });
@@ -360,7 +360,7 @@ describe("the area question", () => {
   it("takes one skip", () => {
     const unit = asked();
     expect(unit.send(skipArea)).toEqual({ ok: true, events: [{ ...base, type: "prompt_skipped" }] });
-    expect(unit.view().area?.state).toBe("skipped");
+    expect(unit.view().area).toMatchObject({ state: "skipped", words: null });
     expect(unit.send(answerArea)).toEqual(REFUSED);
     expect(unit.send(skipArea)).toEqual(REFUSED);
   });
@@ -546,6 +546,7 @@ describe("cardsView", () => {
         question: `title of ${CARD}`,
         asks: false,
         state: "open",
+        words: null,
         points: null,
         earlier: null,
         full: null,
@@ -644,19 +645,35 @@ describe("cardsView", () => {
     expect(unit.view().open).toMatchObject({ asks: false, points: CARDS.get(CARD)?.points });
   });
 
-  it("holds no word the owner wrote", () => {
-    const first = visit([], { pr: 1, day: "2026-12-01", area: areaMatch("auth", 1) });
-    first.show();
-    first.send(answerArea);
-    first.send(open);
+  it("holds the saved guess at meeting 1, and no words when the card was opened without one", () => {
     const guessed = visit([], { pr: 1, day: "2026-12-01" });
+    guessed.show();
+    expect(guessed.view().open?.words).toBeNull();
     guessed.send(guess);
-    const second = visit(met(), { pr: 2, day: "2026-12-05" });
-    second.show();
-    second.send(answer);
-    for (const unit of [first, guessed, second]) {
-      expect(JSON.stringify(unit.view())).not.toMatch(/words-of-the-owner/);
-    }
+    expect(guessed.view().open).toMatchObject({ meeting: 1, words: GUESS, full: { points: CARDS.get(CARD)?.points } });
+
+    const opened = visit([], { pr: 1, day: "2026-12-01" });
+    opened.send(open);
+    expect(opened.view().open?.words).toBeNull();
+  });
+
+  it.each([
+    [2, met, 2, "2026-12-05"],
+    [3, metTwice, 3, "2026-12-13"],
+  ] as const)("holds the saved answer at meeting %i, before and after the points", (meeting, before, pr, day) => {
+    const unit = visit(before(), { pr, day });
+    unit.show();
+    expect(unit.view().open?.words).toBeNull();
+    unit.send(answer);
+    expect(unit.view().open).toMatchObject({ meeting, state: "answered", words: ANSWER });
+    unit.send(markAll);
+    expect(unit.view().open).toMatchObject({ meeting, state: "marked", words: ANSWER });
+  });
+
+  it("holds no words of another unit", () => {
+    const next = visit(metTwice(), { pr: 3, day: "2026-12-13" });
+    next.show();
+    expect(JSON.stringify(next.view())).not.toMatch(/words-of-the-owner/);
   });
 });
 

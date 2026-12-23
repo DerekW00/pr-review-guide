@@ -74,6 +74,13 @@ function caseSettling(events: readonly StudyEvent[]): Settling {
   };
 }
 
+export function caseWords(log: readonly StudyEvent[], session: string, index: number): string | null {
+  const answered = log
+    .filter((event) => event.type === "case_answered")
+    .find((event) => event.session === session && event.item === index);
+  return answered?.words ?? null;
+}
+
 function sessionItem(
   item: StudyItem,
   index: number,
