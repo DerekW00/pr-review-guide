@@ -75,6 +75,39 @@ describe("defaultStops", () => {
     return { area, label, path, line, side, ruleId: `${area}-rule`, reason: "t" };
   }
 
+  it("reads source files first, then tests, then generated, lock and doc files, by path in each group", () => {
+    const paths = [
+      "README.md",
+      "a.test.ts",
+      "pnpm-lock.yaml",
+      "z.ts",
+      "docs/a.mdx",
+      "__tests__/view.snap",
+      "tests/b.py",
+      "notes.txt",
+      "b.ts",
+      "dist/a.js",
+    ];
+    const mixed = paths.flatMap((path) => parseFile(file(path, SAME)));
+    const hits = paths.map((path) => fileHit("auth", path));
+    const expected = [
+      "b.ts",
+      "z.ts",
+      "a.test.ts",
+      "tests/b.py",
+      "README.md",
+      "__tests__/view.snap",
+      "dist/a.js",
+      "docs/a.mdx",
+      "notes.txt",
+      "pnpm-lock.yaml",
+    ];
+
+    for (const given of [[], hits]) {
+      expect(defaultStops(mixed, given)[0]?.hunks.map((key) => key.path)).toEqual(expected);
+    }
+  });
+
   function fileHit(area: string, path: string, label: MatchLabel = "Confirmed"): AreaHit {
     return areaHit(area, path, 0, "file", label);
   }

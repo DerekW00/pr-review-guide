@@ -1,5 +1,5 @@
 import { hunkKey } from "./diff.js";
-import { hitDepth } from "./triage.js";
+import { hitDepth, isGeneratedPath, isTestPath } from "./triage.js";
 import {
   DEPTHS,
   type AreaHit,
@@ -55,6 +55,17 @@ function compareText(a: string, b: string): number {
   return a < b ? -1 : 1;
 }
 
+const DOC_PATH = /\.(md|mdx|txt)$/i;
+
+function readingGroup(path: string): number {
+  if (isGeneratedPath(path) || DOC_PATH.test(path)) return 2;
+  return isTestPath(path) ? 1 : 0;
+}
+
+function inReadingOrder(a: HunkKey, b: HunkKey): number {
+  return readingGroup(a.path) - readingGroup(b.path) || compareText(a.path, b.path);
+}
+
 function holds(hunk: Hunk, { path, side, line }: AreaHit): boolean {
   if (path !== hunk.path) return false;
   if (side === "file") return true;
@@ -93,6 +104,6 @@ export function defaultStops(
     .map(({ id, keys }) => ({
       id,
       title: id === NOT_PLACED_STOP_ID ? "Not placed by a rule" : id,
-      hunks: keys,
+      hunks: keys.sort(inReadingOrder),
     }));
 }
