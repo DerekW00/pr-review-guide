@@ -6,9 +6,11 @@ import {
   plainLine,
   planDay,
   END_STATE_LABELS,
+  guideSource,
   refKey,
   renderRecordPage,
   unitTimeBand,
+  type GuideSource,
   type PartKey,
   type PrRef,
   type QueueItem,
@@ -23,7 +25,7 @@ import { GhError, listMyPrs, loadHeadSha, loadPr, loadThreads, type Runner } fro
 import { loadPrs, triageUnits, type TriagedUnit } from "./load-units.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
-import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
+import { modelRouteFor, modelRouteOff, noRecordLocation, readSettings, recordDirFor } from "./settings.js";
 import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
 
 const QUEUE_PRS = 100;
@@ -40,6 +42,7 @@ export interface Workbench {
   unit(ref: PrRef): Promise<UnitView>;
   act(ref: PrRef, action: UnitAction): Promise<UnitView>;
   recordPage(ref: PrRef): Promise<string>;
+  guideSource(ref: PrRef): Promise<GuideSource>;
 }
 
 interface LoadedUnit {
@@ -269,6 +272,15 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
       const dir = await recordDirOf(ref);
       const { triaged } = await current(ref);
       return renderRecordPage(recordOf(await readRecords(dir), dir, triaged).history);
+    },
+
+    async guideSource(ref) {
+      if (modelRouteFor(await readSettings(configDir), ref) === "off") throw modelRouteOff(configDir, ref);
+      const { triaged } = await load(ref);
+      const layers = triaged.layers.map(({ pr, triage }) => ({ pr, hits: triage.hits }));
+      const source = guideSource(triaged.id, triaged.depth, layers);
+      if (source.hunks.length === 0) throw new UserError(`${triaged.id} has no hunk to guide`);
+      return source;
     },
   };
 }

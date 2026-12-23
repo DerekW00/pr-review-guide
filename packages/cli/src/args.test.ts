@@ -17,6 +17,15 @@ describe("parseCommand", () => {
     ["today", { name: "today", configDir }],
     ["tune", { name: "tune", limit: 100, configDir }],
     ["tune --limit 5 --rules r.json", { name: "tune", limit: 5, rules: "r.json", configDir }],
+    [
+      "guide export octo/widgets#7",
+      { name: "guide", action: "export", ref: { owner: "octo", repo: "widgets", number: 7 }, configDir },
+    ],
+    ["guide import g.json", { name: "guide", action: "import", file: "g.json", configDir }],
+    [
+      "guide import g.json --fixtures dir --config-dir /tmp/c",
+      { name: "guide", action: "import", file: "g.json", fixtures: "dir", configDir: "/tmp/c" },
+    ],
   ])("reads %s", (line, command) => {
     expect(parse(line)).toEqual(command);
   });
@@ -34,6 +43,14 @@ describe("parseCommand", () => {
     "tune --limit 1.5",
     "queue --unknown",
     "toString",
+    "guide",
+    "guide export",
+    "guide export octo/widgets",
+    "guide import",
+    "guide import a b",
+    "guide show g.json",
+    "guide export octo/widgets#7 --limit 5",
+    "queue a b",
   ])("rejects %j", (line) => {
     expect(parse(line)).toBeNull();
   });
@@ -47,8 +64,10 @@ describe("parseRef", () => {
 });
 
 describe("USAGE", () => {
-  it("names the four commands and no hidden flag", () => {
-    for (const name of ["queue", "open", "today", "tune"]) expect(USAGE).toContain(`prg ${name}`);
+  it("names every command and no hidden flag", () => {
+    for (const name of ["queue", "open", "today", "tune", "guide export", "guide import"]) {
+      expect(USAGE).toContain(`prg ${name}`);
+    }
     expect(USAGE).not.toMatch(/--fixtures|--config-dir/);
   });
 });

@@ -6,7 +6,21 @@ export type Command =
   | { readonly name: "tune"; readonly limit: number; readonly rules?: string; readonly configDir: string }
   | { readonly name: "queue"; readonly fixtures?: string; readonly configDir: string }
   | { readonly name: "open"; readonly ref: PrRef | null; readonly fixtures?: string; readonly configDir: string }
-  | { readonly name: "today"; readonly configDir: string };
+  | { readonly name: "today"; readonly configDir: string }
+  | {
+      readonly name: "guide";
+      readonly action: "export";
+      readonly ref: PrRef;
+      readonly fixtures?: string;
+      readonly configDir: string;
+    }
+  | {
+      readonly name: "guide";
+      readonly action: "import";
+      readonly file: string;
+      readonly fixtures?: string;
+      readonly configDir: string;
+    };
 
 export const USAGE = [
   "Usage:",
@@ -14,6 +28,8 @@ export const USAGE = [
   "  prg open [owner/repo#number]",
   "  prg today",
   "  prg tune [--limit 100] [--rules <file>]",
+  "  prg guide export <owner/repo#number>",
+  "  prg guide import <file>",
 ].join("\n");
 
 const FLAGS: Readonly<Record<Command["name"], readonly string[]>> = {
@@ -21,7 +37,10 @@ const FLAGS: Readonly<Record<Command["name"], readonly string[]>> = {
   queue: ["fixtures", "config-dir"],
   open: ["fixtures", "config-dir"],
   today: ["config-dir"],
+  guide: ["fixtures", "config-dir"],
 };
+
+const TARGETS: Readonly<Record<Command["name"], number>> = { tune: 0, queue: 0, open: 1, today: 0, guide: 2 };
 
 const REF = /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/;
 
@@ -55,10 +74,10 @@ export function parseCommand(argv: readonly string[], home: string): Command | n
   const parsed = readArgs(argv);
   if (!parsed) return null;
   const { values, positionals } = parsed;
-  const [name = "", target, ...extra] = positionals;
-  if (!isCommandName(name) || extra.length > 0) return null;
+  const [name = "", ...targets] = positionals;
+  if (!isCommandName(name) || targets.length > TARGETS[name]) return null;
   if (Object.keys(values).some((flag) => !FLAGS[name].includes(flag))) return null;
-  if (target !== undefined && name !== "open") return null;
+  const [target, value] = targets;
 
   const configDir = values["config-dir"] ?? join(home, ".config", "prg");
   const fixtures = values.fixtures === undefined ? {} : { fixtures: values.fixtures };
@@ -78,5 +97,11 @@ export function parseCommand(argv: readonly string[], home: string): Command | n
     }
     case "today":
       return { name, configDir };
+    case "guide": {
+      if (value === undefined) return null;
+      if (target === "import") return { name, action: target, file: value, ...fixtures, configDir };
+      const ref = parseRef(value);
+      return target === "export" && ref ? { name, action: target, ref, ...fixtures, configDir } : null;
+    }
   }
 }

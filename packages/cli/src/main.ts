@@ -5,6 +5,7 @@ import { parseCommand, USAGE, type Command } from "./args.js";
 import { describeFailure } from "./errors.js";
 import { fixturesRunner } from "./fixtures-runner.js";
 import { ghRunner, type Runner } from "./gh.js";
+import { exportGuide, importGuide } from "./guide-command.js";
 import { openServer } from "./open.js";
 import { renderQueue } from "./queue.js";
 import { runToday } from "./today.js";
@@ -36,6 +37,15 @@ async function execute(command: Command): Promise<Outcome> {
       const workbench = createWorkbench({ run: await runnerFor(fixtures), configDir, now });
       const { url } = await openServer({ workbench, webDir, configDir, ref });
       return { exitCode: 0, text: url, note: "Press Ctrl-C to stop." };
+    }
+    case "guide": {
+      const { fixtures, configDir } = command;
+      const workbench = createWorkbench({ run: await runnerFor(fixtures), configDir, now });
+      const text =
+        command.action === "export"
+          ? await exportGuide(workbench, command.ref)
+          : await importGuide(workbench, configDir, command.file);
+      return { exitCode: 0, text };
     }
   }
 }
