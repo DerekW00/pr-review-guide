@@ -13,6 +13,28 @@ function match(files: ChangedFile[], ...rules: object[]) {
   return matchRules(files, files.flatMap(parseFile), parseRulePack({ rules }));
 }
 
+describe("skipTests", () => {
+  const pack = parseRulePack({
+    rules: [
+      { id: "path", area: "auth", label: "Likely", reason: "file", paths: ["**/auth/**"], skipTests: true },
+      { id: "line", area: "auth", label: "Confirmed", reason: "code", addedLine: "jwt", skipTests: true },
+    ],
+  });
+  const labels = (path: string, previousPath: string | null = null) => {
+    const files = [{ path, previousPath, status: "modified" as const, patch: "@@ -1,0 +1 @@\n+jwt()", additions: 1, deletions: 0 }];
+    return matchRules(files, files.flatMap(parseFile), pack).map((hit) => hit.label);
+  };
+
+  it("labels the hits of a test file Possible", () => {
+    expect(labels("src/auth/a.test.ts")).toEqual(["Possible", "Possible"]);
+    expect(labels("src/auth/a.ts")).toEqual(["Likely", "Confirmed"]);
+  });
+
+  it("keeps the labels of a source file renamed into a test path", () => {
+    expect(labels("src/auth/__tests__/a.ts", "src/auth/a.ts")).toEqual(["Likely", "Confirmed"]);
+  });
+});
+
 describe("matchRules", () => {
   it("hits a keyword in code, not in a comment or a string", () => {
     expect(match([file("src/a.ts", RETRY_LINES)], RETRY_RULE)).toEqual([

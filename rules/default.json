@@ -13,6 +13,7 @@
       "area": "auth",
       "label": "Likely",
       "reason": "Sign-in or permission file changed",
+      "skipTests": true,
       "paths": [
         "**/{auth,authn,authz,oauth,permissions,rbac}/**",
         "**/{auth,authn,authz,oauth,session,sessions,permissions,rbac}.*"
@@ -23,6 +24,7 @@
       "area": "auth",
       "label": "Confirmed",
       "reason": "Sign-in or permission code changed",
+      "skipTests": true,
       "addedLine": "\\b(jwt|verifyToken|verifySignature|hasPermission|requireAuth|isAdmin|bcrypt|argon2|setCookie)\\b",
       "removedLine": "\\b(jwt|verifyToken|verifySignature|hasPermission|requireAuth|isAdmin|bcrypt|argon2|setCookie)\\b"
     },
@@ -31,6 +33,7 @@
       "area": "money",
       "label": "Likely",
       "reason": "Billing or payment file changed",
+      "skipTests": true,
       "paths": [
         "**/{billing,payment,payments,checkout,pricing}/**",
         "**/{billing,payment,payments,checkout,pricing}.*"
@@ -41,6 +44,7 @@
       "area": "money",
       "label": "Confirmed",
       "reason": "Charge, refund or invoice code changed",
+      "skipTests": true,
       "addedLine": "\\b(stripe|paymentIntents?|chargeCard|chargeCustomer|createCharge|createRefund|createInvoice|createSubscription)\\b",
       "removedLine": "\\b(stripe|paymentIntents?|chargeCard|chargeCustomer|createCharge|createRefund|createInvoice|createSubscription)\\b"
     },
@@ -70,6 +74,7 @@
       "area": "stored-data",
       "label": "Likely",
       "reason": "Code that deletes or reshapes stored data changed",
+      "skipTests": true,
       "addedLine": "\\.(deleteMany|dropTable|dropColumn|alterTable|renameColumn)\\(",
       "removedLine": "\\.(deleteMany|dropTable|dropColumn|alterTable|renameColumn)\\("
     },

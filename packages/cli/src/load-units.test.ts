@@ -84,7 +84,7 @@ describe("triageUnits", () => {
     const loaded = ["stack-top", "stack-bottom-auth"].map((name) => ({ pr: fixture(name), partial: false }));
     const units = await triageUnits(loaded, packFor);
     expect(units).toHaveLength(1);
-    expect(units[0]).toMatchObject({ id: "better-auth/better-auth#13094", depth: "Critical" });
+    expect(units[0]).toMatchObject({ id: "better-auth/better-auth#13094", depth: "Standard" });
     expect(units[0]?.layers.map(({ pr }) => pr.ref.number)).toEqual([13094, 13095]);
   });
 });

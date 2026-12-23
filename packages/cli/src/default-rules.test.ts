@@ -56,6 +56,19 @@ describe("rules/default.json", () => {
     expect(areas("db/migrations/002.sql", line)).toContain("stored-data");
   });
 
+  it.each([
+    ["auth-path", "src/auth/a.test.ts", "+const a = 1;"],
+    ["auth-code", "src/a.test.ts", "+verifyToken(a);"],
+    ["money-path", "src/billing/a.test.ts", "+const a = 1;"],
+    ["money-code", "src/a.test.ts", "+createRefund(a);"],
+    ["data-code", "src/a.test.ts", "+db.users.deleteMany();"],
+  ])("labels %s Possible in a test file", (ruleId, path, line) => {
+    const patch = `@@ -1,0 +1 @@\n${line}`;
+    const file: ChangedFile = { path, previousPath: null, status: "modified", patch, additions: 1, deletions: 0 };
+    const hits = matchRules([file], parseFile(file), pack).filter((hit) => hit.ruleId === ruleId);
+    expect(hits.map((hit) => hit.label)).toEqual(["Possible"]);
+  });
+
   it("finds nothing in an ordinary change", () => {
     expect(areas("src/format.ts", '+const label = "password";', "+// charge the card")).toEqual([]);
   });

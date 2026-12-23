@@ -2,6 +2,7 @@ import { z } from "zod";
 import { parseSections } from "./diff.js";
 import { globToRegExp } from "./glob.js";
 import { isMaskable, maskLine } from "./mask.js";
+import { isTestPath } from "./triage.js";
 import { DEPTHS, MATCH_LABELS, type AreaHit, type ChangedFile, type Hunk } from "./types.js";
 
 const pattern = z.string().transform((source, context) => {
@@ -23,6 +24,7 @@ const Rule = z
     exts: z.array(z.string().min(1)).min(1).optional(),
     addedLine: pattern.optional(),
     removedLine: pattern.optional(),
+    skipTests: z.boolean().optional(),
   })
   .refine((rule) => rule.paths ?? rule.exts ?? rule.addedLine ?? rule.removedLine, {
     message: "a rule needs paths, exts, addedLine or removedLine",
@@ -85,6 +87,10 @@ function hit(
   return { area: rule.area, label, path, line, side, ruleId: rule.id, reason: rule.reason };
 }
 
+function inTests({ path, previousPath }: ChangedFile): boolean {
+  return isTestPath(path) && (previousPath === null || isTestPath(previousPath));
+}
+
 export function matchRules(
   files: ChangedFile[],
   hunks: Hunk[],
@@ -93,10 +99,12 @@ export function matchRules(
   return files.flatMap((file) =>
     pack.rules
       .filter((rule) => selects(rule, file))
-      .flatMap((rule) =>
-        rule.addedLine || rule.removedLine
-          ? lineHits(rule, file, hunks)
-          : [hit(rule, rule.label, file.path, 0, "file")],
-      ),
+      .flatMap((rule) => {
+        const hits =
+          rule.addedLine || rule.removedLine
+            ? lineHits(rule, file, hunks)
+            : [hit(rule, rule.label, file.path, 0, "file")];
+        return rule.skipTests && inTests(file) ? hits.map((each) => ({ ...each, label: "Possible" as const })) : hits;
+      }),
   );
 }

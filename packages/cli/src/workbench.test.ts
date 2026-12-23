@@ -79,16 +79,16 @@ describe("queue", () => {
   it("lists the fixture units by depth and age and fits them into the day", async () => {
     const view = await queue();
 
-    expect(ids(view)).toEqual([HONO, AUTH, TRIGGER, CLI, DOCS]);
+    expect(ids(view)).toEqual([HONO, TRIGGER, AUTH, CLI, DOCS]);
     expect(view.items.map(({ timeBand }) => [timeBand.lowMinutes, timeBand.highMinutes])).toEqual([
       [29, 58],
-      [40, 90],
       [5, 10],
+      [14, 28],
       [1, 3],
       [1, 3],
     ]);
     expect(view.items.map(({ fits }) => fits)).toEqual([true, false, false, false, false]);
-    expect(view.items[1]?.prs.map(({ ref, title }) => [ref.number, title])).toEqual([
+    expect(view.items[2]?.prs.map(({ ref, title }) => [ref.number, title])).toEqual([
       [13094, "Fix the JWT legacy key algorithm"],
       [13095, "Fix the RSA and curve fields in the JWT key set"],
     ]);
@@ -106,7 +106,7 @@ describe("queue", () => {
     settings();
     await record(HONO, override("Skim"));
     const view = await queue();
-    expect(ids(view)).toEqual([AUTH, TRIGGER, CLI, DOCS, HONO]);
+    expect(ids(view)).toEqual([TRIGGER, AUTH, CLI, DOCS, HONO]);
     expect(view.items.at(-1)?.depth).toBe("Skim");
   });
 
@@ -153,7 +153,7 @@ describe("queue", () => {
         ? { code: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }
         : run(args),
     );
-    expect(ids(view)).toEqual([AUTH, TRIGGER, CLI, DOCS]);
+    expect(ids(view)).toEqual([TRIGGER, AUTH, CLI, DOCS]);
     expect(view.unread).toBe(1);
   });
 

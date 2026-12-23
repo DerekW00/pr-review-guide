@@ -122,11 +122,10 @@ async function explainAll(bench: Workbench, view: UnitView, except: readonly Hun
 describe("unit", () => {
   it.each([TOP, BOTTOM])("reads the whole stack for %o", async (ref) => {
     const view = await workbench().unit(ref);
-    expect(view).toMatchObject({ id: UNIT, depth: "Critical", ruleDepth: "Critical", override: null, openHunks: 21, endState: null });
+    expect(view).toMatchObject({ id: UNIT, depth: "Standard", ruleDepth: "Standard", override: null, openHunks: 21, endState: null });
     expect(view.layers.map((layer) => layer.ref.number)).toEqual([13094, 13095]);
     expect(view.layers[0]?.stops.map((stop) => [stop.id, stop.hunks.length])).toEqual([
-      ["auth", 1],
-      ["not-placed", 16],
+      ["not-placed", 17],
     ]);
   });
 
@@ -225,7 +224,7 @@ describe("act", () => {
 
     await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
     await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
-    expect(events().filter((event) => event.type === "stop_shown")).toHaveLength(16);
+    expect(events().filter((event) => event.type === "stop_shown")).toHaveLength(17);
   });
 
   it.each([
@@ -285,7 +284,7 @@ describe("act", () => {
   it("overrides the depth for the unit and the queue", async () => {
     const bench = workbench();
     const view = await bench.act(TOP, { action: "override", depth: "Skim", reason: "read before" });
-    expect(view).toMatchObject({ depth: "Skim", ruleDepth: "Critical", override: { depth: "Skim", reason: "read before" } });
+    expect(view).toMatchObject({ depth: "Skim", ruleDepth: "Standard", override: { depth: "Skim", reason: "read before" } });
     const { items } = await bench.queue();
     expect(items.find((item) => item.id === UNIT)?.depth).toBe("Skim");
   });
@@ -383,7 +382,7 @@ describe("act", () => {
     const bench = workbench();
     const view = await bench.unit(TOP);
     await bench.act(TOP, { action: "opened" });
-    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "auth" });
+    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
     await explainAll(bench, view);
     await bench.act(TOP, { action: "close", endState: "can_explain" });
     const page = text("better-auth__better-auth__13094.md");

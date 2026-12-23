@@ -37,6 +37,14 @@ const TEST_PATH =
 const GENERATED_PATH =
   /(^|\/)(dist|vendor)\/|(^|\/)(pnpm-lock\.yaml|package-lock\.json|go\.sum)$|\.(lock|snap|min\.js)$|\.generated\.[^/]+$/i;
 
+export function isTestPath(path: string): boolean {
+  return TEST_PATH.test(path);
+}
+
+export function isGeneratedPath(path: string): boolean {
+  return GENERATED_PATH.test(path);
+}
+
 function oneBelow(depth: Depth): Depth {
   if (depth === "Critical") return "Deep";
   return depth === "Deep" ? "Standard" : depth;
@@ -57,7 +65,7 @@ function depthOfSize(lines: number): Depth {
 
 export function changedLogicLines(files: readonly ChangedFile[]): number {
   return files
-    .filter((f) => !TEST_PATH.test(f.path) && !GENERATED_PATH.test(f.path))
+    .filter((f) => !isTestPath(f.path) && !isGeneratedPath(f.path))
     .reduce((sum, f) => sum + f.additions + f.deletions, 0);
 }
 
