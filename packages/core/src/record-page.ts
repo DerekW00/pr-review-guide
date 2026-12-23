@@ -16,8 +16,9 @@ function codeSpan(text: string): string {
   return `${fence}${pad}${plain}${pad}${fence}`;
 }
 
-function when({ at, commit }: RecordEvent): string {
-  return `on ${at.slice(0, 10)} at commit ${escaped(commit)}`;
+function when(event: RecordEvent): string {
+  const study = "session" in event && event.session !== undefined ? ", in a study session" : "";
+  return `on ${event.at.slice(0, 10)} at commit ${escaped(event.commit)}${study}`;
 }
 
 function markWord(event: PartEvent): string | null {

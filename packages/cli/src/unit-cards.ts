@@ -12,6 +12,7 @@ import {
   matchCards,
   promptsOn,
   repoOf,
+  reviewEvents,
   selectForUnit,
   shippedNoAnswer,
   type AreaMatch,
@@ -116,7 +117,8 @@ export function createCardDesk({ run, configDir, cardsDir, now }: CardDeskOption
         triaged,
         found.flatMap((record) => record.events).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
       );
-      const asked = askedIn(own);
+      const reviewed = reviewEvents(own);
+      const asked = askedIn(reviewed);
       const repo = repoOf(unit);
       const layers = matchLayers(triaged);
       const matches = matchCards(layers, pack).filter((match) => cards.has(match.card));
@@ -132,7 +134,7 @@ export function createCardDesk({ run, configDir, cardsDir, now }: CardDeskOption
           depth,
           matches,
           asked,
-          chosen: chosenCard(history, own, teaching.gapDays),
+          chosen: chosenCard(history, reviewed, teaching.gapDays),
           notApplicable: own.filter((event) => event.type === "card_not_applicable"),
           opened: own.filter(isCardEvent).flatMap((event) =>
             event.type === "card_shown" && event.view === "full" ? [event.card] : [],
@@ -148,14 +150,14 @@ export function createCardDesk({ run, configDir, cardsDir, now }: CardDeskOption
       });
 
       const open = selection.open;
-      const settled = own.some(
+      const settled = reviewed.some(
         (event) =>
           (event.type === "card_self_marked" && event.card === open?.match.card) ||
           (event.type === "prompt_skipped" && event.prompt === "card" && event.card === open?.match.card),
       );
       const anchor = open?.meeting === 2 && !settled ? states.get(open.match.card)?.anchor : null;
       const earlier = anchor ? await earlierOf(anchor, folder) : null;
-      return { unit, own, cards, matches, selection, states, earlier };
+      return { unit, own: reviewed, cards, matches, selection, states, earlier };
     },
   };
 }

@@ -212,7 +212,9 @@ export function shippedNoAnswer(
 
 export function promptsOn(history: readonly HistoryEvent[], today: string): number {
   const units = history.flatMap(({ event }) =>
-    event.type === "prompt_offered" && dayOf(event.at) === today ? [unitKey(event.unit)] : [],
+    event.type === "prompt_offered" && event.session === undefined && dayOf(event.at) === today
+      ? [unitKey(event.unit)]
+      : [],
   );
   return new Set(units).size;
 }

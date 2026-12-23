@@ -33,10 +33,12 @@ export const guessWords = overrideReason.max(500);
 export const PartKey = z.strictObject(partKeyFields);
 export type PartKey = z.infer<typeof PartKey>;
 
+export const partRange = z.strictObject({ start: lineNumber, count: lineNumber });
+
 const partFields = {
   ...unitFields,
   ...partKeyFields,
-  range: z.strictObject({ start: lineNumber, count: lineNumber }),
+  range: partRange,
 };
 
 function partEvent<const Type extends string>(type: Type) {
@@ -67,13 +69,22 @@ const EarlierRef = z.strictObject({
   range: partFields.range,
 });
 
+const sessionField = { session: nameField.optional() };
+
 function cardEvent<const Type extends string, Extra extends z.core.$ZodLooseShape>(type: Type, extra: Extra) {
   return z.strictObject({ type: z.literal(type), ...partFields, ...extra });
 }
 
 function promptEvent<const Type extends string, Extra extends z.core.$ZodLooseShape>(type: Type, extra: Extra) {
   return z.discriminatedUnion("prompt", [
-    z.strictObject({ type: z.literal(type), ...partFields, prompt: z.literal("area"), area: nameField, ...extra }),
+    z.strictObject({
+      type: z.literal(type),
+      ...partFields,
+      prompt: z.literal("area"),
+      area: nameField,
+      ...extra,
+      ...sessionField,
+    }),
     z.strictObject({
       type: z.literal(type),
       ...partFields,
@@ -81,6 +92,7 @@ function promptEvent<const Type extends string, Extra extends z.core.$ZodLooseSh
       card: nameField,
       meeting,
       ...extra,
+      ...sessionField,
     }),
   ]);
 }
@@ -97,8 +109,9 @@ export const RecordEvent = z.discriminatedUnion("type", [
     meeting,
     view: z.enum(["glance", "full", "compare", "closed"]),
     why: z.enum(["due", "shipped", "new", "owner"]),
+    ...sessionField,
   }),
-  cardEvent("card_guessed", { card: nameField, words: guessWords }),
+  cardEvent("card_guessed", { card: nameField, words: guessWords, ...sessionField }),
   promptEvent("prompt_offered", {}),
   promptEvent("prompt_answered", {
     words: ownerWords,
@@ -111,8 +124,9 @@ export const RecordEvent = z.discriminatedUnion("type", [
     cardVersion,
     meeting,
     points: z.record(nameField, z.boolean()),
+    ...sessionField,
   }),
-  cardEvent("card_not_applicable", { card: nameField, rule: nameField }),
+  cardEvent("card_not_applicable", { card: nameField, rule: nameField, ...sessionField }),
   partEvent("answered"),
   z.strictObject({ type: z.literal("self_marked"), ...partFields, result: z.enum(["explained", "gap"]) }),
   Skipped,
@@ -148,6 +162,24 @@ const cardEventTypes: ReadonlySet<string> = new Set(CARD_EVENT_TYPES);
 
 export function isCardEvent(event: RecordEvent): event is CardEvent {
   return cardEventTypes.has(event.type);
+}
+
+function sessionOf(event: RecordEvent): string | undefined {
+  return "session" in event ? event.session : undefined;
+}
+
+export function reviewEvents(events: readonly RecordEvent[]): RecordEvent[] {
+  return events.filter((event) => sessionOf(event) === undefined);
+}
+
+export function sessionEvents(events: readonly RecordEvent[], session: string): RecordEvent[] {
+  return events.filter((event) => sessionOf(event) === session);
+}
+
+export function withSession(events: readonly RecordEvent[], session: string): RecordEvent[] {
+  return events.map((event) =>
+    isCardEvent(event) && event.type !== "card_matched" ? { ...event, session } : event,
+  );
 }
 
 export interface RecordedPart extends PartKey {
