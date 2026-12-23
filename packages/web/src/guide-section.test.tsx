@@ -94,7 +94,8 @@ const idle = () =>
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Show the record page" }).disabled).toBe(false),
   );
 
-const section = () => screen.getByRole("region", { name: MODEL_LABEL });
+const section = () => screen.getByRole("region", { name: "Guide" });
+const byModel = (text: string) => `${MODEL_LABEL}: ${text}`;
 const order = () => screen.getByRole("radiogroup", { name: "Reading order" });
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
 const stopButtons = () => screen.getAllByRole("button").filter((each) => each.hasAttribute("aria-expanded"));
@@ -106,12 +107,15 @@ const RULE_STOPS = [
   "Not placed by a rule (1 hunk, 1 open)",
   "Not placed by a rule (1 hunk, 1 open)",
 ];
-const MODEL_STOPS = ["Start at the callers (2 hunks, 2 open)", "Then the lifetime (1 hunk, 1 open)"];
+const MODEL_STOPS = [
+  `${MODEL_LABEL}: Start at the callers (2 hunks, 2 open)`,
+  `${MODEL_LABEL}: Then the lifetime (1 hunk, 1 open)`,
+];
 
 describe("guide on the unit page", () => {
   it("has no section for a unit without a guide", async () => {
     await open(stackView);
-    expect(screen.queryByRole("region", { name: MODEL_LABEL })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Guide" })).toBeNull();
     expect(screen.queryByRole("radiogroup", { name: "Reading order" })).toBeNull();
   });
 
@@ -121,7 +125,7 @@ describe("guide on the unit page", () => {
     ["closed", "A guide is stored. It opens after you mark or skip one hunk of this unit."],
   ] as const)("says why a %s guide shows nothing", async (state, message) => {
     await open({ ...stackView, guide: { state } });
-    expect(section().textContent).toBe(`${MODEL_LABEL}${message}`);
+    expect(section().textContent).toBe(`Guide${message}`);
     expect(screen.queryByRole("radiogroup", { name: "Reading order" })).toBeNull();
     expect(stopNames()).toEqual(RULE_STOPS);
   });
@@ -134,7 +138,7 @@ describe("guide on the unit page", () => {
       ["act", ID, { action: "shown", pr: 7, stopId: "auth" }],
     ]);
     expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent).slice(0, 2)).toEqual([
-      MODEL_LABEL,
+      "Guide",
       "Rotate session keys",
     ]);
     expect(radio("Order from the rules").checked).toBe(true);
@@ -147,20 +151,31 @@ describe("guide on the unit page", () => {
     await open(guided);
     const text = within(section());
     for (const line of [
-      "Critical, raised by a model: it ends sessions",
+      byModel("Critical, raised by a model: it ends sessions"),
       "#7 src/util.ts, new line 12",
-      "The web app reads this value",
+      byModel("The web app reads this value"),
       "#7 src/session.ts, new line 12",
-      "Mobile clients may not",
+      byModel("Mobile clients may not"),
       "No line cited",
-      "What happens to open sessions?",
+      byModel("What happens to open sessions?"),
     ]) {
       expect(text.getByText(line)).toBeDefined();
     }
     for (const line of ["+new", "+const ttl = 30;"]) expect(text.getByText(line).tagName).toBe("CODE");
-    expect(text.getByText("Mobile clients may not").closest("li")?.textContent).toBe(
-      "Mobile clients may notNo line cited",
+    expect(text.getByText(byModel("Mobile clients may not")).closest("li")?.textContent).toBe(
+      `${byModel("Mobile clients may not")}No line cited`,
     );
+  });
+
+  it("labels each model text and keeps the diffs and buttons out from under a model heading", async () => {
+    const { user } = await open(guided);
+    await user.click(radio("Order from the model"));
+    await user.click(button(/Start at the callers/));
+    await idle();
+    expect(screen.queryByRole("heading", { name: MODEL_LABEL })).toBeNull();
+    expect(screen.queryByRole("region", { name: MODEL_LABEL })).toBeNull();
+    const labelled = within(section()).getAllByText((content) => content.startsWith(`${MODEL_LABEL}: `));
+    expect(labelled).toHaveLength(8);
   });
 
   it("shows the model stops in the guide's order and goes back to the rule stops", async () => {
@@ -172,10 +187,10 @@ describe("guide on the unit page", () => {
 
     const text = within(section());
     for (const line of [
-      "They show what the keys are for",
+      byModel("They show what the keys are for"),
       "#8 src/use.ts, new line 12",
       "Hunks from #7, #8",
-      "Sessions end sooner",
+      byModel("Sessions end sooner"),
       "#7 src/session.ts, old line 230",
     ]) {
       expect(text.getByText(line)).toBeDefined();
@@ -215,7 +230,7 @@ describe("guide on the unit page", () => {
     for (const [index, reason] of ["They show what the keys are for", "Sessions end sooner"].entries()) {
       const stop = stopButtons()[index]!.closest(".stop")!;
       expect(divided(stop.parentElement!)).toBe(true);
-      expect(stop.parentElement!.firstElementChild?.textContent).toBe(reason);
+      expect(stop.parentElement!.firstElementChild?.textContent).toBe(byModel(reason));
       expect(divided(stop)).toBe(false);
     }
     style.remove();
@@ -261,7 +276,7 @@ describe("guide on the unit page", () => {
   it("shows a guide that a mark opens, and fills no field with it", async () => {
     const { user } = await open(closed, async (action) => (action.action === "mark" ? guided : closed));
     await user.click(screen.getAllByRole("button", { name: "skip" })[0]!);
-    expect(await within(section()).findByText(guide.question)).toBeDefined();
+    expect(await within(section()).findByText(byModel(guide.question))).toBeDefined();
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Reason" }).value).toBe("");
     for (const form of ["Change the depth", "End this unit"]) {
       const radios = within(screen.getByRole("form", { name: form })).getAllByRole<HTMLInputElement>("radio");

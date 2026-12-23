@@ -18,6 +18,8 @@ const ORDERS: readonly { order: ReadingOrder; label: string }[] = [
   { order: "model", label: "Order from the model" },
 ];
 
+const byModel = (text: string) => `${MODEL_LABEL}: ${text}`;
+
 const NOT_OPEN: Readonly<Record<Exclude<GuideView["state"], "open">, string>> = {
   unreadable: "The stored guide cannot be read. Import it again.",
   outdated: "This guide is outdated: the pull request has other commits now. Export again.",
@@ -79,21 +81,19 @@ function OpenGuide({
     <>
       {raised && (
         <>
-          <p>
-            {raised.depth}, {RAISED_LABEL}: {showBidi(raised.reason)}
-          </p>
+          <p>{byModel(`${raised.depth}, ${RAISED_LABEL}: ${showBidi(raised.reason)}`)}</p>
           <Cite cite={raised.cite} />
         </>
       )}
       <ul>
         {context.map(({ text, cite }, index) => (
           <li key={index}>
-            <p>{showBidi(text)}</p>
+            <p>{byModel(showBidi(text))}</p>
             {cite ? <Cite cite={cite} /> : <p className="place">No line cited</p>}
           </li>
         ))}
       </ul>
-      <p>{showBidi(question)}</p>
+      <p>{byModel(showBidi(question))}</p>
       <fieldset role="radiogroup" aria-labelledby={legend}>
         <legend id={legend}>Reading order</legend>
         {ORDERS.map((each) => (
@@ -109,11 +109,11 @@ function OpenGuide({
           const prs = layers.map((layer) => layer.ref.number).filter((pr) => stop.hunks.some((part) => part.pr === pr));
           return (
             <div key={stop.id} className="guide-stop">
-              <p>{showBidi(stop.reason)}</p>
+              <p>{byModel(showBidi(stop.reason))}</p>
               <Cite cite={stop.cite} />
               <p>Hunks from {prs.map((pr) => `#${pr}`).join(", ")}</p>
               <StopSection
-                stop={{ id: stop.id, title: stop.title, hunks }}
+                stop={{ id: stop.id, title: byModel(stop.title), hunks }}
                 open={openStops.has(stop.id)}
                 onToggle={() => toggle(stop.id)}
                 busy={busy}
@@ -130,7 +130,7 @@ export function GuideSection({ guide, ...props }: GuideProps & { guide: GuideVie
   const heading = useId();
   return (
     <section aria-labelledby={heading} className="guide">
-      <h2 id={heading}>{MODEL_LABEL}</h2>
+      <h2 id={heading}>Guide</h2>
       {guide.state === "open" ? <OpenGuide guide={guide} {...props} /> : <p>{NOT_OPEN[guide.state]}</p>}
     </section>
   );
