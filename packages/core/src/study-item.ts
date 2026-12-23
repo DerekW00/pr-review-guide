@@ -2,18 +2,19 @@ import type { CardAction } from "./card-actions.js";
 import type { Card } from "./card-file.js";
 import { matchCards, type CardMatch } from "./card-match.js";
 import { standingOf, type Teaching } from "./card-select.js";
-import { dayOf, type CardState, type HistoryEvent } from "./card-state.js";
+import { dayOf, markResults, type CardState, type HistoryEvent } from "./card-state.js";
 import { offerEvents, stepEvents, type CardSituation, type EarlierHunk } from "./card-steps.js";
 import { hunkKey, parseFile } from "./diff.js";
 import { caseUrl, type PublicCase } from "./public-case.js";
-import { sessionEvents, withSession, type RecordEvent } from "./record.js";
+import { withSession, type RecordEvent } from "./record.js";
 import type { RulePack } from "./rules.js";
 import type { StudyOwnItem } from "./study-record.js";
-import type { StudyItemState } from "./study-session.js";
+import { eventsOfItem, type StudyItemState } from "./study-session.js";
 import type { CaseView } from "./study-views.js";
 import type { ChangedFile } from "./types.js";
 
-const RULE_GONE = "the rule that matched is no longer in the card rules";
+const NOT_MATCHED =
+  "this rule matched when the change was recorded, but the code shown here alone does not match it";
 
 export function studyMatch(item: StudyOwnItem, text: string, pack: RulePack): CardMatch {
   const { card, rule, label, commit, part, range } = item;
@@ -31,7 +32,7 @@ export function studyMatch(item: StudyOwnItem, text: string, pack: RulePack): Ca
   );
   const placed = { part, range, commit, stopId: "study", order: 0 };
   if (found) return { ...found, ...placed };
-  return { ...placed, card, rule, label, reason: RULE_GONE, side: "file", line: 0, text: "" };
+  return { ...placed, card, rule, label, reason: NOT_MATCHED, side: "file", line: 0, text: "" };
 }
 
 export interface OwnItemInput {
@@ -53,11 +54,6 @@ function viewOf({ item, folder, states }: OwnItemInput): "glance" | "compare" | 
 
 export function ownSituation(input: OwnItemInput): CardSituation {
   const { session, item, match, history, cards, states, earlier, teaching } = input;
-  const unit = item.unit.toLowerCase();
-  const own = sessionEvents(
-    history.map(({ event }) => event),
-    session,
-  ).filter((event) => event.unit.toLowerCase() === unit);
   const { meeting, why, reason } = item;
   const open = {
     match,
@@ -71,11 +67,12 @@ export function ownSituation(input: OwnItemInput): CardSituation {
   };
   return {
     unit: item.unit,
-    own,
+    own: eventsOfItem(history, session, item),
     cards,
     matches: [match],
     selection: { area: null, open, links: [] },
     states,
+    marks: markResults(history, teaching.gapDays),
     earlier,
   };
 }

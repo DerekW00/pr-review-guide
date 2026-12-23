@@ -136,6 +136,17 @@ describe("review after a study step", () => {
     expect(shown.cards?.open?.earlier).toMatchObject({ state: "shown", pr: 21 });
   });
 
+  it("does not open the due meeting of a card that a study session opened in full in this unit", async () => {
+    const workbench = bench();
+    await meetOnce(workbench);
+    const { common, rule } = await inSecond(workbench);
+    const showing = { type: "card_shown", cardVersion: 1, rule, label: "Confirmed", meeting: 2 };
+    await study("octo/widgets#22", [{ ...common, ...showing, view: "full", why: "due" }]);
+
+    const shown = await open(workbench, SECOND);
+    expect(shown.cards?.open).toBeNull();
+  });
+
   it("removes a card that a study session marked not applicable in this unit", async () => {
     const workbench = bench();
     await meetOnce(workbench);

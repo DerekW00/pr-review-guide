@@ -2,7 +2,7 @@ import type { CardAction } from "./card-actions.js";
 import type { Card } from "./card-file.js";
 import type { CardMatch, Placed } from "./card-match.js";
 import { causeText, type OpenCard, type Selection } from "./card-select.js";
-import { addDays, dayOf, type CardState } from "./card-state.js";
+import { addDays, dayOf, type CardState, type MarkResult } from "./card-state.js";
 import type {
   AreaQuestionView,
   CardMatchView,
@@ -35,6 +35,7 @@ export interface CardSituation {
   readonly matches: readonly CardMatch[];
   readonly selection: Selection;
   readonly states: ReadonlyMap<string, CardState>;
+  readonly marks: ReadonlyMap<RecordEvent, MarkResult>;
   readonly earlier: EarlierHunk | null;
 }
 
@@ -308,14 +309,11 @@ function cardStateIn(mine: readonly CardEvent[]): OpenCardView["state"] {
   return has(mine, "prompt_answered") ? "answered" : "open";
 }
 
-function openedBeforeAnswer(mine: readonly CardEvent[]): boolean {
-  const judged =
-    mine.find((event) => event.type === "prompt_answered") ??
-    mine.find((event) => event.type === "card_self_marked");
-  return judged !== undefined && openedFull(mine.slice(0, mine.indexOf(judged)));
-}
-
-function outcomeText(mine: readonly CardEvent[], state: CardState | undefined): string | null {
+function outcomeText(
+  mine: readonly CardEvent[],
+  state: CardState | undefined,
+  marks: CardSituation["marks"],
+): string | null {
   const skip = mine.find((event) => event.type === "prompt_skipped");
   const until = state?.snoozedUntil ?? null;
   if (skip) {
@@ -325,8 +323,12 @@ function outcomeText(mine: readonly CardEvent[], state: CardState | undefined): 
   }
   const mark = mine.find((event) => event.type === "card_self_marked");
   if (!mark) return null;
-  if (openedBeforeAnswer(mine)) {
+  const result = marks.get(mark);
+  if (result === "opened_before_answer") {
     return "Recorded. The card was opened before the answer, so its next meeting stays the same.";
+  }
+  if (result !== "counted") {
+    return "Recorded. This meeting did not count, so the card's next meeting stays the same.";
   }
   const dueOn = state?.dueOn ?? null;
   if (dueOn === null) return "Three meetings recorded.";
@@ -361,7 +363,7 @@ function openView(situation: CardSituation): OpenCardView | null {
     points: pointsOpen ? card.points : null,
     earlier,
     full: fullText(card, mine),
-    outcome: outcomeText(mine, situation.states.get(card.id)),
+    outcome: outcomeText(mine, situation.states.get(card.id), situation.marks),
   };
 }
 

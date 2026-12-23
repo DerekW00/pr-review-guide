@@ -200,6 +200,17 @@ describe("selectStudy: a due card on your own change", () => {
     expect(plan(overrides)).toEqual({ items: [], due: 0, waiting: [{ card: CARD, dueOn: "2026-12-24" }] });
   });
 
+  it("drops the gone hunk of the session that skipped it, not the one at that place in another", () => {
+    const history = [...dueCard, ...found(8, "2026-12-21")];
+    const skip = logged("study_item_skipped", { item: 0, cause: "gone" }, "2026-12-24-2");
+    const log = [
+      logged("study_started", { items: [ownItem(8)] }),
+      logged("study_started", { items: [ownItem(9)] }, "2026-12-24-2"),
+      skip,
+    ];
+    expect(units(plan({ history, log }).items)).toEqual(["octo/widgets#8"]);
+  });
+
   it("takes a hunk again after it could not be read", () => {
     expect(plan({ history: dueCard, log: skippedItem(ownItem(9), "unread") }).due).toBe(1);
   });
@@ -265,6 +276,19 @@ describe("selectStudy: the places of a session", () => {
     expect(result.items.map((item) => item.card)).toEqual([AUTHZ, MIGRATION, TIMEOUT, IDEMPOTENCY, RETRY]);
   });
 
+  it("orders cards due on one day by id, and stops at the number of items in the settings", () => {
+    const history = [RETRY, AUTHZ].flatMap((card, index) => [
+      ...met(20 + index, "2026-12-21", card),
+      ...found(40 + index, "2026-12-22", card),
+    ]);
+    expect(plan({ history }).items.map((item) => item.card)).toEqual([AUTHZ, RETRY]);
+    const one = plan({ history: [...history, ...found(60, "2026-12-22", CARD)], study: { items: 1 } });
+    expect(one.items.map((item) => item.card)).toEqual([AUTHZ]);
+    expect(one.due).toBe(2);
+    const fresh = plan({ history: [...dueCard, ...found(12, "2026-12-23", RETRY)], study: { items: 1 } });
+    expect(fresh.items.map((item) => item.card)).toEqual([CARD]);
+  });
+
   it("adds one new card after the due ones, and no case", () => {
     const result = plan({
       history: [...dueCard, ...found(12, "2026-12-23", RETRY)],
@@ -316,12 +340,27 @@ describe("selectStudy: the places of a session", () => {
     ]);
   });
 
+  it("puts three unanswered closed units before two newer ones", () => {
+    const history = [
+      ...[9, 10, 11].flatMap((pr) => found(pr, "2026-12-21", RETRY)),
+      ...[12, 13].flatMap((pr) => found(pr, "2026-12-23", CARD)),
+    ];
+    expect(plan({ history }).items.map((item) => item.card)).toEqual([RETRY]);
+  });
+
   it("orders single new cards by the last close, then label, then id", () => {
     const newer = [...found(9, "2026-12-21", CARD), ...found(11, "2026-12-23", RETRY)];
     expect(plan({ history: newer }).items.map((item) => item.card)).toEqual([RETRY]);
     const together = [matchedCard(on("2026-12-22", 9), RETRY), matchedCard(on("2026-12-22", 9), CARD)];
     expect(plan({ history: [...together, shippedUnit(on("2026-12-22", 9))] }).items.map((item) => item.card)).toEqual([
       CARD,
+    ]);
+    const labelled = together.map(({ folder, event }, index) => ({
+      folder,
+      event: RecordEvent.parse({ ...event, label: index === 0 ? "Confirmed" : "Likely" }),
+    }));
+    expect(plan({ history: [...labelled, shippedUnit(on("2026-12-22", 9))] }).items.map((item) => item.card)).toEqual([
+      RETRY,
     ]);
   });
 });

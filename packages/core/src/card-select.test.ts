@@ -3,20 +3,24 @@ import {
   causeText,
   chosenCard,
   selectForUnit,
+  spentInStudy,
   type ChosenCard,
   type SelectionInput,
   type Teaching,
 } from "./card-select.js";
 import { foldCards, type CardState, type HistoryEvent } from "./card-state.js";
 import * as fixtures from "./cards.fixtures.js";
+import { withSession, type RecordEvent } from "./record.js";
 
 const {
+  answeredCard,
   areaMatch,
   AUTHZ,
   CARD,
   cardMatch,
   closedUnit,
   localTime,
+  markedCard,
   matchedCard,
   offeredCard,
   RETRY,
@@ -55,6 +59,7 @@ function input({ unit, settings: changed, states = [], ...rest }: Overrides = {}
       matches: [cardMatch()],
       asked: null,
       chosen: null,
+      chosenSpent: false,
       notApplicable: [],
       opened: [],
       ...unit,
@@ -478,5 +483,29 @@ describe("a card opened as a link in this unit during its gap, now due", () => {
     const selection = select({ states, unit: { opened: [CARD], matches: [cardMatch(), retry()] } });
     expect(selection.open?.match.card).toBe(RETRY);
     expect(selection.links.map(({ note }) => note)).toEqual([WAITS]);
+  });
+});
+
+describe("spentInStudy", () => {
+  const where = { at: localTime(TODAY) };
+  const review = (...events: HistoryEvent[]): RecordEvent[] => events.map(({ event }) => event);
+  const study = (...events: HistoryEvent[]) => withSession(review(...events), "2026-12-22-1");
+  const full = shownCard(where);
+  const offered = review(offeredCard(where));
+  const answered = answeredCard(where);
+  const due = chosen({ meeting: 2, why: "due" });
+
+  it.each<[string, boolean, RecordEvent[], ChosenCard | null]>([
+    ["opened the card", true, [...offered, ...study(full)], due],
+    ["marked the points", true, [...offered, ...study(answered, markedCard(where))], due],
+    ["opened it before an answer", true, [...offered, ...study(full, answered)], due],
+    ["opened it after an answer", false, [...offered, ...study(answered, full)], due],
+    ["opened another card", false, [...offered, ...study(shownCard(where, "full", RULE, RETRY))], due],
+    ["opened it after review did", false, [...offered, ...review(full), ...study(full)], due],
+    ["opened it after a review answer", false, [...offered, ...review(answered), ...study(full)], due],
+    ["opened a first meeting", false, study(full), chosen()],
+    ["opened a card that review did not choose", false, study(full), null],
+  ])("when study %s: %s", (_, spent, own, card) => {
+    expect(spentInStudy(own, card)).toBe(spent);
   });
 });

@@ -17,6 +17,7 @@ import { servePrs, type FixturePr } from "./fixtures-runner.js";
 import type { Runner } from "./gh.js";
 import { createStudyDesk, type StudyDesk } from "./study-desk.js";
 import { readStudyLog, studyLogPath } from "./study-log.js";
+import { SECOND_CARD, withSecondCard } from "./two-cards.fixtures.js";
 import { createWorkbench, type Workbench } from "./workbench.js";
 
 const fixtures = new URL("../../../fixtures/", import.meta.url);
@@ -26,6 +27,9 @@ const CARD = "errors-swallowed-failure";
 const REFUSED = "This item cannot take that step now. Reload the page.";
 const FIRST: PrRef = { owner: "octo", repo: "widgets", number: 21 };
 const SECOND: PrRef = { owner: "octo", repo: "widgets", number: 22 };
+const CHANGED = "This card changed after the session started, so it is not asked here.";
+const OPENED_FIRST = "Recorded. The card was opened before the answer, so its next meeting stays the same.";
+const NOT_COUNTED = "Recorded. This meeting did not count, so the card's next meeting stays the same.";
 const WORDS = "both hide the failure from the caller";
 
 function fixture(path: string): FixturePr {
@@ -38,6 +42,8 @@ const cited = [fixture("case-prs/note-lookup"), fixture("case-prs/rate-fetch")];
 
 let calls: string[];
 let compareFails: number | null;
+let failsOnceAt: string | null;
+let ownPrs: FixturePr[];
 let casePrs: FixturePr[];
 let configDir: string;
 let records: string;
@@ -47,6 +53,8 @@ let clock: Date;
 beforeEach(() => {
   calls = [];
   compareFails = null;
+  failsOnceAt = null;
+  ownPrs = own;
   casePrs = cited;
   configDir = mkdtempSync(join(tmpdir(), "prg-desk-"));
   records = join(configDir, "records");
@@ -64,10 +72,14 @@ const run: Runner = async (args) => {
   const path = args[3] ?? "";
   calls.push(path);
   if (path.includes("/compare/")) {
+    if (failsOnceAt !== null && path.includes(failsOnceAt)) {
+      failsOnceAt = null;
+      return { code: 1, stdout: "", stderr: "gh: failed (HTTP 500)" };
+    }
     if (compareFails !== null) return { code: 1, stdout: "", stderr: `gh: failed (HTTP ${compareFails})` };
-    return servePrs(own, cited)(args);
+    return servePrs(ownPrs, cited)(args);
   }
-  return servePrs(own, casePrs)(args);
+  return servePrs(ownPrs, casePrs)(args);
 };
 
 function day(date: number): void {
@@ -99,10 +111,10 @@ async function close(workbench: Workbench, ref: PrRef): Promise<void> {
   await workbench.act(ref, { action: "close", endState: "not_read_closely" });
 }
 
-async function metAndShipped(): Promise<void> {
+async function metAndShipped(cards: readonly string[] = [CARD]): Promise<void> {
   const workbench = bench();
   await openUnit(workbench, FIRST);
-  await workbench.cardAct(FIRST, { action: "open_card", card: CARD });
+  for (const card of cards) await workbench.cardAct(FIRST, { action: "open_card", card });
   await close(workbench, FIRST);
   await openUnit(workbench, SECOND);
   await close(workbench, SECOND);
@@ -157,10 +169,10 @@ async function refused(study: StudyDesk, action: StudyAction): Promise<void> {
   expect([events(), await readStudyLog(configDir)]).toEqual(before);
 }
 
-async function meet(study: StudyDesk, session: string, item = 0) {
+async function meet(study: StudyDesk, session: string, item = 0, card = CARD) {
   await study.act({ action: "show", session, item });
-  await study.act(step(session, item, { action: "answer_card", card: CARD, words: WORDS }));
-  return study.act(step(session, item, { action: "self_mark", card: CARD, ticked: ["a", "b", "c"] }));
+  await study.act(step(session, item, { action: "answer_card", card, words: WORDS }));
+  return study.act(step(session, item, { action: "self_mark", card, ticked: ["a", "b", "c"] }));
 }
 
 describe("view and start", () => {
@@ -210,6 +222,32 @@ describe("view and start", () => {
     await expect(desk().view()).resolves.toMatchObject({ off: true, next: [], session: null });
     await expect(desk().act({ action: "start" })).rejects.toMatchObject({ name: "UserError" });
     await expect(readStudyLog(configDir)).resolves.toEqual([]);
+  });
+
+  it("shows and takes nothing once teaching is turned off in a session", async () => {
+    await metAndShipped();
+    const study = desk();
+    const session = await begin(study);
+    settings({ teaching: "off" });
+    const recorded = events();
+    for (const action of ["show", "skip_item"] as const) {
+      await expect(study.act({ action, session, item: 0 })).rejects.toMatchObject({
+        name: "UserError",
+        message: "Teaching is off in the settings, so there is nothing to study.",
+      });
+    }
+    expect(events()).toEqual(recorded);
+    expect(await logTypes()).toEqual(["study_started"]);
+  });
+
+  it("shows a finished session on its own day only", async () => {
+    await metAndShipped();
+    const study = desk();
+    const session = await begin(study);
+    await study.act({ action: "end", session });
+    expect((await study.view()).session).toMatchObject({ id: session, over: true });
+    day(26);
+    expect((await study.view()).session).toBeNull();
   });
 
   it("has nothing with no closed unit and cases off", async () => {
@@ -321,14 +359,120 @@ describe("a meeting on an own change", () => {
     expect(planned.includes("own")).toBe(cause === "unread");
   });
 
-  it("does not offer a meeting that review took in between", async () => {
+  it.each([
+    ["an own change", 0],
+    ["a case", 1],
+  ])("does not take a signed-out gh for unreadable code of %s", async (_, item) => {
+    await metAndShipped();
+    const study = desk();
+    const session = await begin(study);
+    const recorded = events();
+    compareFails = 401;
+    for (const action of ["show", "skip_item"] as const) {
+      await expect(study.act({ action, session, item })).rejects.toMatchObject({ name: "GhError", kind: "auth" });
+    }
+    expect(events()).toEqual(recorded);
+    expect(await logTypes()).toEqual(["study_started"]);
+  });
+
+  it("reads the code from the PR of the part in a unit of stacked PRs", async () => {
+    const [first, second] = own as [FixturePr, FixturePr];
+    const patch = "@@ -1 +1,2 @@\n export const DEVICE_PAGE = 20;\n+export const DEVICE_LABEL = \"device\";";
+    const file = { path: "src/labels.ts", previousPath: null, status: "modified", patch, additions: 1, deletions: 0 } as const;
+    const bottom = { ...second, headBranch: "device-label", headSha: "b".repeat(40), files: [file] };
+    const top = { ...second, ref: { ...SECOND, number: 23 }, baseBranch: "device-label" };
+    ownPrs = [first, bottom, top];
+    await metAndShipped();
+    const study = desk();
+    const session = await begin(study);
+    const shown = await study.act({ action: "show", session, item: 0 });
+    expect(shown.item).toMatchObject({ kind: "own", unit: "octo/widgets#22", card: { part: { pr: 23 } } });
+    expect(calls).toContain("repos/octo/widgets/pulls/23");
+    expect(calls).not.toContain("repos/octo/widgets/pulls/22");
+  });
+
+  it("asks, records and marks two cards of one unit in one session", async () => {
+    ownPrs = own.map(withSecondCard);
+    await metAndShipped([CARD, SECOND_CARD]);
+    const study = desk();
+    const { view } = await study.act({ action: "start" });
+    expect(view.due).toBe(2);
+    expect(view.session?.items.map((line) => line.place)).toEqual([
+      "src/auth/logout.ts (octo/widgets#22)",
+      "src/limits/device-22.ts (octo/widgets#22)",
+      "octo/notes#31",
+    ]);
+    const session = view.session?.id ?? "";
+
+    await study.act({ action: "show", session, item: 0 });
+    const second = await study.act({ action: "show", session, item: 1 });
+    expect(second.item).toMatchObject({ state: "open", card: { card: SECOND_CARD, asks: true, points: null } });
+    expect(studied().map((event) => [event.type, "card" in event && event.card])).toEqual([
+      ["card_shown", CARD],
+      ["prompt_offered", CARD],
+      ["card_shown", SECOND_CARD],
+      ["prompt_offered", SECOND_CARD],
+    ]);
+
+    const states = [await meet(study, session, 0), await meet(study, session, 1, SECOND_CARD)];
+    for (const [index, done] of states.entries()) {
+      expect(done.view.session?.items[index]).toMatchObject({ state: "done", fact: "Answer and points recorded." });
+    }
+    expect(cardStates().get(CARD)).toMatchObject({ stage: 2, dueOn: "2027-01-01" });
+    expect(cardStates().get(SECOND_CARD)).toMatchObject({ stage: 2, dueOn: "2027-01-01" });
+  });
+
+  it("takes the skip of a second card of one unit", async () => {
+    ownPrs = own.map(withSecondCard);
+    await metAndShipped([CARD, SECOND_CARD]);
+    const study = desk();
+    const session = await begin(study);
+    await meet(study, session);
+    await study.act({ action: "show", session, item: 1 });
+    const skipped = await study.act(step(session, 1, { action: "skip_card", card: SECOND_CARD }));
+    expect(skipped.item).toMatchObject({ state: "skipped" });
+    expect(skipped.view.session?.items.map((line) => line.state)).toEqual(["done", "skipped", "open"]);
+  });
+
+  it.each([
+    ["this change", 1],
+    ["the earlier change", 0],
+  ])("shows no question it did not record when %s is read only at the second try", async (_, index) => {
+    await metAndShipped();
+    const study = desk();
+    const session = await begin(study);
+    failsOnceAt = own[index]?.headSha ?? null;
+    const failed = await study.act({ action: "show", session, item: 0 });
+    expect(failsOnceAt).toBeNull();
+    expect(failed.item).toMatchObject(
+      index === 1 ? { kind: "unread", state: "open" } : { kind: "own", card: { earlier: { state: "unread" } } },
+    );
+    expect(studied()).toEqual([]);
+
+    const shown = await study.act({ action: "show", session, item: 0 });
+    expect(shown.item).toMatchObject({ kind: "own", card: { asks: true, earlier: { state: "shown" } } });
+    const answered = await study.act(step(session, 0, { action: "answer_card", card: CARD, words: WORDS }));
+    expect(answered.item).toMatchObject({ state: "answered" });
+  });
+
+  it.each<[string, CardAction[]]>([
+    ["marked not applicable", [{ action: "card_not_applicable", card: CARD }]],
+    ["opened", [{ action: "open_card", card: CARD }]],
+    ["answered", [{ action: "answer_card", card: CARD, words: WORDS }]],
+    [
+      "met",
+      [
+        { action: "answer_card", card: CARD, words: WORDS },
+        { action: "self_mark", card: CARD, ticked: ["a", "b", "c"] },
+      ],
+    ],
+  ])("does not offer a meeting whose card review %s in between", async (_, steps) => {
     await metAndShipped();
     const study = desk();
     const session = await begin(study);
     const workbench = bench();
     await openUnit(workbench, SECOND);
-    await workbench.cardAct(SECOND, { action: "answer_card", card: CARD, words: "both hide it" });
-    await workbench.cardAct(SECOND, { action: "self_mark", card: CARD, ticked: ["a", "b", "c"] });
+    for (const taken of steps) await workbench.cardAct(SECOND, taken);
     const recorded = events();
 
     const shown = await study.act({ action: "show", session, item: 0 });
@@ -336,12 +480,80 @@ describe("a meeting on an own change", () => {
       kind: "unread",
       index: 0,
       state: "open",
-      text: "You already met this card in a review.",
+      text: CHANGED,
     });
     await refused(study, step(session, 0, { action: "answer_card", card: CARD, words: WORDS }));
     await study.act({ action: "skip_item", session, item: 0 });
     expect((await readStudyLog(configDir)).at(-1)).toMatchObject({ cause: "changed" });
     expect(events()).toEqual(recorded);
+  });
+
+  const answer: CardAction = { action: "answer_card", card: CARD, words: WORDS };
+  const markAll: CardAction = { action: "self_mark", card: CARD, ticked: ["a", "b", "c"] };
+
+  it("stops asking a shown item once review opened its card, and review says the meeting did not count", async () => {
+    await metAndShipped();
+    const study = desk();
+    const session = await begin(study);
+    await study.act({ action: "show", session, item: 0 });
+    const workbench = bench();
+    await openUnit(workbench, SECOND);
+    await workbench.cardAct(SECOND, { action: "open_card", card: CARD });
+
+    await refused(study, step(session, 0, answer));
+    const shown = await study.act({ action: "show", session, item: 0 });
+    expect(shown.item).toEqual({ kind: "unread", index: 0, state: "open", text: CHANGED });
+    await study.act({ action: "skip_item", session, item: 0 });
+    expect((await readStudyLog(configDir)).at(-1)).toMatchObject({ cause: "changed" });
+
+    await workbench.cardAct(SECOND, answer);
+    const marked = await workbench.cardAct(SECOND, markAll);
+    expect(marked.cards?.open?.outcome).toBe(OPENED_FIRST);
+    expect(cardStates().get(CARD)).toMatchObject({ stage: 1, dueOn: "2026-12-24" });
+  });
+
+  it("does not ask in review once a session opened the card of its open question", async () => {
+    await metAndShipped();
+    const asked = await openUnit(bench(), SECOND);
+    expect(asked.cards?.open).toMatchObject({ meeting: 2, asks: true, state: "open" });
+    day(26);
+    const study = desk();
+    const session = await begin(study);
+    await study.act({ action: "show", session, item: 0 });
+    await study.act(step(session, 0, { action: "open_card", card: CARD }));
+
+    const workbench = bench();
+    const view = await workbench.unit(SECOND);
+    expect(view.cards?.open).toBeNull();
+    expect(view.cards?.links).toMatchObject([{ card: CARD }]);
+    const recorded = events();
+    await expect(workbench.cardAct(SECOND, answer)).rejects.toMatchObject({ name: "UserError" });
+    expect(events()).toEqual(recorded);
+
+    await study.act(step(session, 0, answer));
+    const marked = await study.act(step(session, 0, markAll));
+    expect(marked.item).toMatchObject({ state: "done", card: { outcome: OPENED_FIRST } });
+    expect(cardStates().get(CARD)).toMatchObject({ stage: 1, dueOn: "2026-12-24" });
+  });
+
+  it("counts one meeting when both sides answered, and says so on each side", async () => {
+    await metAndShipped();
+    const study = desk();
+    const session = await begin(study);
+    await study.act({ action: "show", session, item: 0 });
+    await study.act(step(session, 0, answer));
+    const workbench = bench();
+    await openUnit(workbench, SECOND);
+    await workbench.cardAct(SECOND, { action: "open_card", card: CARD });
+    await workbench.cardAct(SECOND, answer);
+
+    const counted = await study.act(step(session, 0, markAll));
+    expect(counted.item).toMatchObject({ card: { outcome: "Meeting 2 of 3 recorded. Returns after 2026-12-31." } });
+    const states = cardStates();
+    expect(states.get(CARD)).toMatchObject({ stage: 2, dueOn: "2027-01-01" });
+    const marked = await workbench.cardAct(SECOND, markAll);
+    expect(marked.cards?.open?.outcome).toBe(NOT_COUNTED);
+    expect(cardStates()).toEqual(states);
   });
 
   it("silences a card after two skips in a row, as review does", async () => {

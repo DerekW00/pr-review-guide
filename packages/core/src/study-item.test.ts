@@ -16,6 +16,8 @@ import type { ChangedFile } from "./types.js";
 const { CARD, localTime } = fixtures;
 
 const RULE = "errors-empty-catch";
+const NOT_MATCHED =
+  "this rule matched when the change was recorded, but the code shown here alone does not match it";
 const SESSION = "2026-12-25-1";
 const FOLDER = "/records/widgets";
 const NOW = localTime("2026-12-25");
@@ -94,6 +96,8 @@ function itemFor(pr: number, path: string, patch: string, meeting: 1 | 2 | 3 = 2
 const login = itemFor(21, "src/auth/login.ts", LOGIN_PATCH, 1);
 const logout = itemFor(22, "src/auth/logout.ts", LOGOUT_PATCH);
 
+const OTHER_CARD = "timeout-on-outbound-call";
+
 const CARD_FILE: Card = {
   id: CARD,
   title: "title of the card",
@@ -113,7 +117,7 @@ const CARD_FILE: Card = {
   check: [{ kind: "paragraph", content: [{ kind: "text", text: "check text" }] }],
 };
 
-const CARDS = new Map([[CARD, CARD_FILE]]);
+const CARDS = new Map([CARD, OTHER_CARD].map((id) => [id, { ...CARD_FILE, id }]));
 
 function reviewEvent(item: StudyOwnItem, type: string, day: string, extra: object): HistoryEvent {
   const event = RecordEvent.parse({
@@ -150,17 +154,18 @@ interface Options {
   earlier?: EarlierHunk;
   folder?: string;
   pack?: typeof PACK;
+  history?: HistoryEvent[];
 }
 
 function study(item: StudyOwnItem, patch: string, before: readonly HistoryEvent[], options: Options = {}) {
   const { promptCap = 2, guess = true, folder = FOLDER } = options;
   const teaching = { teaching: true, promptCap, gapDays: [3, 7] as const, guess, activeCards: [] };
-  const history = [...before];
+  const history = options.history ?? [...before];
   const match = studyMatch(item, patch, options.pack ?? PACK);
 
   const situation = () => {
     const states = foldCards(history, teaching.gapDays);
-    const anchor = states.get(CARD)?.anchor;
+    const anchor = states.get(item.card)?.anchor;
     const earlier: EarlierHunk | null =
       options.earlier ??
       (item.meeting === 2 && anchor ? { state: "shown", earlier: anchor.earlier, text: LOGIN_PATCH } : null);
@@ -192,7 +197,7 @@ function study(item: StudyOwnItem, patch: string, before: readonly HistoryEvent[
       if (step.ok) record(step.events);
       return step;
     },
-    state: () => foldCards(history, teaching.gapDays).get(CARD),
+    state: () => foldCards(history, teaching.gapDays).get(item.card),
   };
 }
 
@@ -222,6 +227,17 @@ describe("studyMatch", () => {
     expect(studyMatch(item, hunkText, PACK)).toMatchObject({ part: item.part, line: 42 });
   });
 
+  it("does not say that the rule is gone when it matched the old path of a renamed file", () => {
+    const byOldPath = parseRulePack({
+      rules: [{ id: RULE, area: CARD, label: "Confirmed", reason: "The old path", paths: ["old/**"] }],
+    });
+    const renamed = { ...file(logout.part.path, LOGOUT_PATCH), previousPath: "old/logout.ts", status: "renamed" as const };
+    const stops = [{ id: "stop-1", title: renamed.path, hunks: parseFile(renamed).map(hunkKey) }];
+    const layer = { pr: 22, commit: "commit-22", files: [renamed], hits: [], stops };
+    expect(matchCards([layer], byOldPath)).toMatchObject([{ card: CARD, rule: RULE }]);
+    expect(studyMatch(logout, LOGOUT_PATCH, byOldPath).reason).toBe(NOT_MATCHED);
+  });
+
   it("names the file only when the rules no longer match", () => {
     expect(studyMatch(logout, LOGOUT_PATCH, parseRulePack({ rules: [] }))).toMatchObject({
       card: CARD,
@@ -230,7 +246,7 @@ describe("studyMatch", () => {
       side: "file",
       line: 0,
       text: "",
-      reason: "the rule that matched is no longer in the card rules",
+      reason: NOT_MATCHED,
       part: logout.part,
       range: logout.range,
       commit: "commit-22",
@@ -257,6 +273,21 @@ describe("a meeting in study", () => {
     expect(item.view().open?.outcome).toBe("Meeting 2 of 3 recorded. Returns after 2026-12-31.");
   });
 
+  it("asks and marks two cards of one unit in one session", () => {
+    const met = [OTHER_CARD, CARD].map((card) => fullOpening({ ...login, card }, "2026-12-21"));
+    const first = study(logout, LOGOUT_PATCH, met);
+    const { history } = first;
+    const second = study({ ...logout, card: OTHER_CARD }, LOGOUT_PATCH, [], { history });
+
+    expect(types(first.show())).toEqual(["card_shown", "prompt_offered"]);
+    expect(types(second.show())).toEqual(["card_shown", "prompt_offered"]);
+    for (const [item, card] of [[first, CARD], [second, OTHER_CARD]] as const) {
+      expect(item.send({ ...answer, card }).ok).toBe(true);
+      expect(item.send({ ...markAll, card }).ok).toBe(true);
+      expect(item.state()?.stage).toBe(2);
+    }
+  });
+
   it("opens the full card when a point is missing", () => {
     const item = study(logout, LOGOUT_PATCH, MET);
     item.show();
@@ -279,8 +310,8 @@ describe("a meeting in study", () => {
   it("compares only with an earlier change in the same record folder", () => {
     const item = study(logout, LOGOUT_PATCH, MET, {
       folder: "/records/other",
-      earlier: { state: "missing", reason: "other_folder" },
     });
+    expect(item.situation().earlier?.state).toBe("shown");
     expect(item.view().open?.view).toBe("closed");
     expect(item.show()[0]).toMatchObject({ type: "card_shown", view: "closed" });
   });

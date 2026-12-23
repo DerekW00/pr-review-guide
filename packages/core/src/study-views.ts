@@ -77,7 +77,7 @@ export interface StudyReply {
 export const UNREAD_TEXTS: Readonly<Record<Exclude<SkipCause, "owner">, string>> = {
   unread: "The code could not be read.",
   gone: "The code is no longer available.",
-  changed: "You already met this card in a review.",
+  changed: "This card changed after the session started, so it is not asked here.",
 };
 
 const EXTRA_PRACTICE = " Extra practice: no card moved forward.";

@@ -123,6 +123,17 @@ describe("studySessions", () => {
     ]);
   });
 
+  it("keeps a skip in one session out of the other sessions", () => {
+    const other = "2026-12-25-2";
+    const items = [own(), caseItem];
+    const log = [started(items), started(items, "10:00:00", other), skipped("10:05:00", "owner")];
+    const states = studySessions(log, []).map((session) => session.items.map((item) => item.state));
+    expect(states).toEqual([
+      ["skipped", "open"],
+      ["open", "open"],
+    ]);
+  });
+
   it.each([
     ["a self mark", own(), [marked("09:05:00")], "done", at("09:05:00"), null],
     ["a full opening of meeting 1", own(1), [shownFull("09:05:00")], "done", at("09:05:00"), null],
@@ -223,8 +234,8 @@ describe("settled, over and completed", () => {
   });
 
   it("takes the day of the last settling event", () => {
-    const log = [two, skipped("00:10:00", "owner", 1, "2026-12-26")];
-    expect(completedOn(only(log, [marked("23:55:00")]))).toBe("2026-12-26");
+    const log = [two, skipped("23:55:00", "owner", 1)];
+    expect(completedOn(only(log, [marked("00:10:00", { day: "2026-12-26" })]))).toBe("2026-12-26");
   });
 });
 
@@ -348,7 +359,7 @@ describe("studyView", () => {
       own(),
       [skipped("09:05:00", "changed")],
       [],
-      "Not shown: you already met this card in a review.",
+      "Not shown: this card changed after the session started, so it is not asked here.",
     ],
     ["a mark that it does not apply", own(), [], [notApplicable("09:05:00")], "Marked not applicable."],
     ["nothing", own(), [], [], "Not reached."],

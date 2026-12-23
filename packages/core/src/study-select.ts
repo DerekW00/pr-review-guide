@@ -102,15 +102,31 @@ function settledIn(history: readonly HistoryEvent[], promptCap: number): Readonl
   );
 }
 
+function ruleIn(unit: string, card: string, rule: string): string {
+  return JSON.stringify([unitCard(unit, card), rule]);
+}
+
+function markedIn(history: readonly HistoryEvent[]): ReadonlySet<string> {
+  return new Set(
+    history.flatMap(({ event }) =>
+      event.type === "card_not_applicable" ? [ruleIn(event.unit, event.card, event.rule)] : [],
+    ),
+  );
+}
+
+export function isUsedUp(
+  { unit, card, rule }: StudyOwnItem,
+  history: readonly HistoryEvent[],
+  promptCap: number,
+): boolean {
+  return settledIn(history, promptCap).has(unitCard(unit, card)) || markedIn(history).has(ruleIn(unit, card, rule));
+}
+
 function usableHunks(input: StudyInput, states: ReadonlyMap<string, CardState>): ReadonlyMap<string, Hunk> {
   const { history, log, teaching } = input;
   const closes = lastCloses(history);
   const settled = settledIn(history, teaching.promptCap);
-  const marked = new Set(
-    history.flatMap(({ event }) =>
-      event.type === "card_not_applicable" ? [JSON.stringify([unitCard(event.unit, event.card), event.rule])] : [],
-    ),
-  );
+  const marked = markedIn(history);
   const gone = new Set(
     goneItems(log).flatMap((item) => (item.kind === "own" ? [hunkId(item.unit, item.commit, item.part)] : [])),
   );
@@ -125,9 +141,9 @@ function usableHunks(input: StudyInput, states: ReadonlyMap<string, CardState>):
   const usable = history.flatMap(({ event }, position): Hunk[] => {
     if (event.type !== "card_matched") return [];
     const close = closes.get(event.unit.toLowerCase());
-    const key = unitCard(event.unit, event.card);
     if (!close?.parts.has(partId(event))) return [];
-    if (settled.has(key) || marked.has(JSON.stringify([key, event.rule]))) return [];
+    if (settled.has(unitCard(event.unit, event.card))) return [];
+    if (marked.has(ruleIn(event.unit, event.card, event.rule))) return [];
     if (states.get(event.card)?.lastUnit?.toLowerCase() === event.unit.toLowerCase()) return [];
     if (gone.has(hunkId(event.unit, event.commit, event))) return [];
     if (demotedIn(repoOf(event.unit)).has(event.rule)) return [];
@@ -177,7 +193,6 @@ function dueItem({ meeting, state }: Due, hunk: Hunk): StudyItem {
 
 function byNeed(a: Fresh, b: Fresh): number {
   return (
-    Number(b.shipped >= SHIPPED_UNITS) - Number(a.shipped >= SHIPPED_UNITS) ||
     b.shipped - a.shipped ||
     b.hunk.closedAt - a.hunk.closedAt ||
     labelRank(a.hunk) - labelRank(b.hunk) ||

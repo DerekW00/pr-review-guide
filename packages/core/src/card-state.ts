@@ -51,6 +51,13 @@ function unitKey(unit: string): string {
   return unit.toLowerCase();
 }
 
+export type MarkResult = "counted" | "opened_before_answer" | "not_counted";
+
+interface Folded {
+  readonly states: ReadonlyMap<string, CardState>;
+  readonly marks: ReadonlyMap<RecordEvent, MarkResult>;
+}
+
 interface Visit {
   opened: boolean;
   offered: boolean;
@@ -81,6 +88,10 @@ function anchored(state: CardState, folder: string, event: CardEvent, gapDays: G
     lastUnit: unit,
     dueOn: addDays(on, gapDays[0]),
   };
+}
+
+function openedTooSoon({ opened, offered, openedBeforeAnswer }: Visit): boolean {
+  return offered && openedBeforeAnswer !== null ? openedBeforeAnswer : opened;
 }
 
 function counts(state: CardState, visit: Visit, event: Extract<CardEvent, { type: "card_self_marked" }>): boolean {
@@ -115,8 +126,9 @@ function skipped(state: CardState, day: string): CardState {
   return { ...state, skippedOn: day, skipsInRow: 0, snoozedUntil: addDays(day, SNOOZE_DAYS) };
 }
 
-export function foldCards(history: readonly HistoryEvent[], gapDays: GapDays): ReadonlyMap<string, CardState> {
+function fold(history: readonly HistoryEvent[], gapDays: GapDays): Folded {
   const states = new Map<string, CardState>();
+  const marks = new Map<RecordEvent, MarkResult>();
   const visits = new Map<string, Visit>();
   const visitOf = (unit: string, card: string): Visit => {
     const key = JSON.stringify([unitKey(unit), card]);
@@ -151,14 +163,29 @@ export function foldCards(history: readonly HistoryEvent[], gapDays: GapDays): R
         break;
       case "card_self_marked": {
         const state = stateOf(event.card);
-        if (counts(state, visitOf(event.unit, event.card), event)) {
+        const visit = visitOf(event.unit, event.card);
+        if (counts(state, visit, event)) {
           states.set(event.card, marked(state, event, gapDays));
+          marks.set(event, "counted");
+        } else {
+          marks.set(event, openedTooSoon(visit) ? "opened_before_answer" : "not_counted");
         }
         break;
       }
     }
   }
-  return states;
+  return { states, marks };
+}
+
+export function foldCards(history: readonly HistoryEvent[], gapDays: GapDays): ReadonlyMap<string, CardState> {
+  return fold(history, gapDays).states;
+}
+
+export function markResults(
+  history: readonly HistoryEvent[],
+  gapDays: GapDays,
+): ReadonlyMap<RecordEvent, MarkResult> {
+  return fold(history, gapDays).marks;
 }
 
 export function demotedRules(history: readonly HistoryEvent[], repo: string): ReadonlySet<string> {

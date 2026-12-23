@@ -259,6 +259,29 @@ describe("a session", () => {
     expect(sent).toEqual([{ action: "show", session: SESSION, item: 1 }]);
   });
 
+  it("goes to the end when the session was ended elsewhere, and not to an item that takes nothing", async () => {
+    const over = running([itemLine(ownLine, "done", DONE), itemLine(caseLine)], true);
+    const { study, sent } = scripted(two, [reply(firstDone, ownItem({ state: "marked" }, "done")), reply(over, caseItem())]);
+    const user = open(study);
+    await user.click(await screen.findByRole("button", { name: "Next item" }));
+    await focused("What was done");
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(noButton("Skip this item")).toBeNull();
+    expect(sent).toHaveLength(2);
+  });
+
+  it("asks for the same item again after its first read failed", async () => {
+    const { study, sent } = scripted(two, [new Error("gh is not signed in"), reply(two, ownItem())]);
+    const user = open(study);
+    expect((await screen.findByRole("alert")).textContent).toBe("gh is not signed in");
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("textbox", { name: QUESTION })).toBeDefined();
+    expect(noButton("Try again")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    const show = { action: "show", session: SESSION, item: 0 };
+    expect(sent).toEqual([show, show]);
+  });
+
   it("can be ended from any item", async () => {
     const over = running([itemLine(ownLine), itemLine(caseLine)], true, [caseLine]);
     const { study, sent } = scripted(two, [reply(two, ownItem()), reply(over), reply(two), reply(two, ownItem())]);
@@ -371,6 +394,21 @@ describe("an own item", () => {
     expect(button("Open the card")).toBeDefined();
     expect(button("Not applicable here")).toBeDefined();
     expect(screen.getByText(DONE)).toBeDefined();
+  });
+
+  it("says that a done item was marked not applicable, and takes no second press", async () => {
+    const item = ownItem({ state: "marked", points: cardText.points }, "done");
+    const view = running([itemLine(ownLine, "done", DONE), itemLine(caseLine)]);
+    const { study, sent } = scripted(view, [reply(view, item), new Error("refused"), reply(view, item)]);
+    const user = open({ ...study, view: async () => two });
+    await user.click(await screen.findByRole("button", { name: "Not applicable here" }));
+    await screen.findByRole("alert");
+    expect(screen.queryByText("Marked not applicable.")).toBeNull();
+    await user.click(button("Not applicable here"));
+    expect(await screen.findByText("Marked not applicable.")).toBeDefined();
+    expect(noButton("Not applicable here")).toBeNull();
+    expect(button("Next item")).toBeDefined();
+    expect(sent.map((action) => action.action)).toEqual(["show", "step", "step"]);
   });
 
   it("has the guess field and one skip button at meeting 1", async () => {

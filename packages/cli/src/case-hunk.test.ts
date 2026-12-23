@@ -69,6 +69,12 @@ describe("loadHunkAtLine", () => {
     await expect(read(run)).resolves.toBeNull();
   });
 
+  it("gives null for a commit that is gone from a PR that still exists", async () => {
+    const { run, calls } = recording(servePrs([], [pr]));
+    await expect(read(run, at, "a".repeat(40))).resolves.toBeNull();
+    expect(calls).toHaveLength(2);
+  });
+
   it("makes no compare read for a private repository", async () => {
     const { run, calls } = recording(servePrs([], [{ ...pr, isPrivate: true }]));
     await read(run);

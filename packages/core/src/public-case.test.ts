@@ -31,6 +31,7 @@ describe("parseCases", () => {
     ["a repository of three parts", { repo: "octo/a/b" }],
     ["a sha of 39 digits", { headSha: "3".repeat(39) }],
     ["an absolute path", { path: "/etc/x" }],
+    ["a path that climbs out", { path: "src/../../x" }],
     ["line 0", { line: 0 }],
     ["no limits key", { limits: undefined }],
     ["empty limits", { limits: "" }],

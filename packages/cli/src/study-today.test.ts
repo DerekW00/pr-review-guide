@@ -59,6 +59,26 @@ describe("runToday studyCompleted", () => {
     await expect(today()).resolves.toMatchObject({ studyCompleted: false });
   });
 
+  it("is true on the day of the last item of a session that ran over midnight", async () => {
+    const dir = join(configDir, "records");
+    writeFileSync(join(configDir, "settings.json"), JSON.stringify({ recordDirs: { "octo/widgets": dir } }));
+    const part = { pr: 1, path: "src/a.ts", contentHash: "0123456789abcdef", occurrence: 0 };
+    const placed = { unit, commit: "aaa111", range: { start: 1, count: 1 }, card: "errors-swallowed-failure" };
+    const planned = { kind: "own", meeting: 2, rule: "empty-catch", label: "Confirmed", why: "due", reason: "Due." };
+    await appendStudyEvents(
+      configDir,
+      [
+        { type: "study_started", at: at(24, 23), items: [{ ...planned, ...placed, part }, caseItem] },
+        { type: "case_skipped", at: "2026-12-25T00:10:00-08:00", ...caseFields, item: 1 },
+      ].map((event) => StudyEvent.parse({ session, ...event })),
+    );
+    const done = { type: "card_self_marked", at: "2026-12-24T23:50:00-08:00", cardVersion: 1, meeting: 2 };
+    await appendEvents(recordPath(dir, unit), [
+      RecordEvent.parse({ ...done, ...placed, ...part, points: { a: true }, session }),
+    ]);
+    await expect(today()).resolves.toMatchObject({ studyCompleted: true });
+  });
+
   it("takes an own item from the record of its unit, and its answer is not a prompt of today", async () => {
     const dir = join(configDir, "records");
     writeFileSync(join(configDir, "settings.json"), JSON.stringify({ recordDirs: { "octo/widgets": dir } }));

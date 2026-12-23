@@ -1,4 +1,5 @@
 import { showBidi, type CardAction, type StudyItemState, type StudyItemView } from "@prg/core";
+import { useState } from "react";
 import { CardPanel } from "./card-panel.js";
 import { DiffText } from "./diff-text.js";
 import { StudyCase } from "./study-case.js";
@@ -23,15 +24,24 @@ type Own = Extract<StudyItemView, { kind: "own" }>;
 function OwnItem({ item, busy, onCard }: { item: Own } & Pick<ItemProps, "busy" | "onCard">) {
   const { state, unit, commit, code, card } = item;
   const { path } = card.part;
-  const carded = state !== "skipped" && state !== "not_applicable";
+  const [marked, setMarked] = useState(false);
+  const carded = state !== "skipped" && state !== "not_applicable" && !marked;
   const compared = carded && card.meeting !== 1 && card.earlier?.state === "shown";
+
+  async function step(action: CardAction): Promise<boolean> {
+    const taken = await onCard(action);
+    if (taken && state === "done" && action.action === "card_not_applicable") setMarked(true);
+    return taken;
+  }
+
   return (
     <>
       <h3>{showBidi(`${path} (${unit})`)}</h3>
       {!compared && <DiffText path={path} text={code} />}
       {carded && (
-        <CardPanel card={{ ...card, reason: "" }} newText={code} newCommit={commit} busy={busy} onCard={onCard} />
+        <CardPanel card={{ ...card, reason: "" }} newText={code} newCommit={commit} busy={busy} onCard={step} />
       )}
+      {marked && <p role="status">Marked not applicable.</p>}
     </>
   );
 }

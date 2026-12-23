@@ -12,7 +12,7 @@
       "line": 12,
       "side": "new",
       "decision": "The unused field leaves the application model while its column stays in the database, so servers on the previous release can still read it.",
-      "look": "Check that the migration changes only what the framework knows about the table. A create request that still sends the removed field is now ignored instead of refused.",
+      "look": "Check that the migration changes only what the framework knows about the table. In a create request from a user who is not staff, the removed field is now ignored, where before the request was refused.",
       "limits": "This is step 1 of 2 and the column still exists. The follow-up #100630 drops it.",
       "license": "MIT Expat (outside ee/)"
     },
@@ -165,7 +165,7 @@
       "path": "packages/core/postgrest-js/src/fetchWithRetry.ts",
       "line": 113,
       "side": "new",
-      "decision": "A timeout error is no longer retried when the signal of the caller has already stopped the request, while other timeouts are still retried.",
+      "decision": "A timeout error is no longer retried when the signal of the caller has already stopped the request, while other timeouts are still retried where the request allows retries.",
       "look": "Separate a deadline set by the caller from a timeout raised somewhere else. Check what the condition reads to tell them apart.",
       "limits": null,
       "license": "MIT"
@@ -179,7 +179,7 @@
       "path": "packages/ai/src/ui-message-stream/ui-message-chunks.ts",
       "line": 24,
       "side": "new",
-      "decision": "Clients with this change keep extra fields on the kinds of stream message they know and still refuse unknown kinds.",
+      "decision": "Clients with this change keep extra top-level fields on the kinds of stream message they know and still refuse unknown kinds.",
       "look": "Separate a new field on a known message from a new kind of message.",
       "limits": "The change does not help clients already shipped. An unknown kind of message still fails.",
       "license": "Apache-2.0"

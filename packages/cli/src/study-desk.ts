@@ -8,6 +8,7 @@ import {
   foldCards,
   inTimeOrder,
   isOver,
+  isUsedUp,
   ownShown,
   ownSituation,
   ownStep,
@@ -237,12 +238,21 @@ export function createStudyDesk({
     return text;
   }
 
-  async function loadOwn(shot: Snapshot, target: Target, item: StudyOwnItem): Promise<Shown> {
-    const { session, index } = target;
+  async function loadOwn(
+    shot: Snapshot,
+    target: Target,
+    item: StudyOwnItem,
+    before: OwnShown | null,
+  ): Promise<Shown> {
+    const { session, index, entry } = target;
     const { history, teaching, cards, at } = shot;
     const states = foldCards(history, teaching.gapDays);
-    const untouched = eventsOfItem(history, session, item).length === 0;
-    if (untouched && !stillOffered(item, states, at)) return unshown("changed");
+    if (entry.state === "open") {
+      const mine = new Set<RecordEvent>(eventsOfItem(history, session, item));
+      const elsewhere = history.filter(({ event }) => !mine.has(event));
+      const offered = stillOffered(item, states, at) && !isUsedUp(item, elsewhere, teaching.promptCap);
+      if (!offered) return unshown("changed");
+    }
     const found = recordHolding(shot, item);
     const ref = parseRef(item.unit);
     if (!found || !ref) return unshown("gone");
@@ -254,6 +264,7 @@ export function createStudyDesk({
     const pack = await cardPackLoader(await readCardPack(), configDir)(ref);
     const folder = resolve(found.folder);
     const anchor = item.meeting === 2 ? states.get(item.card)?.anchor : null;
+    const earlier = before ? before.situation.earlier : anchor ? await cardDesk.earlier(anchor, folder) : null;
     const situation = ownSituation({
       session,
       item,
@@ -262,7 +273,7 @@ export function createStudyDesk({
       history,
       cards,
       states,
-      earlier: anchor ? await cardDesk.earlier(anchor, folder) : null,
+      earlier,
       teaching,
     });
     return { kind: "own", item, situation, code, path: found.file.path };
@@ -290,19 +301,21 @@ export function createStudyDesk({
     return { kind: "case", item, each, card, code: held.text, headSha: held.headSha };
   }
 
-  async function load(shot: Snapshot, target: Target): Promise<Shown> {
+  async function load(shot: Snapshot, target: Target, before: Shown | null = null): Promise<Shown> {
     const { item, cause } = target.entry;
     if (cause !== null && cause !== "owner") return unshown(cause);
-    return item.kind === "own" ? loadOwn(shot, target, item) : loadCase(shot, target, item);
+    if (before?.kind === "unread") return before;
+    if (item.kind === "case") return loadCase(shot, target, item);
+    return loadOwn(shot, target, item, before?.kind === "own" ? before : null);
   }
 
-  async function reply(id: string, index: number | null): Promise<StudyReply> {
+  async function reply(id: string, index: number | null, before: Shown | null = null): Promise<StudyReply> {
     const shot = await snapshot();
     const session = find(shot, id);
     const view = viewOf(shot, session);
     if (index === null) return { view, item: null };
     const target = targetOf(session, index);
-    return { view, item: itemView(await load(shot, target), index, target.entry) };
+    return { view, item: itemView(await load(shot, target, before), index, target.entry) };
   }
 
   async function append(events: StudyEvent[]): Promise<void> {
@@ -413,7 +426,7 @@ export function createStudyDesk({
     if (!shot.teaching.teaching) throw new UserError(TEACHING_OFF);
     const shown = await load(shot, target);
     if (session.endedAt === null) await take(shot, target, shown, action);
-    return reply(session.id, action.item);
+    return reply(session.id, action.item, shown);
   }
 
   return {

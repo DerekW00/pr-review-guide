@@ -8,6 +8,7 @@ import {
   inTimeOrder,
   isCardEvent,
   layersOf,
+  markResults,
   matchAreas,
   matchCards,
   promptsOn,
@@ -15,6 +16,7 @@ import {
   reviewEvents,
   selectForUnit,
   shippedNoAnswer,
+  spentInStudy,
   type AreaMatch,
   type AskedPrompt,
   type CardAnchor,
@@ -128,6 +130,7 @@ export function createCardDesk({ run, configDir, cardsDir, now }: CardDeskOption
       const at = localIso(now());
       const today = dayOf(at);
       const states = foldCards(history, teaching.gapDays);
+      const chosen = chosenCard(history, reviewed, teaching.gapDays);
 
       const selection = selectForUnit({
         now: at,
@@ -137,7 +140,8 @@ export function createCardDesk({ run, configDir, cardsDir, now }: CardDeskOption
           depth,
           matches,
           asked,
-          chosen: chosenCard(history, reviewed, teaching.gapDays),
+          chosen,
+          chosenSpent: spentInStudy(own, chosen),
           notApplicable: own.filter((event) => event.type === "card_not_applicable"),
           opened: own.filter(isCardEvent).flatMap((event) =>
             event.type === "card_shown" && event.view === "full" ? [event.card] : [],
@@ -160,7 +164,8 @@ export function createCardDesk({ run, configDir, cardsDir, now }: CardDeskOption
       );
       const anchor = open?.meeting === 2 && !settled ? states.get(open.match.card)?.anchor : null;
       const earlier = anchor ? await earlierOf(anchor, folder) : null;
-      return { unit, own: reviewed, cards, matches, selection, states, earlier };
+      const marks = markResults(history, teaching.gapDays);
+      return { unit, own: reviewed, cards, matches, selection, states, marks, earlier };
     },
   };
 }

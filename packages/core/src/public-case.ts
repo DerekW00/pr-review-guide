@@ -25,11 +25,12 @@ export type PublicCase = z.infer<typeof PublicCase>;
 const CaseFile = z.strictObject({
   license: z.literal("CC-BY-4.0"),
   covers: textLine,
-  cases: z
-    .array(PublicCase)
-    .refine((cases) => new Set(cases.map((each) => each.id)).size === cases.length, {
-      message: "two cases have one id",
-    }),
+  cases: z.array(PublicCase).superRefine((cases, context) => {
+    const ids = cases.map(({ id }) => id);
+    const repeated = ids.findIndex((id, index) => ids.indexOf(id) !== index);
+    if (repeated < 0) return;
+    context.addIssue({ code: "custom", path: [repeated, "id"], message: "two cases have one id" });
+  }),
 });
 
 export function parseCases(json: unknown): PublicCase[] {

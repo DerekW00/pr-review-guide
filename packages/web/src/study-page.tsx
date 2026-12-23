@@ -104,7 +104,9 @@ export function StudyPage({ study }: { study: StudyApi }) {
       const reply = await study.act(action);
       setView(reply.view);
       setFailure(null);
-      if (reply.item) setScreen({ kind: "item", index: reply.item.index, item: reply.item });
+      const { view, item } = reply;
+      if (item && view.session?.over && !isSettled(item.state)) setScreen({ kind: "end" });
+      else if (item) setScreen({ kind: "item", index: item.index, item });
       return reply.view;
     } catch (error) {
       setFailure(messageOf(error));
@@ -174,6 +176,11 @@ export function StudyPage({ study }: { study: StudyApi }) {
         )}
         {item && isSettled(item.state) && <p>{showBidi(line.fact)}</p>}
         <div className="marks">
+          {item === null && !busy && (
+            <button type="button" onClick={() => void act({ action: "show", ...at })}>
+              Try again
+            </button>
+          )}
           {item && !isSettled(item.state) && !cardHasSkip(item) && (
             <button type="button" disabled={busy} onClick={() => void act({ action: "skip_item", ...at })}>
               Skip this item

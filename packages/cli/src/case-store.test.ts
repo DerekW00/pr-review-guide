@@ -47,6 +47,9 @@ describe("readCases", () => {
     expect(await refusal(JSON.stringify({ ...top, cases: [{ ...first, id: 7 }] }))).toMatch(
       /^cases file is not valid: case 1: id: /,
     );
+    expect(await refusal(JSON.stringify({ ...top, cases: [first, first] }))).toBe(
+      "cases file is not valid: case note-lookup: id: two cases have one id",
+    );
     expect(await refusal(JSON.stringify({ ...top, license: "MIT", cases: [] }))).toMatch(
       /^cases file is not valid: license: /,
     );
