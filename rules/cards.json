@@ -1,0 +1,279 @@
+{
+  "rules": [
+    {
+      "id": "errors-empty-catch",
+      "area": "errors-swallowed-failure",
+      "label": "Confirmed",
+      "reason": "A catch does nothing with the failure",
+      "exts": [
+        "ts",
+        "tsx",
+        "js",
+        "jsx",
+        "mjs",
+        "cjs"
+      ],
+      "addedLine": "\\bcatch\\s*(?:\\([^)]*\\))?\\s*\\{\\s*\\}|\\.catch\\(\\s*(?:\\(\\s*\\w*\\s*\\)|\\w+)\\s*=>\\s*(?:\\{\\s*\\}|null|undefined)\\s*\\)",
+      "skipTests": true
+    },
+    {
+      "id": "errors-catch-added",
+      "area": "errors-swallowed-failure",
+      "label": "Likely",
+      "reason": "A catch block was added",
+      "exts": [
+        "ts",
+        "tsx",
+        "js",
+        "jsx",
+        "mjs",
+        "cjs",
+        "py"
+      ],
+      "addedLine": "^\\s*\\}?\\s*catch\\s*(?:\\([^)]*\\))?\\s*\\{\\s*$|^\\s*except\\b[^:]*:",
+      "skipTests": true
+    },
+    {
+      "id": "retry-setting",
+      "area": "retry-which-errors",
+      "label": "Likely",
+      "reason": "A retry setting or retry helper was added or changed",
+      "exts": [
+        "ts",
+        "tsx",
+        "js",
+        "jsx",
+        "mjs",
+        "cjs",
+        "py",
+        "go",
+        "java",
+        "rs"
+      ],
+      "addedLine": "\\b(?:maxRetries|max_retries|retries|maxAttempts|max_attempts|retryCount|retry_count)\\s*[:=](?!=)|\\b(?:retry|withRetry|withRetries|pRetry|asyncRetry|backOff|shouldRetry|isRetryable)\\(|^\\s*@retry\\b",
+      "removedLine": "\\b(?:maxRetries|max_retries|retries|maxAttempts|max_attempts|retryCount|retry_count)\\s*[:=](?!=)|\\b(?:retry|withRetry|withRetries|pRetry|asyncRetry|backOff|shouldRetry|isRetryable)\\(|^\\s*@retry\\b",
+      "skipTests": true
+    },
+    {
+      "id": "idem-key",
+      "area": "idempotency-repeat-is-safe",
+      "label": "Confirmed",
+      "reason": "Code that names idempotency was added or removed",
+      "exts": [
+        "ts",
+        "tsx",
+        "js",
+        "jsx",
+        "mjs",
+        "cjs",
+        "py",
+        "go",
+        "java",
+        "rs",
+        "sql"
+      ],
+      "addedLine": "[Ii]dempoten|IDEMPOTEN",
+      "removedLine": "[Ii]dempoten|IDEMPOTEN"
+    },
+    {
+      "id": "idem-handler-write",
+      "area": "idempotency-repeat-is-safe",
+      "label": "Likely",
+      "reason": "A webhook, job or consumer gained a write or a send",
+      "paths": [
+        "**/{webhook,webhooks,jobs,workers,consumers,queues,subscribers}/**",
+        "**/*{webhook,Webhook,consumer,Consumer,worker,Worker}*.*"
+      ],
+      "addedLine": "\\.(?:create|createMany|insert|insertInto|save|sendMail|sendEmail|publish|enqueue|charge|capture|increment|decrement)\\(",
+      "skipTests": true
+    },
+    {
+      "id": "timeout-setting",
+      "area": "timeout-on-outbound-call",
+      "label": "Likely",
+      "reason": "A timeout or deadline was added, changed or removed",
+      "exts": [
+        "ts",
+        "tsx",
+        "js",
+        "jsx",
+        "mjs",
+        "cjs",
+        "py",
+        "go",
+        "java",
+        "rs"
+      ],
+      "addedLine": "\\b(?:timeout|timeoutMs|timeout_ms|requestTimeout|connectTimeout|connectionTimeout|socketTimeout|readTimeout|headersTimeout|bodyTimeout|deadline)\\s*[:=](?!=)(?!\\s*setTimeout\\b)|\\bAbortSignal\\.timeout\\(|\\bcontext\\.With(?:Timeout|Deadline)\\(",
+      "removedLine": "\\b(?:timeout|timeoutMs|timeout_ms|requestTimeout|connectTimeout|connectionTimeout|socketTimeout|readTimeout|headersTimeout|bodyTimeout|deadline)\\s*[:=](?!=)(?!\\s*setTimeout\\b)|\\bAbortSignal\\.timeout\\(|\\bcontext\\.With(?:Timeout|Deadline)\\(",
+      "skipTests": true
+    },
+    {
+      "id": "migration-breaking-sql",
+      "area": "migration-old-code-still-runs",
+      "label": "Confirmed",
+      "reason": "A migration drops, renames, retypes or constrains something that deployed code may use",
+      "exts": [
+        "sql"
+      ],
+      "addedLine": "\\b(?:DROP|drop)\\s+(?:TABLE|table|COLUMN|column)\\b|\\b(?:RENAME|rename)\\s+(?:TO|to|COLUMN|column)\\b|\\b(?:SET|set)\\s+(?:NOT|not)\\s+(?:NULL|null)\\b|\\b(?:ALTER|alter)\\s+(?:COLUMN|column)\\s+\\S+\\s+(?:(?:SET|set)\\s+(?:DATA|data)\\s+)?(?:TYPE|type)\\b"
+    },
+    {
+      "id": "migration-breaking-code",
+      "area": "migration-old-code-still-runs",
+      "label": "Likely",
+      "reason": "Migration code drops or renames a column or table",
+      "exts": [
+        "ts",
+        "js",
+        "mjs",
+        "cjs",
+        "py"
+      ],
+      "addedLine": "\\.(?:dropColumn|dropColumns|dropTable|renameColumn|renameTable)\\(|\\bop\\.(?:drop_column|drop_table|rename_table)\\(",
+      "skipTests": true
+    },
+    {
+      "id": "authz-filter-removed",
+      "area": "authz-which-rows",
+      "label": "Likely",
+      "reason": "A line with a tenant or owner condition was removed or changed",
+      "exts": [
+        "ts",
+        "tsx",
+        "js",
+        "jsx",
+        "mjs",
+        "cjs",
+        "py",
+        "go",
+        "java",
+        "rs",
+        "sql"
+      ],
+      "removedLine": "\\b(?:tenantId|tenant_id|orgId|org_id|organizationId|organization_id|workspaceId|workspace_id|ownerId|owner_id)\\b",
+      "skipTests": true
+    },
+    {
+      "id": "authz-query-in-handler",
+      "area": "authz-which-rows",
+      "label": "Likely",
+      "reason": "A request handler gained a query by id or filter",
+      "paths": [
+        "**/{routes,api,handlers,controllers,resolvers,trpc}/**"
+      ],
+      "addedLine": "\\.(?:findUnique|findUniqueOrThrow|findFirst|findFirstOrThrow|findMany|findById|findOne|findByPk|updateMany|deleteMany)\\(",
+      "skipTests": true
+    },
+    {
+      "id": "locks-blocking-ddl",
+      "area": "schema-lock-blocks-writes",
+      "label": "Likely",
+      "reason": "A schema statement may hold a blocking lock while it scans or rewrites the table",
+      "exts": [
+        "sql"
+      ],
+      "addedLine": "\\b(?:CREATE|create)\\s+(?:(?:UNIQUE|unique)\\s+)?(?:INDEX|index)\\s+(?!\\s*(?:CONCURRENTLY|concurrently)\\b)|\\b(?:ADD|add)\\s+(?:CONSTRAINT|constraint)\\b(?!.*(?:NOT\\s+VALID|not\\s+valid))|\\b(?:SET|set)\\s+(?:NOT|not)\\s+(?:NULL|null)\\b|\\b(?:ALTER|alter)\\s+(?:COLUMN|column)\\s+\\S+\\s+(?:(?:SET|set)\\s+(?:DATA|data)\\s+)?(?:TYPE|type)\\b"
+    },
+    {
+      "id": "race-transaction-or-lock",
+      "area": "race-check-then-write",
+      "label": "Likely",
+      "reason": "A transaction, isolation level or row lock was added, changed or removed",
+      "addedLine": "\\$transaction\\(|\\.transaction\\(|\\bisolationLevel\\b|\\.forUpdate\\(|\\bwith_for_update\\(|\\bselect_for_update\\(|\\btransaction\\.atomic\\b|\\bBeginTx\\(|\\b(?:FOR|for)\\s+(?:UPDATE|update|SHARE|share)\\b|\\b(?:SERIALIZABLE|serializable)\\b",
+      "removedLine": "\\$transaction\\(|\\.transaction\\(|\\bisolationLevel\\b|\\.forUpdate\\(|\\bwith_for_update\\(|\\bselect_for_update\\(|\\btransaction\\.atomic\\b|\\bBeginTx\\(|\\b(?:FOR|for)\\s+(?:UPDATE|update|SHARE|share)\\b|\\b(?:SERIALIZABLE|serializable)\\b",
+      "skipTests": true
+    },
+    {
+      "id": "compat-contract-file",
+      "area": "compat-old-readers-and-writers",
+      "label": "Likely",
+      "reason": "An API or message contract file changed",
+      "paths": [
+        "**/{openapi,swagger}.{yaml,yml,json}",
+        "**/*.{proto,graphql,avsc}"
+      ]
+    },
+    {
+      "id": "compat-export-removed",
+      "area": "compat-old-readers-and-writers",
+      "label": "Likely",
+      "reason": "An export was removed or changed in an index file",
+      "paths": [
+        "**/index.{ts,js}"
+      ],
+      "removedLine": "^\\s*export\\b"
+    },
+    {
+      "id": "rollout-flag",
+      "area": "rollout-how-to-stop",
+      "label": "Likely",
+      "reason": "A feature flag check was added, changed or removed",
+      "exts": [
+        "ts",
+        "tsx",
+        "js",
+        "jsx",
+        "mjs",
+        "cjs",
+        "py",
+        "go",
+        "java",
+        "rs"
+      ],
+      "addedLine": "\\b(?:isFeatureEnabled|is_feature_enabled|getFeatureFlag|useFeatureFlag\\w*|useFlags?|boolVariation|stringVariation)\\(|\\b(?:featureFlags?|feature_flags?)\\.\\w+",
+      "removedLine": "\\b(?:isFeatureEnabled|is_feature_enabled|getFeatureFlag|useFeatureFlag\\w*|useFlags?|boolVariation|stringVariation)\\(|\\b(?:featureFlags?|feature_flags?)\\.\\w+",
+      "skipTests": true
+    },
+    {
+      "id": "evals-prompt-file",
+      "area": "evals-evidence-for-prompt-change",
+      "label": "Likely",
+      "reason": "A prompt file changed",
+      "paths": [
+        "**/{prompts,prompt_templates}/**",
+        "**/*.prompt.*",
+        "**/*{_prompt,-prompt,Prompt,_prompts,-prompts,Prompts}.{ts,js,py,md,txt,yaml,yml,json}"
+      ]
+    },
+    {
+      "id": "evals-tool-schema",
+      "area": "evals-evidence-for-prompt-change",
+      "label": "Likely",
+      "reason": "A system prompt or tool schema was added, changed or removed",
+      "exts": [
+        "ts",
+        "tsx",
+        "js",
+        "mjs",
+        "py"
+      ],
+      "addedLine": "\\b(?:systemPrompt|system_prompt|SYSTEM_PROMPT|inputSchema|input_schema|toolChoice|tool_choice)\\b",
+      "removedLine": "\\b(?:systemPrompt|system_prompt|SYSTEM_PROMPT|inputSchema|input_schema|toolChoice|tool_choice)\\b",
+      "skipTests": true
+    },
+    {
+      "id": "test-weak-assert-js",
+      "area": "test-what-would-fail",
+      "label": "Likely",
+      "reason": "An added assertion passes for many wrong results",
+      "paths": [
+        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}",
+        "**/__tests__/**"
+      ],
+      "addedLine": "\\.(?:toBeDefined|toBeTruthy|toBeFalsy|toMatchSnapshot|toHaveBeenCalled)\\(\\s*\\)|\\.not\\.toThrow\\(\\s*\\)"
+    },
+    {
+      "id": "test-weak-assert-py",
+      "area": "test-what-would-fail",
+      "label": "Likely",
+      "reason": "An added assertion passes for many wrong results",
+      "paths": [
+        "**/test_*.py",
+        "**/*_test.py",
+        "**/tests/**/*.py"
+      ],
+      "addedLine": "^\\s*assert\\s+[\\w.]+(?:\\s+is\\s+not\\s+None)?\\s*$|\\.assert_called\\(\\s*\\)"
+    }
+  ]
+}
