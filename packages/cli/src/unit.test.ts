@@ -250,6 +250,60 @@ describe("act", () => {
     ]);
   });
 
+  function markFile(hunks: readonly HunkView[], value: "explained" | "gap" | "skip" | "not_applicable"): UnitAction {
+    return { action: "mark_parts", parts: hunks.map((hunk) => hunk.part), mark: value };
+  }
+
+  it.each([
+    ["explained", "explained", { type: "self_marked", result: "explained" }],
+    ["gap", "gap", { type: "self_marked", result: "gap" }],
+    ["skip", "skipped", { type: "skipped" }],
+    ["not_applicable", "not_applicable", { type: "not_applicable" }],
+  ] as const)("records the mark %s of several hunks as one event each", async (value, status, event) => {
+    const bench = workbench();
+    const hunks = hunksOf(await bench.unit(TOP)).slice(0, 3);
+    const after = await bench.act(TOP, markFile(hunks, value));
+    expect(hunksOf(after).map((hunk) => hunk.status)).toEqual(
+      hunksOf(after).map((_, index) => (index < 3 ? status : "open")),
+    );
+    expect(events()).toEqual(
+      hunks.map((hunk) => ({
+        ...event,
+        ...hunk.part,
+        unit: UNIT,
+        commit: prs.find((pr) => pr.ref.number === hunk.part.pr)?.headSha,
+        range: hunk.newRange,
+        at: expect.any(String),
+      })),
+    );
+  });
+
+  it("writes no mark of several when one of the hunks already has one", async () => {
+    const bench = workbench();
+    const hunks = hunksOf(await bench.unit(TOP)).slice(0, 3);
+    await bench.act(TOP, mark(hunks[1]!, "skip"));
+    const before = text();
+    await expect(bench.act(TOP, markFile(hunks, "explained"))).rejects.toMatchObject({
+      name: "UserError",
+      message: "One of these hunks already has a mark, so none was changed. Reload the page.",
+    });
+    expect(text()).toBe(before);
+  });
+
+  it("writes no mark of several when one of the hunks changed on GitHub", async () => {
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    const kept = hunkIn(view, 13094, "sign.ts");
+    const changed = hunkIn(view, 13095, "jwt.test.ts");
+    await bench.act(TOP, { action: "opened" });
+    const before = text();
+    push(13095, changedPatch, "jwt.test.ts");
+    await expect(bench.act(TOP, markFile([kept, changed], "explained"))).rejects.toThrow(
+      "This part changed on GitHub. Reload the page.",
+    );
+    expect(text()).toBe(before);
+  });
+
   it("refuses can_explain with a hunk left and names it", async () => {
     const bench = workbench();
     const view = await bench.unit(TOP);
@@ -418,12 +472,22 @@ describe("act", () => {
   });
 });
 
+const PART = { pr: 7, path: "src/a.ts", contentHash: "0123456789abcdef", occurrence: 0 };
+
 describe("UnitAction", () => {
+  it("takes one mark for several parts", () => {
+    const parts = [PART, { ...PART, occurrence: 1 }];
+    expect(UnitAction.safeParse({ action: "mark_parts", parts, mark: "gap" }).success).toBe(true);
+  });
+
   it.each([
     { action: "override", depth: "Skim", reason: "  " },
     { action: "override", depth: "Skim", reason: "two\nlines" },
     { action: "opened", commit: "abc" },
     { action: "merge" },
+    { action: "mark_parts", parts: [], mark: "gap" },
+    { action: "mark_parts", parts: [PART, PART], mark: "gap" },
+    { action: "mark_parts", parts: [PART], mark: "open" },
   ])("rejects %j", (action) => {
     expect(UnitAction.safeParse(action).success).toBe(false);
   });

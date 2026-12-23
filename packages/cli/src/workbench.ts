@@ -45,6 +45,7 @@ import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./un
 
 const QUEUE_PRS = 100;
 const PART_CHANGED = "This part changed on GitHub. Reload the page.";
+const ALREADY_MARKED = "One of these hunks already has a mark, so none was changed. Reload the page.";
 const STEP_REFUSED = "This card cannot take that step now. Reload the page.";
 const NO_MODEL_ORDER = "The model order is not available. Reload the page.";
 
@@ -170,6 +171,27 @@ function unshown(
     .map(({ part, newRange }) => ({ type: "stop_shown", at, unit, commit: layer.commit, ...part, range: newRange }));
 }
 
+type Mark = Extract<UnitAction, { action: "mark" }>["mark"];
+
+function hunkAt(view: UnitView, part: PartKey): { layer: LayerView; hunk: HunkView } {
+  const layer = view.layers.find((each) => each.ref.number === part.pr);
+  const hunk = layer?.stops.flatMap((stop) => stop.hunks).find((each) => samePart(each.part, part));
+  if (!layer || !hunk) throw new UserError(PART_CHANGED);
+  return { layer, hunk };
+}
+
+function markEvent(
+  { layer, hunk }: { layer: LayerView; hunk: HunkView },
+  mark: Mark,
+  unit: string,
+  at: string,
+): RecordEvent {
+  const fields = { at, unit, commit: layer.commit, ...hunk.part, range: hunk.newRange };
+  if (mark === "skip") return { type: "skipped", ...fields };
+  if (mark === "not_applicable") return { type: "not_applicable", ...fields };
+  return { type: "self_marked", ...fields, result: mark };
+}
+
 function newEvents(
   action: UnitAction,
   triaged: TriagedUnit,
@@ -203,14 +225,12 @@ function newEvents(
         return unshown(layer, hunks, events, unit, at);
       });
     }
-    case "mark": {
-      const layer = view.layers.find((each) => each.ref.number === action.part.pr);
-      const hunk = layer?.stops.flatMap((stop) => stop.hunks).find((each) => samePart(each.part, action.part));
-      if (!layer || !hunk) throw new UserError(PART_CHANGED);
-      const fields = { at, unit, commit: layer.commit, ...hunk.part, range: hunk.newRange };
-      if (action.mark === "skip") return [{ type: "skipped", ...fields }];
-      if (action.mark === "not_applicable") return [{ type: "not_applicable", ...fields }];
-      return [{ type: "self_marked", ...fields, result: action.mark }];
+    case "mark":
+      return [markEvent(hunkAt(view, action.part), action.mark, unit, at)];
+    case "mark_parts": {
+      const found = action.parts.map((part) => hunkAt(view, part));
+      if (found.some(({ hunk }) => hunk.status !== "open")) throw new UserError(ALREADY_MARKED);
+      return found.map((each) => markEvent(each, action.mark, unit, at));
     }
     case "override":
       return [
@@ -299,8 +319,16 @@ export function createWorkbench({
   }
 
   async function pushedSince(loaded: LoadedUnit, action: UnitAction): Promise<boolean> {
-    if (action.action !== "mark" && action.action !== "close") return false;
-    return movedSince(loaded, (pr) => action.action === "close" || pr === action.part.pr);
+    switch (action.action) {
+      case "close":
+        return movedSince(loaded, () => true);
+      case "mark":
+        return movedSince(loaded, (pr) => pr === action.part.pr);
+      case "mark_parts":
+        return movedSince(loaded, (pr) => action.parts.some((part) => part.pr === pr));
+      default:
+        return false;
+    }
   }
 
   function situationOf({ triaged, threads }: LoadedUnit, history: readonly RecordEvent[], dir: string) {

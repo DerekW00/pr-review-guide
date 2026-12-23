@@ -1,8 +1,9 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { open, type FileHandle } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { RecordEvent } from "@prg/core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { UserError } from "./errors.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage } from "./record-store.js";
 
@@ -52,6 +53,21 @@ describe("appendEvents", () => {
     writeFileSync(path, "cut");
     await appendEvents(path, [first]);
     expect(readFileSync(path, "utf8")).toBe(`cut\n${line}\n`);
+  });
+
+  it("takes back a part of the lines when the write fails", async () => {
+    const path = join(root, "r.jsonl");
+    writeFileSync(path, "cut");
+    const handle = await open(path, "a+");
+    const methods = Object.getPrototypeOf(handle) as FileHandle;
+    await handle.close();
+    const failing = vi.spyOn(methods, "appendFile").mockImplementation(async function (this: FileHandle, data) {
+      await this.write(String(data).slice(0, line.length + 10));
+      throw new Error("disk full");
+    });
+    await expect(appendEvents(path, [first, first])).rejects.toThrow("disk full");
+    failing.mockRestore();
+    expect(readFileSync(path, "utf8")).toBe("cut");
   });
 
   it("writes nothing that the record cannot hold", async () => {

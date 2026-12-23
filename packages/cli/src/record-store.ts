@@ -80,7 +80,12 @@ export async function appendEvents(path: string, events: readonly RecordEvent[])
     const { size } = await file.stat();
     const last = Buffer.from("\n");
     if (size > 0) await file.read(last, 0, 1, size - 1);
-    await file.appendFile(last.toString() === "\n" ? lines : `\n${lines}`);
+    try {
+      await file.appendFile(last.toString() === "\n" ? lines : `\n${lines}`);
+    } catch (error) {
+      await file.truncate(size);
+      throw error;
+    }
   } finally {
     await file.close();
   }
