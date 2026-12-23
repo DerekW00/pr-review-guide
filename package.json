@@ -6,9 +6,10 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --project node --project web",
     "typecheck": "tsc -b",
-    "prg": "tsc -b && node packages/cli/dist/main.js"
+    "build": "pnpm -s --filter @prg/web build && tsc -b",
+    "prg": "pnpm -s build && node packages/cli/dist/main.js"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
