@@ -57,7 +57,9 @@ describe("RecordEvent", () => {
   });
 
   it("has no field that can hold code", () => {
-    const keys = RecordEvent.options.flatMap((option) => Object.keys(option.shape));
+    const keys = RecordEvent.options
+      .flatMap((option): object[] => ("shape" in option ? [option.shape] : option.options.map((each) => each.shape)))
+      .flatMap((shape) => Object.keys(shape));
     for (const forbidden of ["patch", "code", "diff", "lines"]) {
       expect(keys).not.toContain(forbidden);
     }

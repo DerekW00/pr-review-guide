@@ -1,8 +1,8 @@
 import { END_STATE_LABELS } from "./labels.js";
-import type { RecordEvent } from "./record.js";
+import { isCardEvent, type CardEvent, type RecordEvent } from "./record.js";
 import { plainLine } from "./text.js";
 
-type PartEvent = Extract<RecordEvent, { contentHash: string }>;
+type PartEvent = Extract<Exclude<RecordEvent, CardEvent>, { contentHash: string }>;
 
 function escaped(text: string): string {
   return plainLine(text).replace(/[\\`*_{}[\]()<>#+\-.!|~&]/g, "\\$&");
@@ -49,7 +49,44 @@ function partLine(events: readonly [PartEvent, ...PartEvent[]]): string {
   return `- #${pr} ${codeSpan(path)} lines ${range.start}-${end}: ${history}`;
 }
 
-function unitLine(event: Exclude<RecordEvent, PartEvent>): string {
+function promptSubject(event: Extract<CardEvent, { prompt: "area" | "card" }>): string {
+  return event.prompt === "area" ? `area ${codeSpan(event.area)}` : `card ${codeSpan(event.card)}, meeting ${event.meeting},`;
+}
+
+function ownerLines(words: string): string {
+  return words
+    .split(/\r\n|\r|\n/)
+    .filter((line) => line.trim() !== "")
+    .map(escaped)
+    .join(" / ");
+}
+
+function cardLine(event: CardEvent): string {
+  switch (event.type) {
+    case "card_matched":
+      return `- Matched card ${codeSpan(event.card)} by rule ${codeSpan(event.rule)} (${event.label}) ${when(event)}`;
+    case "card_shown":
+      return `- Showed card ${codeSpan(event.card)}, meeting ${event.meeting}, view ${event.view}, ${when(event)}`;
+    case "card_guessed":
+      return `- Guess on card ${codeSpan(event.card)} ${when(event)}: ${escaped(event.words)}`;
+    case "prompt_offered":
+      return `- Asked about ${promptSubject(event)} ${when(event)}`;
+    case "prompt_answered":
+      return `- Answer on ${promptSubject(event)} ${when(event)}: ${ownerLines(event.words)}`;
+    case "prompt_skipped":
+      return `- Skipped the question on ${promptSubject(event)} ${when(event)}`;
+    case "card_self_marked": {
+      const points = Object.entries(event.points)
+        .map(([point, ticked]) => `${escaped(point)} ${ticked ? "yes" : "no"}`)
+        .join(", ");
+      return `- Self-marked card ${codeSpan(event.card)}, meeting ${event.meeting}, ${when(event)}: ${points}`;
+    }
+    case "card_not_applicable":
+      return `- Marked card ${codeSpan(event.card)} not applicable for rule ${codeSpan(event.rule)} ${when(event)}`;
+  }
+}
+
+function unitLine(event: Exclude<RecordEvent, PartEvent | CardEvent>): string {
   switch (event.type) {
     case "unit_opened":
       return `- Opened ${when(event)}`;
@@ -60,10 +97,20 @@ function unitLine(event: Exclude<RecordEvent, PartEvent>): string {
   }
 }
 
+function cardSection(events: readonly CardEvent[]): string[] {
+  if (events.every((event) => event.type === "card_matched")) return [];
+  return ["## Cards", "", ...events.map(cardLine), ""];
+}
+
 export function renderRecordPage(events: readonly RecordEvent[]): string {
   const history: string[] = [];
   const parts = new Map<string, [PartEvent, ...PartEvent[]]>();
+  const cards: CardEvent[] = [];
   for (const event of events) {
+    if (isCardEvent(event)) {
+      cards.push(event);
+      continue;
+    }
     if (!("contentHash" in event)) {
       history.push(unitLine(event));
       continue;
@@ -85,5 +132,6 @@ export function renderRecordPage(events: readonly RecordEvent[]): string {
     "",
     ...[...parts.values()].map(partLine),
     "",
+    ...cardSection(cards),
   ].join("\n");
 }

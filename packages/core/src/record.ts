@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   DEPTHS,
   END_STATES,
+  MATCH_LABELS,
   type ContentHash,
   type Depth,
   type EndState,
@@ -26,6 +27,8 @@ const partKeyFields = {
 };
 
 export const overrideReason = z.string().regex(/^.*\S.*$/);
+export const ownerWords = z.string().regex(/\S/).max(4000);
+export const guessWords = overrideReason.max(500);
 
 export const PartKey = z.strictObject(partKeyFields);
 export type PartKey = z.infer<typeof PartKey>;
@@ -42,11 +45,74 @@ function partEvent<const Type extends string>(type: Type) {
 
 const Skipped = partEvent("skipped");
 
+export const CARD_EVENT_TYPES = [
+  "card_matched",
+  "card_shown",
+  "card_guessed",
+  "prompt_offered",
+  "prompt_answered",
+  "prompt_skipped",
+  "card_self_marked",
+  "card_not_applicable",
+] as const;
+
+const nameField = z.string().min(1);
+const cardVersion = z.number().int().positive();
+const meeting = z.literal([1, 2, 3]);
+
+const EarlierRef = z.strictObject({
+  unit: nameField,
+  commit: nameField,
+  ...partKeyFields,
+  range: partFields.range,
+});
+
+function cardEvent<const Type extends string, Extra extends z.core.$ZodLooseShape>(type: Type, extra: Extra) {
+  return z.strictObject({ type: z.literal(type), ...partFields, ...extra });
+}
+
+function promptEvent<const Type extends string, Extra extends z.core.$ZodLooseShape>(type: Type, extra: Extra) {
+  return z.discriminatedUnion("prompt", [
+    z.strictObject({ type: z.literal(type), ...partFields, prompt: z.literal("area"), area: nameField, ...extra }),
+    z.strictObject({
+      type: z.literal(type),
+      ...partFields,
+      prompt: z.literal("card"),
+      card: nameField,
+      meeting,
+      ...extra,
+    }),
+  ]);
+}
+
 export const RecordEvent = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("unit_opened"), ...unitFields, prs: unitPrs }),
   partEvent("stop_shown"),
-  partEvent("card_shown"),
-  partEvent("prompt_offered"),
+  cardEvent("card_matched", { card: nameField, rule: nameField, label: z.enum(["Confirmed", "Likely"]) }),
+  cardEvent("card_shown", {
+    card: nameField,
+    cardVersion,
+    rule: nameField,
+    label: z.enum(MATCH_LABELS),
+    meeting,
+    view: z.enum(["glance", "full", "compare", "closed"]),
+    why: z.enum(["due", "shipped", "new", "owner"]),
+  }),
+  cardEvent("card_guessed", { card: nameField, words: guessWords }),
+  promptEvent("prompt_offered", {}),
+  promptEvent("prompt_answered", {
+    words: ownerWords,
+    earlier: EarlierRef.nullable(),
+    earlierMissing: z.enum(["commit_gone", "other_folder"]).nullable(),
+  }),
+  promptEvent("prompt_skipped", {}),
+  cardEvent("card_self_marked", {
+    card: nameField,
+    cardVersion,
+    meeting,
+    points: z.record(nameField, z.boolean()),
+  }),
+  cardEvent("card_not_applicable", { card: nameField, rule: nameField }),
   partEvent("answered"),
   z.strictObject({ type: z.literal("self_marked"), ...partFields, result: z.enum(["explained", "gap"]) }),
   Skipped,
@@ -68,7 +134,21 @@ export const RecordEvent = z.discriminatedUnion("type", [
 ]);
 export type RecordEvent = z.infer<typeof RecordEvent>;
 
-type PartEvent = Extract<RecordEvent, { contentHash: ContentHash }>;
+export type CardEvent = Extract<RecordEvent, { type: (typeof CARD_EVENT_TYPES)[number] }>;
+export type CardMeeting = CardShown["meeting"];
+export type CardShownView = CardShown["view"];
+export type CardWhy = CardShown["why"];
+export type EarlierRef = z.infer<typeof EarlierRef>;
+export type EarlierMissing = NonNullable<Extract<CardEvent, { type: "prompt_answered" }>["earlierMissing"]>;
+
+type CardShown = Extract<CardEvent, { type: "card_shown" }>;
+type PartEvent = Extract<Exclude<RecordEvent, CardEvent>, { contentHash: ContentHash }>;
+
+const cardEventTypes: ReadonlySet<string> = new Set(CARD_EVENT_TYPES);
+
+export function isCardEvent(event: RecordEvent): event is CardEvent {
+  return cardEventTypes.has(event.type);
+}
 
 export interface RecordedPart extends PartKey {
   readonly range: LineRange;
@@ -117,6 +197,7 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
   let closedWith = new Set<string>();
 
   for (const event of events) {
+    if (isCardEvent(event)) continue;
     if (event.type === "unit_closed") {
       closedAs = event.endState;
       closedWith = new Set(event.parts.map(keyText));
@@ -176,7 +257,7 @@ export function partStatus(events: readonly RecordEvent[], part: PartKey): PartS
   const wanted = keyText(part);
   let status: PartStatus = "open";
   for (const event of events) {
-    if (!("contentHash" in event) || keyText(event) !== wanted) continue;
+    if (isCardEvent(event) || !("contentHash" in event) || keyText(event) !== wanted) continue;
     if (event.type === "not_applicable") status = "not_applicable";
     else if (decides(event)) status = explains(event) ? "explained" : "gap";
     else if (event.type === "skipped" && status === "open") status = "skipped";
