@@ -26,6 +26,14 @@ export default defineConfig({
           setupFiles: ["packages/web/src/test-setup.ts"],
         },
       },
+      {
+        extends: true,
+        test: {
+          name: "e2e",
+          include: ["packages/cli/src/**/*.e2e.ts"],
+          testTimeout: 60_000,
+        },
+      },
     ],
   },
 });

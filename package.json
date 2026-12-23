@@ -7,6 +7,7 @@
   },
   "scripts": {
     "test": "vitest run --project node --project web",
+    "e2e": "pnpm -s build && vitest run --project e2e",
     "typecheck": "tsc -b",
     "build": "pnpm -s --filter @prg/web build && tsc -b",
     "prg": "pnpm -s build && node packages/cli/dist/main.js"
