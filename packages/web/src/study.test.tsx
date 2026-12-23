@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { QueueView, StudyAction } from "@prg/core";
+import type { QueueView, StudyAction, UnitView } from "@prg/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Api } from "./api.js";
 import { App } from "./app.js";
@@ -140,7 +142,7 @@ describe("createStudyApi", () => {
 });
 
 describe("the start screen", () => {
-  it("lists the planned items and sends nothing before the button", async () => {
+  it("lists the planned items, gives waiting cards a heading, and sends nothing before the button", async () => {
     const { study, sent } = scripted({ ...startView, waiting: ["A card. Due since 2026-12-20."] });
     open(study);
     expect(await screen.findByText("Up to 2 items, about 10 minutes.")).toBeDefined();
@@ -149,6 +151,7 @@ describe("the start screen", () => {
       expect(screen.getByText(line.place)).toBeDefined();
       expect(screen.getByText(line.reason)).toBeDefined();
     }
+    expect(screen.getByRole("heading", { name: "Waiting" })).toBeDefined();
     expect(screen.getByText("A card. Due since 2026-12-20.")).toBeDefined();
     expect(button("Start the session")).toBeDefined();
     expect(sent).toEqual([]);
@@ -166,9 +169,27 @@ describe("the start screen", () => {
     noVerdict();
   });
 
-  it("shows a failed load", async () => {
-    open({ ...scripted(startView).study, view: () => Promise.reject(new Error("the study log is broken")) });
+  it("shows a failed load with Try again and Dismiss, and names a stopped server", async () => {
+    let calls = 0;
+    const study: StudyApi = {
+      ...scripted(startView).study,
+      view: () => {
+        calls++;
+        if (calls === 1) return Promise.reject(new Error("the study log is broken"));
+        if (calls === 2) return Promise.reject(new TypeError("Failed to fetch"));
+        return Promise.resolve(startView);
+      },
+    };
+    const user = open(study);
     expect((await screen.findByRole("alert")).textContent).toBe("the study log is broken");
+    await user.click(button("Dismiss"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(button("Try again"));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The prg server does not answer. Start it again with prg open.",
+    );
+    await user.click(button("Try again"));
+    expect(await screen.findByRole("button", { name: "Start the session" })).toBeDefined();
   });
 });
 
@@ -315,17 +336,46 @@ describe("a session", () => {
     expect(sent).toEqual([show, show]);
   });
 
-  it("can be ended from any item", async () => {
+  it("asks once more before ending when items remain, and can be cancelled or confirmed", async () => {
     const over = running([itemLine(ownLine), itemLine(caseLine)], true, [caseLine]);
     const { study, sent } = scripted(two, [reply(two, ownItem()), reply(over), reply(two), reply(two, ownItem())]);
     const user = open(study);
     await screen.findByRole("textbox", { name: QUESTION });
     await user.click(button("End the session"));
+    expect(sent.map((action) => action.action)).toEqual(["show"]);
+    expect(button("End the session now")).toBeDefined();
+    await user.click(button("Keep studying"));
+    expect(noButton("End the session now")).toBeNull();
+
+    await user.click(button("End the session"));
+    await user.click(button("End the session now"));
     expect(await heading("What was done")).toBeDefined();
     expect(screen.getAllByText("Not reached.")).toHaveLength(2);
     await user.click(button("Start another session"));
     expect(await screen.findByRole("textbox", { name: QUESTION })).toBeDefined();
     expect(sent.map((action) => action.action)).toEqual(["show", "end", "start", "show"]);
+  });
+
+  it("ends directly without asking again when no items remain and no draft has text", async () => {
+    const allSettled = running([itemLine(ownLine, "done", DONE), itemLine(caseLine, "done", DONE)]);
+    const over = running([itemLine(ownLine, "done", DONE), itemLine(caseLine, "done", DONE)], true);
+    const { study, sent } = scripted(two, [
+      reply(allSettled, ownItem({ state: "marked", points: cardText.points }, "done")),
+      reply(over),
+    ]);
+    const user = open(study);
+    await screen.findByRole("button", { name: "End the session" });
+    await user.click(button("End the session"));
+    expect(await heading("What was done")).toBeDefined();
+    expect(sent.map((action) => action.action)).toEqual(["show", "end"]);
+  });
+
+  it("mentions unsaved text when ending with a non-empty draft", async () => {
+    const { study } = scripted(two, [reply(two, ownItem())]);
+    const user = open(study);
+    await user.type(await screen.findByRole("textbox", { name: QUESTION }), "draft note");
+    await user.click(button("End the session"));
+    expect(screen.getByText(/unsaved text/)).toBeDefined();
   });
 
   it("shows what was done when the session of today is over", async () => {
@@ -342,22 +392,124 @@ describe("a session", () => {
     expect(sent).toEqual([]);
   });
 
-  it("keeps the typed words and shows the alert when a step is refused", async () => {
+  it("keeps the typed words, keeps focus on the control, and shows a dismissible alert when a step is refused", async () => {
     const message = "This item cannot take that step now. Reload the page.";
     const { study } = scripted(two, [reply(two, ownItem()), new Error(message)]);
     const user = open(study);
     await user.type(await screen.findByRole("textbox", { name: QUESTION }), "kept words");
-    await user.click(button("Save the answer"));
+    const save = button("Save the answer");
+    await user.click(save);
     expect((await screen.findByRole("alert")).textContent).toBe(message);
     expect(field(QUESTION).value).toBe("kept words");
+    expect(document.activeElement).toBe(save);
+    await user.click(button("Dismiss"));
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("disables the buttons while a call runs", async () => {
-    const { study } = scripted(two, [reply(two, ownItem()), new Promise(() => {})]);
+  it("marks only the acting button as Saving…, uses aria-disabled, ignores repeat clicks, and makes the field readOnly", async () => {
+    const { study, sent } = scripted(two, [reply(two, ownItem()), new Promise(() => {})]);
     const user = open(study);
-    await user.type(await screen.findByRole("textbox", { name: QUESTION }), "words");
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: QUESTION });
+    await user.type(box, "words");
     await user.click(button("Save the answer"));
-    for (const each of screen.getAllByRole<HTMLButtonElement>("button")) expect(each.disabled).toBe(true);
+    const acting = button("Saving…");
+    expect(acting.disabled).toBe(false);
+    expect(acting.getAttribute("aria-disabled")).toBe("true");
+    expect(document.activeElement).toBe(acting);
+    expect(box.readOnly).toBe(true);
+    await user.type(box, " more");
+    expect(box.value).toBe("words");
+    await user.click(acting);
+    expect(sent).toHaveLength(2);
+    expect(button("End the session").getAttribute("aria-disabled")).toBe("true");
+    for (const each of screen.getAllByRole<HTMLButtonElement>("button")) {
+      expect(each.disabled || each.getAttribute("aria-disabled") === "true").toBe(true);
+    }
+  });
+
+  it("moves focus to the replacement heading or result when a control disappears", async () => {
+    const answered = ownItem({ state: "answered", points: cardText.points }, "answered");
+    const opened = ownItem({ state: "answered", points: cardText.points, full: cardText }, "answered");
+    const marked = ownItem({ state: "marked", points: cardText.points, full: cardText }, "done");
+    const { study } = scripted(two, [
+      reply(two, ownItem()),
+      reply(running([itemLine(ownLine, "answered"), itemLine(caseLine)]), answered),
+      reply(running([itemLine(ownLine, "answered"), itemLine(caseLine)]), opened),
+      reply(firstDone, marked),
+    ]);
+    const user = open(study);
+    await user.type(await screen.findByRole("textbox", { name: QUESTION }), "both lose it");
+    await user.click(button("Save the answer"));
+    const pointsGroup = await screen.findByRole("group", { name: "Which points did your answer cover?" });
+    await waitFor(() => expect(document.activeElement).toBe(pointsGroup));
+
+    await user.click(button("Open the card"));
+    const problemHeading = await screen.findByRole("heading", { name: "Problem and solution" });
+    await waitFor(() => expect(document.activeElement).toBe(problemHeading));
+
+    await user.click(button("Save the points"));
+    const fact = await screen.findByText(DONE);
+    await waitFor(() => expect(document.activeElement).toBe(fact));
+  });
+
+  it("keeps points checkboxes unchanged and shows Saving… only on Save the points while saving", async () => {
+    const { study, sent } = scripted(firstDone, [
+      reply(firstDone, caseItem({ reveal }, "answered")),
+      new Promise(() => {}),
+    ]);
+    const user = open(study);
+    await screen.findByRole("button", { name: "Save the points" });
+    const [firstBox] = boxes();
+    if (!firstBox) throw new Error("a checkbox is expected");
+    await user.click(firstBox);
+    expect(firstBox.checked).toBe(true);
+
+    await user.click(button("Save the points"));
+    const saving = button("Saving…");
+    expect(saving.getAttribute("aria-disabled")).toBe("true");
+    expect(saving.disabled).toBe(false);
+    expect(firstBox.getAttribute("aria-disabled")).toBe("true");
+    await user.click(firstBox);
+    expect(firstBox.checked).toBe(true);
+    await user.click(saving);
+    expect(sent).toHaveLength(2);
+    expect(button("Skip this item").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("moves focus to the fact when an item is skipped or a case answer is saved", async () => {
+    const skipped = running([itemLine(ownLine, "done", DONE), itemLine(caseLine, "skipped", "Skipped.")], true);
+    const { study } = scripted(firstDone, [
+      reply(firstDone, caseItem()),
+      reply(firstDone, caseItem({ reveal }, "answered")),
+      reply(skipped, caseItem({ reveal }, "skipped")),
+    ]);
+    const user = open(study);
+    await user.type(await screen.findByRole("textbox", { name: CASE_QUESTION }), "any answer");
+    await user.click(button("Save the answer"));
+    const recorded = await screen.findByText("Answer recorded.");
+    await waitFor(() => expect(document.activeElement).toBe(recorded));
+
+    await user.click(button("Skip this item"));
+    const fact = await screen.findByText("Skipped.");
+    await waitFor(() => expect(document.activeElement).toBe(fact));
+  });
+
+  it("keeps study drafts in memory when leaving Study and returning via App", async () => {
+    const { study } = scripted(firstDone, [reply(firstDone, caseItem()), reply(firstDone, caseItem())]);
+    const user = userEvent.setup();
+    window.history.replaceState(null, "", "/#study");
+    render(<App api={api} study={study} />);
+    expect(document.title).toBe("Study — prg");
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: CASE_QUESTION });
+    await user.type(box, "remembered draft");
+
+    window.location.hash = "";
+    expect(await screen.findByRole("heading", { name: "Queue" })).toBeDefined();
+
+    window.location.hash = "#study";
+    const restored = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: CASE_QUESTION });
+    expect(restored.value).toBe("remembered draft");
+    expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
   });
 
   it("offers to skip an unread item, then goes on", async () => {
@@ -427,7 +579,7 @@ describe("an own item", () => {
     expect(boxes()).toEqual([]);
     expect(noButton("Skip this item")).toBeNull();
     expect(button("Open the card")).toBeDefined();
-    expect(button("Not applicable here")).toBeDefined();
+    expect(button("Card does not apply here")).toBeDefined();
     expect(screen.getByText(DONE)).toBeDefined();
   });
 
@@ -436,12 +588,12 @@ describe("an own item", () => {
     const view = running([itemLine(ownLine, "done", DONE), itemLine(caseLine)]);
     const { study, sent } = scripted(view, [reply(view, item), new Error("refused"), reply(view, item)]);
     const user = open({ ...study, view: async () => two });
-    await user.click(await screen.findByRole("button", { name: "Not applicable here" }));
+    await user.click(await screen.findByRole("button", { name: "Card does not apply here" }));
     await screen.findByRole("alert");
     expect(screen.queryByText("Marked not applicable.")).toBeNull();
-    await user.click(button("Not applicable here"));
+    await user.click(button("Card does not apply here"));
     expect(await screen.findByText("Marked not applicable.")).toBeDefined();
-    expect(noButton("Not applicable here")).toBeNull();
+    expect(noButton("Card does not apply here")).toBeNull();
     expect(button("Next item")).toBeDefined();
     expect(sent.map((action) => action.action)).toEqual(["show", "step", "step"]);
   });
@@ -452,6 +604,47 @@ describe("an own item", () => {
     expect(screen.getAllByRole("button", { name: /^Skip/ }).map((each) => each.textContent)).toEqual([
       "Skip this item",
     ]);
+  });
+
+  it("makes the optional guess field readOnly while it is being saved", async () => {
+    const view = running([itemLine(ownLine), itemLine(caseLine)]);
+    const { study, sent } = scripted(view, [reply(view, ownItem({ ...glanceCard })), new Promise(() => {})]);
+    const user = open(study);
+    const guess = await screen.findByRole<HTMLInputElement>("textbox", { name: "Your guess (optional)" });
+    await user.type(guess, "first idea");
+    await user.click(button("Save and open the card"));
+
+    expect(guess.readOnly).toBe(true);
+    await user.type(guess, " added too late");
+    expect(guess.value).toBe("first idea");
+    expect(sent).toHaveLength(2);
+  });
+
+  it("asks once before skipping a study item when text has been typed, and clears the draft after confirmed skip", async () => {
+    const skipped = running([itemLine(ownLine, "done", DONE), itemLine(caseLine, "skipped", "Skipped.")], true);
+    const view = running([itemLine(ownLine, "done", DONE), itemLine(caseLine)]);
+    const { study, sent } = scripted(view, [reply(view, caseItem()), reply(skipped, caseItem({ reveal }, "skipped"))]);
+    const user = open(study);
+    const box = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: CASE_QUESTION });
+    await user.type(box, "half written");
+
+    await user.click(button("Skip this item"));
+    expect(sent).toHaveLength(1);
+    expect(screen.getByText("Skip and discard your text?")).toBeDefined();
+
+    await user.click(button("Keep writing"));
+    expect(screen.queryByText("Skip and discard your text?")).toBeNull();
+    expect(box.value).toBe("half written");
+    expect(sent).toHaveLength(1);
+
+    await user.click(button("Skip this item"));
+    await user.click(button("Skip and discard"));
+    await screen.findByText("Skipped.");
+    expect(sent.at(-1)).toEqual({ action: "skip_item", session: SESSION, item: 1 });
+
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(false);
   });
 
   it("has one skip button at meeting 2, and sends the card step", async () => {
@@ -512,6 +705,31 @@ describe("a case", () => {
     expect(button("Skip this item")).toBeDefined();
     hidden();
     noVerdict();
+  });
+
+  it("renders numbered diff lines in study cases and own items, and explains why Save the answer is unavailable", async () => {
+    const { user } = await show(caseItem());
+    const diff = screen.getByLabelText("Diff of src/notes.ts");
+    const gutters = [...diff.querySelectorAll(".diff-gutter")];
+    expect(gutters).toHaveLength(2);
+    expect(gutters.map((gutter) => [...gutter.children].map((cell) => cell.textContent))).toEqual([
+      ["", ""],
+      ["", "3"],
+    ]);
+
+    const save = button("Save the answer");
+    expect(save.disabled).toBe(true);
+    const hint = screen.getByText("Write an answer first.");
+    expect(save.getAttribute("aria-describedby")).toBe(hint.id);
+
+    await user.type(field(CASE_QUESTION), "the owner's row");
+    expect(save.disabled).toBe(false);
+    expect(screen.queryByText("Write an answer first.")).toBeNull();
+
+    const css = readFileSync(resolve(import.meta.dirname, "tokens.css"), "utf8");
+    const disabledRule = /button:disabled,\s*\.btn:disabled,\s*\.btn-primary:disabled \{([^}]*)\}/.exec(css)?.[1];
+    expect(disabledRule).toContain("opacity: 1;");
+    expect(disabledRule).toContain("color: var(--ink-muted);");
   });
 
   it("shows the decision once answered, with the points to tick", async () => {
@@ -601,5 +819,85 @@ describe("text from a repository or a case", () => {
     open(scripted(view, [reply(view, item)]).study);
     await screen.findByText(EXTRA);
     noMarkup();
+  });
+});
+
+describe("study control styling and topbar due refresh", () => {
+  it("styles End the session as a visible control", async () => {
+    open(scripted(two, [reply(two, ownItem())]).study);
+    const endBtn = await screen.findByRole("button", { name: "End the session" });
+    expect(endBtn.className).toContain("btn-quiet");
+    expect(endBtn.className).not.toContain("btn-ghost");
+  });
+
+  it("refreshes Study (n due) in the top bar after study items end", async () => {
+    const startWithTwo = { ...startView, due: 2 };
+    const twoDue = { ...two, due: 2 };
+    const oneDue = { ...firstDone, due: 1 };
+    const zeroDue = {
+      ...running([itemLine(ownLine, "done", DONE), itemLine(caseLine, "skipped", "Skipped.")], true),
+      due: 0,
+    };
+    const { study } = scripted(startWithTwo, [
+      reply(twoDue),
+      reply(twoDue, ownItem()),
+      reply(
+        { ...running([itemLine(ownLine, "answered"), itemLine(caseLine)]), due: 2 },
+        ownItem({ state: "answered", points: cardText.points }, "answered"),
+      ),
+      reply(oneDue, ownItem({ state: "marked", points: cardText.points, outcome: "Recorded." }, "done")),
+      reply(oneDue, caseItem()),
+      reply(zeroDue, caseItem({ reveal }, "skipped")),
+    ]);
+
+    window.history.replaceState(null, "", "/#study");
+    render(<App api={api} study={study} />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("link", { name: "Study (2 due)" })).toBeDefined();
+    await user.click(await screen.findByRole("button", { name: "Start the session" }));
+    await screen.findByRole("textbox", { name: QUESTION });
+    await user.type(field(QUESTION), "The caller checks the expiry.");
+    await user.click(button("Save the answer"));
+    await screen.findByRole("button", { name: "Save the points" });
+    await user.click(button("Save the points"));
+
+    expect(await screen.findByRole("link", { name: "Study (1 due)" })).toBeDefined();
+
+    await user.click(await screen.findByRole("button", { name: "Next item" }));
+    await screen.findByRole("button", { name: "Skip this item" });
+    await user.click(button("Skip this item"));
+
+    expect(await screen.findByRole("link", { name: "Study (0 due)" })).toBeDefined();
+  });
+
+  it("refreshes Study (n due) in the top bar after a unit is ended", async () => {
+    let due = 0;
+    const study: StudyApi = {
+      view: async () => ({ ...startView, due }),
+      act: () => Promise.reject(new Error("not used")),
+    };
+    const closedUnit: UnitView = { ...unitView, endState: "open_gaps" };
+    const unitApi: Api = {
+      ...api,
+      act: async (_id, action) => {
+        if (action.action === "close") {
+          due = 1;
+          return closedUnit;
+        }
+        return unitView;
+      },
+    };
+
+    window.history.replaceState(null, "", "/#unit=octo%2Fwidgets%237");
+    render(<App api={unitApi} study={study} />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByRole("link", { name: "Study (0 due)" })).toBeDefined();
+    await screen.findByRole("button", { name: "End the unit" });
+    await user.click(screen.getByRole("radio", { name: "I have open gaps" }));
+    await user.click(screen.getByRole("button", { name: "End the unit" }));
+
+    expect(await screen.findByRole("link", { name: "Study (1 due)" })).toBeDefined();
   });
 });

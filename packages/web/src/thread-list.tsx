@@ -1,8 +1,9 @@
 import { showBidi, type ReviewThread } from "@prg/core";
+import { PathText } from "./path-text.js";
 
-function place({ path, line, side, outdated }: ReviewThread): string {
+function locationSuffix({ line, side, outdated }: ReviewThread): string {
   const at = line === null || side === "file" ? "whole file" : `${side} line ${line}`;
-  return `${path}, ${at}${outdated ? ", outdated" : ""}`;
+  return `, ${at}${outdated ? ", outdated" : ""}`;
 }
 
 export function ThreadList({ threads }: { threads: readonly ReviewThread[] }) {
@@ -10,10 +11,13 @@ export function ThreadList({ threads }: { threads: readonly ReviewThread[] }) {
   return (
     <ul className="threads" aria-label="Review threads">
       {threads.map((thread, index) => (
-        <li key={index}>
-          <p className="place">{showBidi(place(thread))}</p>
+        <li key={index} className="thread">
+          <p className="place">
+            <PathText path={thread.path} />
+            {locationSuffix(thread)}
+          </p>
           {thread.comments.map((comment, position) => (
-            <div key={position}>
+            <div key={position} className={position === 0 ? "thread-comment" : "thread-comment thread-reply"}>
               <p className="author">{showBidi(comment.author)}</p>
               <p className="body">{showBidi(comment.body)}</p>
             </div>

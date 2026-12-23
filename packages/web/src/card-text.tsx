@@ -33,41 +33,51 @@ function Block({ block }: { block: CardBlock }) {
   );
 }
 
-function Blocks({ heading, blocks }: { heading: string; blocks: readonly CardBlock[] }) {
+function Blocks({ heading, blocks, first = false }: { heading: string; blocks: readonly CardBlock[]; first?: boolean }) {
   return (
-    <>
-      <h5>{heading}</h5>
+    <section className="card-text-section">
+      <h5 tabIndex={first ? -1 : undefined}>{heading}</h5>
       {blocks.map((block, index) => (
         <Block key={index} block={block} />
       ))}
-    </>
+    </section>
   );
 }
 
 export function CardTextView({ text }: { text: CardText }) {
   return (
     <div className="card-text">
-      <Blocks heading="Problem and solution" blocks={text.problem} />
-      <Blocks heading="Does not apply when" blocks={text.notWhen} />
-      <Blocks heading="Check in this diff" blocks={text.check} />
-      <h5>Question to apply</h5>
-      <p>{showBidi(text.apply)}</p>
-      <h5>Points</h5>
-      <ul>
-        {text.points.map((point) => (
-          <li key={point.id}>{showBidi(point.text)}</li>
-        ))}
-      </ul>
-      <h5>Sources</h5>
-      <ul>
-        {text.sources.map((source, index) => (
-          <li key={index}>
-            <a href={showBidi(source.url)} target="_blank" rel="noreferrer">
-              {showBidi(source.title)}
-            </a>
-          </li>
-        ))}
-      </ul>
+      <div className="card-text-story">
+        <Blocks heading="Problem and solution" blocks={text.problem} first />
+        <Blocks heading="Does not apply when" blocks={text.notWhen} />
+        <Blocks heading="Check in this diff" blocks={text.check} />
+      </div>
+      <div className="card-text-apply">
+        <section className="card-text-section">
+          <h5>Question to apply</h5>
+          <p>{showBidi(text.apply)}</p>
+        </section>
+        <section className="card-text-section">
+          <h5>Points</h5>
+          <ul>
+            {text.points.map((point) => (
+              <li key={point.id}>{showBidi(point.text)}</li>
+            ))}
+          </ul>
+        </section>
+        <section className="card-text-section">
+          <h5>Sources</h5>
+          <ul className="card-sources">
+            {text.sources.map((source, index) => (
+              <li key={index}>
+                <a href={showBidi(source.url)} target="_blank" rel="noreferrer">
+                  {showBidi(source.title)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
     </div>
   );
 }

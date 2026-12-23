@@ -1,101 +1,236 @@
-import { isOpen, showBidi, type HunkView, type PartKey, type PartStatus, type StopView, type UnitAction } from "@prg/core";
-import { useId, type ReactNode } from "react";
+import { showBidi, type HunkView, type PartKey, type StopView } from "@prg/core";
+import { useId, useState, type ReactNode } from "react";
 import { DiffText } from "./diff-text.js";
+import {
+  hunkCountLabel,
+  hunkGroupLabel,
+  lineLabel,
+  MARKS,
+  STATUS_SIGNS,
+  STATUS_WORDS,
+  type Mark,
+} from "./marks.js";
 import { byFile, hunkId, sameFile } from "./parts.js";
-import { ThreadList } from "./thread-list.js";
+import { PathText } from "./path-text.js";
+import { MarkState } from "./mark-notes.js";
+import { markPlace, type PlaceErrors } from "./use-unit-screen.js";
 
-export type Mark = Extract<UnitAction, { action: "mark" }>["mark"];
-
-const MARKS: readonly { mark: Mark; status: PartStatus; label: string }[] = [
-  { mark: "explained", status: "explained", label: "I read and can explain this" },
-  { mark: "gap", status: "gap", label: "I have a gap here" },
-  { mark: "skip", status: "skipped", label: "skip" },
-  { mark: "not_applicable", status: "not_applicable", label: "not applicable" },
-];
+export type { Mark };
 
 export interface HunkSlots {
-  readonly busy: boolean;
-  readonly onMark: (part: PartKey, mark: Mark) => void;
-  readonly onMarkFile: (parts: readonly PartKey[], mark: Mark) => void;
+  readonly savingMark: string | null;
+  readonly markErrors: PlaceErrors;
+  readonly onDismissMarkError: (place: string) => void;
+  readonly currentHunk: string | null;
+  readonly unfolded: ReadonlySet<string>;
+  readonly wrapLines: boolean;
+  readonly locked: boolean;
+  readonly onSelect: (part: PartKey) => void;
+  readonly onToggleFold: (part: PartKey) => void;
+  readonly onMarkFile: (fileKey: string, parts: readonly PartKey[], mark: Mark) => void;
   readonly afterHunk?: ((hunk: HunkView) => ReactNode) | undefined;
 }
 
-function Hunk({ hunk, busy, onMark, afterHunk }: Omit<HunkSlots, "onMarkFile"> & { hunk: HunkView }) {
-  const { part, newRange, text, status, threads } = hunk;
+function Hunk({
+  hunk,
+  currentHunk,
+  unfolded,
+  wrapLines,
+  locked,
+  savingMark,
+  markErrors,
+  onDismissMarkError,
+  onSelect,
+  onToggleFold,
+  afterHunk,
+}: Omit<HunkSlots, "onMarkFile"> & {
+  hunk: HunkView;
+}) {
+  const { part, oldRange, newRange, text, status } = hunk;
+  const id = hunkId(part);
+  const current = currentHunk === id;
+  const folded = status !== "open" && !unfolded.has(id);
+  const rangeText = lineLabel(oldRange, newRange);
+  const markText = STATUS_WORDS[status];
+  const sign = STATUS_SIGNS[status];
+  const place = markPlace(id);
+  const readerIsElsewhere = !current || locked;
+
   return (
-    <>
-      <div className="hunk" id={hunkId(part)} tabIndex={-1}>
-        <DiffText path={part.path} text={text} />
-        <ThreadList threads={threads} />
-        <div className="marks" role="group" aria-label={showBidi(`${part.path}, line ${newRange.start}`)}>
-          <p>Status: {status.replace("_", " ")}</p>
-          {MARKS.map(({ mark, status: marked, label }) => (
-            <button
-              key={mark}
-              type="button"
-              aria-pressed={status === marked}
-              disabled={busy}
-              onClick={() => onMark(part, mark)}
-            >
-              {label}
-            </button>
-          ))}
+    <div className="hunk-wrap" onFocus={() => onSelect(part)} onClick={() => onSelect(part)}>
+      <div
+        className={folded ? "hunk is-folded" : "hunk"}
+        id={id}
+        role="group"
+        aria-label={showBidi(hunkGroupLabel(hunk))}
+        tabIndex={-1}
+        data-current={current ? "true" : undefined}
+      >
+        <div className="hunk-bar">
+          <div className="hunk-bar-left">
+            {folded && (
+              <span className="hunk-folded-path">
+                <PathText path={part.path} />
+              </span>
+            )}
+            <span className="hunk-range">{rangeText}</span>
+          </div>
+          <div className="hunk-bar-right">
+            {status !== "open" && (
+              <span className="status-tag">
+                <span className="status-sign" aria-hidden="true">
+                  {sign}
+                </span>{" "}
+                {markText}
+              </span>
+            )}
+            {folded && (
+              <button
+                type="button"
+                className="btn btn-sm hunk-fold-btn"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSelect(part);
+                  onToggleFold(part);
+                }}
+              >
+                Show code
+              </button>
+            )}
+            {!folded && status !== "open" && (
+              <button
+                type="button"
+                className="btn btn-sm hunk-fold-btn"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onSelect(part);
+                  onToggleFold(part);
+                }}
+              >
+                Hide code
+              </button>
+            )}
+          </div>
         </div>
+        {readerIsElsewhere && (
+          <MarkState
+            saving={savingMark === place}
+            error={markErrors.get(place)}
+            onDismiss={() => onDismissMarkError(place)}
+          />
+        )}
+        {!folded && <DiffText path={part.path} text={text} oldRange={oldRange} newRange={newRange} wrap={wrapLines} />}
       </div>
       {afterHunk?.(hunk)}
-    </>
+    </div>
   );
 }
 
-const hunkCount = (count: number) => `${count} ${count === 1 ? "hunk" : "hunks"}`;
-
-interface FileMarksProps extends Pick<HunkSlots, "busy" | "onMarkFile"> {
+interface FileMarksProps
+  extends Pick<HunkSlots, "savingMark" | "markErrors" | "onDismissMarkError" | "locked" | "onMarkFile"> {
+  readonly fileKey: string;
   readonly path: string;
   readonly hunks: readonly HunkView[];
   readonly elsewhere: number;
 }
 
-function FileMarks({ path, hunks, elsewhere, busy, onMarkFile }: FileMarksProps) {
+function FileMarks({
+  fileKey,
+  path,
+  hunks,
+  elsewhere,
+  savingMark,
+  markErrors,
+  onDismissMarkError,
+  locked,
+  onMarkFile,
+}: FileMarksProps) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
   const unmarked = hunks.filter((hunk) => hunk.status === "open").map((hunk) => hunk.part);
+  const alreadyMarked = hunks.length - unmarked.length;
+  const place = `file:${fileKey}`;
+
+  if (locked) return null;
+
   return (
     <div className="file-marks">
-      <div className="marks" role="group" aria-label={showBidi(`${path}, whole file`)}>
-        <p>This whole file:</p>
-        {MARKS.map(({ mark, label }) => (
-          <button
-            key={mark}
-            type="button"
-            disabled={busy || unmarked.length === 0}
-            onClick={() => onMarkFile(unmarked, mark)}
-          >
-            {label}
-          </button>
-        ))}
+      <button
+        type="button"
+        className="btn btn-sm file-mark-toggle"
+        aria-expanded={open}
+        aria-controls={panelId}
+        onClick={() => setOpen((prev) => !prev)}
+      >
+        Mark the whole file ({unmarked.length} with no mark)
+      </button>
+      <div id={panelId} className="file-mark-panel" hidden={!open}>
+        {open && (
+          <>
+            <p className="note">
+              {unmarked.length === 0
+                ? "Every hunk here has a mark."
+                : `Marks ${hunkCountLabel(unmarked.length)} with no mark yet.`}
+              {unmarked.length > 0 && alreadyMarked > 0 && ` ${hunkCountLabel(alreadyMarked)} with a mark: not included.`}
+              {elsewhere > 0 && ` ${hunkCountLabel(elsewhere)} of this file at another stop: not included.`}
+            </p>
+            <div className="marks" role="group" aria-label={showBidi(`${path}, whole file`)}>
+              {MARKS.map(({ mark, label }) => (
+                <button
+                  key={mark}
+                  type="button"
+                  className="btn btn-sm mark-btn-equal"
+                  disabled={unmarked.length === 0}
+                  aria-disabled={savingMark !== null || undefined}
+                  onClick={() => onMarkFile(fileKey, unmarked, mark)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
       </div>
-      <p className="note">
-        {unmarked.length === 0 ? "Every hunk here has a mark." : `Marks ${hunkCount(unmarked.length)} with no mark yet.`}
-        {elsewhere > 0 && ` ${hunkCount(elsewhere)} of this file at another stop: not included.`}
-      </p>
+      <MarkState
+        saving={savingMark === place}
+        error={markErrors.get(place)}
+        onDismiss={() => onDismissMarkError(place)}
+      />
     </div>
   );
 }
 
 interface FileProps extends HunkSlots {
+  readonly fileKey: string;
   readonly hunks: readonly HunkView[];
   readonly elsewhere: number;
   readonly named: string;
 }
 
-function FileSection({ hunks, elsewhere, named, busy, onMark, onMarkFile, afterHunk }: FileProps) {
+function FileSection({ fileKey, hunks, elsewhere, named, ...slots }: FileProps) {
   return (
     <div className="file">
-      <h4>{showBidi(named)}</h4>
+      <div className="file-header">
+        <h4 className="file-path">
+          <PathText path={named} />
+        </h4>
+        {hunks.length > 1 && (
+          <FileMarks
+            fileKey={fileKey}
+            path={named}
+            hunks={hunks}
+            elsewhere={elsewhere}
+            savingMark={slots.savingMark}
+            markErrors={slots.markErrors}
+            onDismissMarkError={slots.onDismissMarkError}
+            locked={slots.locked}
+            onMarkFile={slots.onMarkFile}
+          />
+        )}
+      </div>
       {hunks.map((hunk) => (
-        <Hunk key={hunkId(hunk.part)} hunk={hunk} busy={busy} onMark={onMark} afterHunk={afterHunk} />
+        <Hunk key={hunkId(hunk.part)} hunk={hunk} {...slots} />
       ))}
-      {hunks.length > 1 && (
-        <FileMarks path={named} hunks={hunks} elsewhere={elsewhere} busy={busy} onMarkFile={onMarkFile} />
-      )}
     </div>
   );
 }
@@ -109,13 +244,13 @@ interface StopProps extends HunkSlots {
 
 export function StopSection({ stop, unitHunks, open, onToggle, ...slots }: StopProps) {
   const content = useId();
-  const stillOpen = stop.hunks.filter((hunk) => isOpen(hunk.status)).length;
+  const unmarked = stop.hunks.filter((hunk) => hunk.status === "open").length;
   const severalPrs = new Set(stop.hunks.map((hunk) => hunk.part.pr)).size > 1;
   return (
     <section className="stop">
-      <h3>
-        <button type="button" aria-expanded={open} aria-controls={content} onClick={onToggle}>
-          {showBidi(`${stop.title} (${hunkCount(stop.hunks.length)}, ${stillOpen} open)`)}
+      <h3 className="stop-header">
+        <button type="button" className="stop-toggle" aria-expanded={open} aria-controls={content} onClick={onToggle}>
+          {showBidi(`${stop.title} (${hunkCountLabel(stop.hunks.length)}, ${unmarked} with no mark)`)}
         </button>
       </h3>
       <div id={content} hidden={!open}>
@@ -123,9 +258,11 @@ export function StopSection({ stop, unitHunks, open, onToggle, ...slots }: StopP
           byFile(stop.hunks).map((hunks) => {
             const [{ part }] = hunks;
             const inUnit = unitHunks.filter((hunk) => sameFile(hunk.part, part)).length;
+            const fileKey = `${stop.id}:${part.pr}:${part.path}`;
             return (
               <FileSection
                 key={`${part.pr} ${part.path}`}
+                fileKey={fileKey}
                 named={severalPrs ? `#${part.pr} ${part.path}` : part.path}
                 hunks={hunks}
                 elsewhere={inUnit - hunks.length}

@@ -1,5 +1,5 @@
 import { showBidi, type CardPoint } from "@prg/core";
-import type { FormEvent, ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useDraft, type DraftName } from "./drafts.js";
 
 interface AnswerFormProps {
@@ -11,24 +11,52 @@ interface AnswerFormProps {
 }
 
 export function AnswerForm({ draft, question, busy, onSave, skip }: AnswerFormProps) {
+  const hintId = useId();
   const [{ words }, change] = useDraft(...draft);
-  const ready = !busy && words.trim() !== "";
+  const [saving, setSaving] = useState(false);
+  const locked = busy || saving;
+  const empty = words.trim() === "";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (ready && (await onSave(words))) change({ words: "" });
+    if (locked || empty) return;
+    setSaving(true);
+    try {
+      if (await onSave(words)) change({ words: "" });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <form onSubmit={submit}>
+    <form className="answer-form" onSubmit={submit}>
       <label>
         {showBidi(question)}
-        <textarea rows={4} maxLength={4000} value={words} onChange={(event) => change({ words: event.target.value })} />
+        <textarea
+          rows={4}
+          maxLength={4000}
+          readOnly={locked}
+          value={words}
+          onChange={(event) => {
+            if (!locked) change({ words: event.target.value });
+          }}
+        />
       </label>
       <div className="marks">
-        <button type="submit" disabled={!ready}>
-          Save the answer
+        <button
+          type="submit"
+          className="btn btn-primary"
+          disabled={empty && !saving}
+          aria-disabled={locked || undefined}
+          aria-describedby={empty && !saving ? hintId : undefined}
+        >
+          {saving ? "Saving…" : "Save the answer"}
         </button>
+        {empty && !saving && (
+          <span id={hintId} className="field-hint">
+            Write an answer first.
+          </span>
+        )}
         {skip}
       </div>
     </form>
@@ -45,8 +73,11 @@ interface PointsFormProps {
 
 export function PointsForm({ draft, points, legend, busy, onSave }: PointsFormProps) {
   const [{ ticked }, change] = useDraft(...draft);
+  const [saving, setSaving] = useState(false);
+  const locked = busy || saving;
 
   function toggle(id: string) {
+    if (locked) return;
     const next = new Set(ticked);
     if (!next.delete(id)) next.add(id);
     change({ ticked: next });
@@ -54,24 +85,37 @@ export function PointsForm({ draft, points, legend, busy, onSave }: PointsFormPr
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    const chosen = points.map((point) => point.id).filter((id) => ticked.has(id));
-    if (await onSave(chosen)) change({ ticked: new Set<string>() });
+    if (locked) return;
+    setSaving(true);
+    try {
+      const chosen = points.map((point) => point.id).filter((id) => ticked.has(id));
+      if (await onSave(chosen)) change({ ticked: new Set<string>() });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <form onSubmit={submit}>
-      <fieldset>
+    <form className="points-form" onSubmit={submit}>
+      <fieldset className="points-fieldset" tabIndex={-1}>
         <legend>{legend}</legend>
         {points.map((point) => (
-          <label key={point.id}>
-            <input type="checkbox" checked={ticked.has(point.id)} onChange={() => toggle(point.id)} />
-            {showBidi(point.text)}
+          <label key={point.id} className="point-option">
+            <input
+              type="checkbox"
+              checked={ticked.has(point.id)}
+              aria-disabled={locked || undefined}
+              onChange={() => toggle(point.id)}
+            />
+            <span>{showBidi(point.text)}</span>
           </label>
         ))}
       </fieldset>
-      <button type="submit" disabled={busy}>
-        Save the points
-      </button>
+      <div className="marks">
+        <button type="submit" className="btn btn-primary" aria-disabled={locked || undefined}>
+          {saving ? "Saving…" : "Save the points"}
+        </button>
+      </div>
     </form>
   );
 }

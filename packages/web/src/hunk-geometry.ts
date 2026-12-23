@@ -1,0 +1,59 @@
+import type { ReaderFocus, Region, Span } from "./current-hunk.js";
+import { isField, takesLetters } from "./use-keys.js";
+
+export function hasRealRect(rect: DOMRect): boolean {
+  return !(rect.width === 0 && rect.height === 0 && rect.top === 0 && rect.bottom === 0);
+}
+
+function spanOf(element: Element | null): Span | null {
+  if (!element) return null;
+  const rect = element.getBoundingClientRect();
+  return hasRealRect(rect) ? { top: rect.top, bottom: rect.bottom } : null;
+}
+
+export function readFreeSpan(): Span {
+  const topbar = spanOf(document.querySelector(".topbar"));
+  const dock = spanOf(document.querySelector(".unit-dock"));
+  const windowBottom = window.innerHeight || document.documentElement.clientHeight;
+  return {
+    top: Math.max(0, topbar?.bottom ?? 0),
+    bottom: Math.min(windowBottom, dock?.top ?? windowBottom),
+  };
+}
+
+export function readRegion(id: string): Region | null {
+  const hunk = document.getElementById(id);
+  if (!hunk) return null;
+  return { id, span: spanOf(hunk.closest(".hunk-wrap") ?? hunk) };
+}
+
+export function readRegions(ids: readonly string[]): Region[] {
+  return ids.flatMap((id) => readRegion(id) ?? []);
+}
+
+function holdsText(field: Element): boolean {
+  return (field instanceof HTMLTextAreaElement || field instanceof HTMLInputElement) && field.value.trim() !== "";
+}
+
+export function readFocus(): ReaderFocus {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) return { inField: false, inText: false, atDraft: false };
+  const drafts = active.closest("form")?.querySelectorAll('textarea, input[type="text"]') ?? [];
+  return {
+    inField: isField(active),
+    inText: takesLetters(active),
+    atDraft: !isField(active) && [...drafts].some(holdsText),
+  };
+}
+
+export function followDockHeight(dock: HTMLElement): () => void {
+  const root = document.documentElement;
+  const update = () => root.style.setProperty("--dock-h", `${dock.offsetHeight}px`);
+  update();
+  const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(update);
+  observer?.observe(dock);
+  return () => {
+    observer?.disconnect();
+    root.style.removeProperty("--dock-h");
+  };
+}

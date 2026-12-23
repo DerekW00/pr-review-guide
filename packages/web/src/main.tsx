@@ -2,9 +2,15 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { createApi } from "./api.js";
 import { App } from "./app.js";
+import { createLiveApi } from "./live-stream.js";
 import { takeToken } from "./location.js";
 import { createStudyApi } from "./study-api.js";
-import "./style.css";
+import "./tokens.css";
+import "./shell.css";
+import "./queue.css";
+import "./study.css";
+import "./card.css";
+import "./unit.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("the page has no root element");
@@ -12,9 +18,10 @@ if (!root) throw new Error("the page has no root element");
 const token = takeToken(window);
 const api = token === null ? null : createApi(token);
 const study = token === null ? null : createStudyApi(token);
+const live = token === null ? null : createLiveApi(token);
 
 createRoot(root).render(
   <StrictMode>
-    <App api={api} study={study} />
+    <App api={api} study={study} live={live} />
   </StrictMode>,
 );

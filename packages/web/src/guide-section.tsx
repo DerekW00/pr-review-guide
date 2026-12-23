@@ -7,8 +7,9 @@ import {
   type GuideView,
   type LayerView,
 } from "@prg/core";
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { samePart } from "./parts.js";
+import { PathText } from "./path-text.js";
 import { StopSection, type HunkSlots } from "./stop-section.js";
 
 export type ReadingOrder = "rules" | "model";
@@ -37,7 +38,9 @@ interface GuideProps extends HunkSlots {
 function Cite({ cite: { pr, path, side, line, text } }: { cite: CiteView }) {
   return (
     <>
-      <p className="place">{showBidi(`#${pr} ${path}, ${side} line ${line}`)}</p>
+      <p className="place">
+        #{pr} <PathText path={path} />, {side} line {line}
+      </p>
       <code className="cited">{showBidi(text)}</code>
     </>
   );
@@ -77,10 +80,10 @@ function OpenGuide({
         ))}
       </ul>
       <p className="model">{byModel(showBidi(question))}</p>
-      <fieldset role="radiogroup" aria-labelledby={legend}>
+      <fieldset className="radio-group" role="radiogroup" aria-labelledby={legend}>
         <legend id={legend}>Reading order</legend>
         {ORDERS.map((each) => (
-          <label key={each.order}>
+          <label key={each.order} className="radio-opt">
             <input type="radio" name={legend} checked={order === each.order} onChange={() => onOrder(each.order)} />
             {each.label}
           </label>
@@ -109,12 +112,20 @@ function OpenGuide({
   );
 }
 
-export function GuideSection({ guide, ...props }: GuideProps & { guide: GuideView }) {
+export function GuideSection({
+  guide,
+  footer,
+  ...props
+}: GuideProps & { guide: GuideView; footer?: ReactNode | undefined }) {
   const heading = useId();
   return (
     <section aria-labelledby={heading} className="guide">
-      <h2 id={heading}>Guide</h2>
+      <div className="guide-head">
+        <h2 id={heading}>Guide</h2>
+        {guide.state === "open" && <span className="model-label">{MODEL_LABEL}</span>}
+      </div>
       {guide.state === "open" ? <OpenGuide guide={guide} {...props} /> : <p>{NOT_OPEN[guide.state]}</p>}
+      {footer}
     </section>
   );
 }

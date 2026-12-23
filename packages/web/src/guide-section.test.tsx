@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
@@ -11,6 +13,7 @@ import {
 } from "@prg/core";
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api.js";
+import { DraftsProvider } from "./drafts.js";
 import { UnitScreen } from "./unit-screen.js";
 import { areaQuestion, compareCard, withCards } from "./cards.fixtures.js";
 import { stackView } from "./views.fixtures.js";
@@ -84,7 +87,11 @@ function fakeApi(view: UnitView, act: (action: UnitAction) => Promise<UnitView> 
 
 async function open(view: UnitView, act?: (action: UnitAction) => Promise<UnitView>) {
   const fake = fakeApi(view, act);
-  render(<UnitScreen id={ID} api={fake.api} />);
+  render(
+    <DraftsProvider>
+      <UnitScreen id={ID} api={fake.api} />
+    </DraftsProvider>,
+  );
   await screen.findByRole("form", { name: "End this unit" });
   await waitFor(() => expect(fake.actions).toHaveLength(2));
   await idle();
@@ -93,25 +100,29 @@ async function open(view: UnitView, act?: (action: UnitAction) => Promise<UnitVi
 
 const idle = () =>
   waitFor(() =>
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Show the record page" }).disabled).toBe(false),
+    expect(screen.getByRole("button", { name: "Show the record page" }).getAttribute("aria-disabled")).toBeNull(),
   );
 
 const section = () => screen.getByRole("region", { name: "Guide" });
 const byModel = (text: string) => `${MODEL_LABEL}: ${text}`;
 const order = () => screen.getByRole("radiogroup", { name: "Reading order" });
 const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
-const stopButtons = () => screen.getAllByRole("button").filter((each) => each.hasAttribute("aria-expanded"));
+const stopButtons = () =>
+  screen.getAllByRole("heading", { level: 3 }).flatMap((heading) => {
+    const btn = within(heading).queryByRole("button");
+    return btn && btn.hasAttribute("aria-expanded") ? [btn] : [];
+  });
 const stopNames = () => stopButtons().map((each) => each.textContent);
 const button = (name: RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 
 const RULE_STOPS = [
-  "auth (1 hunk, 1 open)",
-  "Not placed by a rule (1 hunk, 1 open)",
-  "Not placed by a rule (1 hunk, 1 open)",
+  "auth (1 hunk, 1 with no mark)",
+  "Not placed by a rule (1 hunk, 1 with no mark)",
+  "Not placed by a rule (1 hunk, 1 with no mark)",
 ];
 const MODEL_STOPS = [
-  `${MODEL_LABEL}: Start at the callers (2 hunks, 2 open)`,
-  `${MODEL_LABEL}: Then the lifetime (1 hunk, 1 open)`,
+  `${MODEL_LABEL}: Start at the callers (2 hunks, 2 with no mark)`,
+  `${MODEL_LABEL}: Then the lifetime (1 hunk, 1 with no mark)`,
 ];
 
 describe("guide on the unit page", () => {
@@ -183,12 +194,12 @@ describe("guide on the unit page", () => {
     expect(labelled).toHaveLength(8);
   });
 
-  it("shows the model stops in the guide's order and goes back to the rule stops", async () => {
+  it("shows the model stops in the guide's order with the first stop open and goes back to the rule stops", async () => {
     const { actions, user } = await open(guided);
     await user.click(radio("Order from the model"));
     expect(stopNames()).toEqual(MODEL_STOPS);
-    expect(stopButtons().map((each) => each.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
-    expect(actions).toHaveLength(2);
+    expect(stopButtons().map((each) => each.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+    await waitFor(() => expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" }));
 
     const text = within(section());
     for (const line of [
@@ -201,20 +212,20 @@ describe("guide on the unit page", () => {
       expect(text.getByText(line)).toBeDefined();
     }
     expect(text.getByText("-const ttl = 60;").tagName).toBe("CODE");
-    for (const title of ["Rotate session keys", "Use the new keys", "Threads outside the shown hunks"]) {
-      expect(screen.getByRole("heading", { name: title })).toBeDefined();
-    }
+    expect(screen.getByRole("heading", { level: 2, name: "Rotate session keys" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 2, name: "Use the new keys" })).toBeDefined();
+    expect(screen.getByRole("heading", { level: 3, name: "Threads outside the shown hunks" })).toBeDefined();
+    const prHeading = screen.getByRole("heading", { level: 2, name: "Rotate session keys" });
+    const firstModelStop = stopButtons()[0]!;
+    expect(prHeading.compareDocumentPosition(firstModelStop) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(screen.getByRole("list", { name: "Not checked" })).toBeDefined();
     expect(screen.getByText("auth, Confirmed: session lifetime (src/session.ts, new line 12)")).toBeDefined();
     expect(screen.getByText("Unrelated note")).toBeDefined();
 
     await user.click(button(/Then the lifetime/));
-    expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g2" });
+    await waitFor(() => expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g2" }));
     await idle();
-    await user.click(button(/Start at the callers/));
-    expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" });
-    await idle();
-    const marks = within(screen.getByRole("group", { name: "src/session.ts, line 12" }));
+    const marks = within(screen.getByRole("group", { name: "Marks for src/session.ts, line 12" }));
     await user.click(marks.getByRole("button", { name: "skip" }));
     expect(actions.at(-1)).toEqual({ action: "mark", part: session.part, mark: "skip" });
     await idle();
@@ -230,16 +241,17 @@ describe("guide on the unit page", () => {
     const area = { ...areaQuestion, part: use.part };
     const { user } = await open(withCards({ open: card, area }, guided));
     await user.click(radio("Order from the model"));
-    await user.click(button(/Then the lifetime/));
-    await idle();
-    expect(screen.queryByRole("region", { name: card.title })).toBeNull();
-    await user.click(button(/Start at the callers/));
     await idle();
     const panel = screen.getByRole("region", { name: card.title });
-    expect(button(/Start at the callers/).closest(".stop")!.contains(panel)).toBe(true);
-    const commit = stackView.layers[1]!.commit.slice(0, 7);
-    expect(within(panel).getByText(`src/use.ts, #8, commit ${commit}`)).toBeDefined();
+    expect(within(panel).getByText("src/login.ts, #3, commit abcdef0")).toBeDefined();
     expect(screen.getByRole("region", { name: "auth: what is this part for?" })).toBeDefined();
+    expect(screen.getByText("Card below the hunk.")).toBeDefined();
+    await user.click(button(/Then the lifetime/));
+    await idle();
+    expect(screen.queryByRole("region", { name: "auth: what is this part for?" })).toBeNull();
+    expect(screen.queryByText("Card below the hunk.")).toBeNull();
+    await user.click(button(/Start at the callers/));
+    expect(screen.queryByRole("region", { name: card.title })).toBeNull();
   });
 
   it("keeps typed and unsaved words in both reading orders", async () => {
@@ -249,12 +261,11 @@ describe("guide on the unit page", () => {
     const field = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
     await user.type(field("Your answer"), "sign in");
     await user.click(radio("Order from the model"));
+    await idle();
+    await user.type(field(card.question), "both end early");
     await user.click(button(/Then the lifetime/));
     await idle();
     expect(field("Your answer").value).toBe("sign in");
-    await user.click(button(/Start at the callers/));
-    await idle();
-    await user.type(field(card.question), "both end early");
     await user.click(radio("Order from the rules"));
     expect(field("Your answer").value).toBe("sign in");
     await user.click(stopButtons()[2]!);
@@ -265,15 +276,17 @@ describe("guide on the unit page", () => {
   it("jumps to the next open hunk in the model order and records its stop as shown", async () => {
     const { actions, user } = await open(guided);
     await user.click(radio("Order from the model"));
-    await user.click(screen.getByRole("link", { name: "Next open hunk" }));
-    expect(document.activeElement?.contains(screen.getByLabelText("Diff of src/use.ts"))).toBe(true);
-    expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" });
+    await waitFor(() => expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" }));
+    await user.click(screen.getByRole("link", { name: "Next with no mark" }));
+    expect(document.activeElement?.contains(screen.getByLabelText("Diff of src/util.ts"))).toBe(true);
+    await user.click(screen.getByRole("link", { name: "Next with no mark" }));
+    expect(document.activeElement?.contains(screen.getByLabelText("Diff of src/session.ts"))).toBe(true);
+    await waitFor(() => expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g2" }));
   });
 
   it("names the pull request of a file when a stop holds several", async () => {
     const { user } = await open(guided);
     await user.click(radio("Order from the model"));
-    await user.click(button(/Start at the callers/));
     expect(screen.getAllByRole("heading", { level: 4 }).map((each) => each.textContent)).toEqual([
       "#8 src/use.ts",
       "#7 src/util.ts",
@@ -283,9 +296,11 @@ describe("guide on the unit page", () => {
   it("draws the divider of a model stop above its reason, not above its title", async () => {
     const { user } = await open(guided);
     await user.click(radio("Order from the model"));
-    const sheets = import.meta.glob<string>("./style.css", { query: "?raw", import: "default", eager: true });
     const style = document.head.appendChild(document.createElement("style"));
-    style.textContent = sheets["./style.css"] ?? "";
+    style.textContent =
+      readFileSync(resolve(import.meta.dirname, "tokens.css"), "utf8") +
+      "\n" +
+      readFileSync(resolve(import.meta.dirname, "unit.css"), "utf8");
     const divided = (element: Element) => getComputedStyle(element).borderTopStyle === "solid";
     for (const [index, reason] of ["They show what the keys are for", "Sessions end sooner"].entries()) {
       const stop = stopButtons()[index]!.closest(".stop")!;
@@ -318,25 +333,30 @@ describe("guide on the unit page", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const { actions, user } = await open(view, async (action) => (action.action === "mark" ? marked : view));
     await user.click(radio("Order from the model"));
-    await user.click(button(/Both \(2 hunks/));
     await idle();
-    const groups = () => screen.getAllByRole("group", { name: "src/session.ts, line 12" });
+    const groups = () => screen.getAllByRole("group", { name: /^src\/session\.ts, line 12,/ });
     expect(groups()).toHaveLength(2);
-    await user.click(within(groups()[1]!).getByRole("button", { name: "I have a gap here" }));
+    await user.click(groups()[1]!);
+    await user.click(screen.getByRole("button", { name: "I have a gap here" }));
     expect(actions.at(-1)).toEqual({ action: "mark", part: second.part, mark: "gap" });
     await idle();
-    expect(within(section()).getAllByText(/^Status:/).map((each) => each.textContent)).toEqual([
-      "Status: open",
-      "Status: gap",
+    expect(groups().map((each) => each.getAttribute("aria-label"))).toEqual([
+      "src/session.ts, line 12, no mark",
+      "src/session.ts, line 12, I have a gap here",
     ]);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
   });
 
   it("shows a guide that a mark opens, and fills no field with it", async () => {
-    const { user } = await open(closed, async (action) => (action.action === "mark" ? guided : closed));
+    let current = closed;
+    const { user } = await open(closed, async (action) => {
+      if (action.action === "mark") current = guided;
+      return current;
+    });
     await user.click(screen.getAllByRole("button", { name: "skip" })[0]!);
     expect(await within(section()).findByText(byModel(guide.question))).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "Change the depth" }));
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Reason" }).value).toBe("");
     for (const form of ["Change the depth", "End this unit"]) {
       const radios = within(screen.getByRole("form", { name: form })).getAllByRole<HTMLInputElement>("radio");
@@ -346,8 +366,12 @@ describe("guide on the unit page", () => {
 
   it("goes back to the rule order when the guide is no longer open", async () => {
     const outdated: UnitView = { ...stackView, guide: { state: "outdated" } };
+    let current = guided;
     let answer = guided;
-    const { user } = await open(guided, async (action) => (action.action === "mark" ? answer : guided));
+    const { user } = await open(guided, async (action) => {
+      if (action.action === "mark") current = answer;
+      return current;
+    });
     await user.click(radio("Order from the model"));
     await user.click(button(/Then the lifetime/));
     await idle();
@@ -399,9 +423,10 @@ describe("guide on the unit page", () => {
     await tabTo(radio("Order from the rules"));
     await user.keyboard("{ArrowDown}");
     expect(radio("Order from the model").checked).toBe(true);
-    await tabTo(button(/Start at the callers/));
-    await user.keyboard("{Enter}");
     expect(button(/Start at the callers/).getAttribute("aria-expanded")).toBe("true");
-    expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" });
+    await tabTo(button(/Then the lifetime/));
+    await user.keyboard("{Enter}");
+    expect(button(/Then the lifetime/).getAttribute("aria-expanded")).toBe("true");
+    await waitFor(() => expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g2" }));
   });
 });

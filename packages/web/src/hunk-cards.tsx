@@ -1,25 +1,54 @@
-import type { CardsView, HunkView } from "@prg/core";
-import { AreaQuestion } from "./area-question.js";
+import type { CardsView, HunkView, OpenCardView } from "@prg/core";
 import { CardPanel, type OnCard } from "./card-panel.js";
 import { samePart } from "./parts.js";
 
-interface HunkCardsProps {
-  readonly cards: CardsView;
-  readonly hunk: HunkView;
-  readonly commit: string;
-  readonly busy: boolean;
-  readonly onCard: OnCard;
+export function isWideCard(card: OpenCardView, fullClosed: boolean): boolean {
+  return card.meeting !== 1 || (card.full !== null && !fullClosed);
 }
 
-export function HunkCards({ cards: { area, open }, hunk: { part, text }, commit, busy, onCard }: HunkCardsProps) {
+interface HunkCardsProps {
+  readonly unitId?: string | undefined;
+  readonly cards: CardsView;
+  readonly hunk: HunkView;
+  readonly busy: boolean;
+  readonly saving?: boolean | undefined;
+  readonly error?: string | null | undefined;
+  readonly onDismissError?: (() => void) | undefined;
+  readonly onCard: OnCard;
+  readonly fullClosed?: boolean | undefined;
+  readonly onToggleFull?: (() => void) | undefined;
+  readonly wrapLines?: boolean | undefined;
+}
+
+export function HunkCards({
+  unitId = "",
+  cards: { open },
+  hunk: { part },
+  busy,
+  saving = false,
+  error = null,
+  onDismissError,
+  onCard,
+  fullClosed = false,
+  onToggleFull,
+  wrapLines = false,
+}: HunkCardsProps) {
+  if (!open || !samePart(open.part, part) || !isWideCard(open, fullClosed)) return null;
+  const layout = open.full && !fullClosed ? "spread" : "recall";
   return (
-    <>
-      {area && samePart(area.part, part) && (
-        <AreaQuestion key={area.area} question={area} busy={busy} onCard={onCard} />
-      )}
-      {open && samePart(open.part, part) && (
-        <CardPanel key={open.card} card={open} newText={text} newCommit={commit} busy={busy} onCard={onCard} />
-      )}
-    </>
+    <CardPanel
+      key={open.card}
+      unitId={unitId}
+      card={open}
+      busy={busy}
+      saving={saving}
+      error={error}
+      onDismissError={onDismissError}
+      onCard={onCard}
+      fullClosed={fullClosed}
+      onToggleFull={onToggleFull}
+      wrapLines={wrapLines}
+      layout={layout}
+    />
   );
 }

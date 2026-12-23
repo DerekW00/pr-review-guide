@@ -1,8 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CardAction, OpenCardView, UnitView } from "@prg/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api.js";
+import { CardPanel } from "./card-panel.js";
+import { DraftsProvider } from "./drafts.js";
 import {
   areaQuestion,
   cardText,
@@ -33,9 +35,13 @@ async function open(view: UnitView, take: (action: CardAction) => Promise<UnitVi
     },
     recordPage: async () => "",
   };
-  render(<UnitScreen id="octo/widgets#7" api={api} />);
+  render(
+    <DraftsProvider>
+      <UnitScreen id="octo/widgets#7" api={api} />
+    </DraftsProvider>,
+  );
   await waitFor(() =>
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Show the record page" }).disabled).toBe(false),
+    expect(screen.getByRole("button", { name: "Show the record page" }).getAttribute("aria-disabled")).toBeNull(),
   );
   return { sent, user: userEvent.setup() };
 }
@@ -47,7 +53,7 @@ const field = (name: string) => screen.getByRole<HTMLInputElement | HTMLTextArea
 const AREA = "auth: what is this part for?";
 const boxes = () => screen.queryAllByRole<HTMLInputElement>("checkbox");
 const pageText = () => document.body.textContent ?? "";
-const idle = () => waitFor(() => expect(button("Not applicable here").disabled).toBe(false));
+const idle = () => waitFor(() => expect(button("Card does not apply here").getAttribute("aria-disabled")).toBeNull());
 
 async function tabTo(user: ReturnType<typeof userEvent.setup>, element: HTMLElement) {
   for (let step = 0; step < 100 && document.activeElement !== element; step++) await user.tab();
@@ -67,7 +73,7 @@ describe("card panel, every meeting", () => {
     expect(panel().getByText(card.reason)).toBeDefined();
     expect(panel().getByRole("status").textContent).toBe("");
     expect(panel().queryByText(DRAFT)).toBeNull();
-    expect(button("Not applicable here")).toBeDefined();
+    expect(button("Card does not apply here")).toBeDefined();
     noVerdict();
   });
 
@@ -83,22 +89,31 @@ describe("card panel, every meeting", () => {
 
   it("sends not applicable with one click", async () => {
     const { sent, user } = await open(withCards({ open: glanceCard }));
-    await user.click(button("Not applicable here"));
+    await user.click(button("Card does not apply here"));
     expect(sent).toEqual([{ action: "card_not_applicable", card: CARD }]);
   });
 
-  it("stands below the hunk that holds its part, and nowhere else", async () => {
-    const card: OpenCardView = { ...glanceCard, part: { ...glanceCard.part, path: "src/util.ts", contentHash: "2222222222222222" as OpenCardView["part"]["contentHash"] } };
-    const { user } = await open(withCards({ open: card }, stackView));
+  it("appears in the companion for its hunk when closed, and below its hunk when opened", async () => {
+    const card: OpenCardView = {
+      ...glanceCard,
+      part: { ...glanceCard.part, path: "src/util.ts", contentHash: "2222222222222222" as OpenCardView["part"]["contentHash"] },
+    };
+    const { user } = await open(withCards({ open: card }, stackView), async (action) =>
+      action.action === "open_card" ? withCards({ open: { ...card, full: cardText } }, stackView) : withCards({ open: card }, stackView),
+    );
     expect(screen.queryByRole("region", { name: TITLE })).toBeNull();
-    const [rest] = screen.getAllByRole("button", { name: "Not placed by a rule (1 hunk, 1 open)" });
+    const [rest] = screen.getAllByRole("button", { name: "Not placed by a rule (1 hunk, 1 with no mark)" });
     if (!rest) throw new Error("a closed stop is expected");
     await user.click(rest);
-    const region = screen.getByRole("region", { name: TITLE });
+    const closedRegion = screen.getByRole("region", { name: TITLE });
     expect(screen.getAllByRole("region", { name: TITLE })).toHaveLength(1);
-    expect(rest.closest("section")?.contains(region)).toBe(true);
+    const companion = screen.getByRole("complementary", { name: "Current hunk companion" });
+    expect(companion.contains(closedRegion)).toBe(true);
+    await user.click(within(closedRegion).getByRole("button", { name: "Open the card" }));
+    const openedRegion = await screen.findByRole("region", { name: TITLE });
+    expect(rest.closest("section")?.contains(openedRegion)).toBe(true);
     const hunk = screen.getByRole("heading", { level: 4, name: "src/util.ts" });
-    expect(hunk.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(hunk.compareDocumentPosition(openedRegion) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });
 
   it("puts title, glance and buttons before the reasons, the slot text and the draft label", async () => {
@@ -109,7 +124,7 @@ describe("card panel, every meeting", () => {
       TITLE,
       glanceCard.glance,
       "Open the card",
-      "Not applicable here",
+      "Card does not apply here",
       glanceCard.cause,
       glanceCard.text,
       glanceCard.reason,
@@ -133,7 +148,7 @@ describe("card panel, every meeting", () => {
     const answered: OpenCardView = { ...compareCard, state: "answered", points: cardText.points };
     const { user } = await open(withCards({ open: answered }));
     await user.click(panel().getByRole("checkbox", { name: "what the caller receives" }));
-    const stop = screen.getByRole("button", { name: "Not placed (1 hunk, 1 open)" });
+    const stop = screen.getByRole("button", { name: "Not placed (1 hunk, 1 with no mark)" });
     await user.click(stop);
     await user.click(stop);
     expect(boxes().map((box) => box.checked)).toEqual([true, false, false]);
@@ -142,7 +157,7 @@ describe("card panel, every meeting", () => {
   it("keeps typed words while its stop is closed", async () => {
     const { user } = await open(withCards({ open: compareCard }));
     await user.type(field(compareCard.question), "half an answer");
-    const stop = screen.getByRole("button", { name: "Not placed (1 hunk, 1 open)" });
+    const stop = screen.getByRole("button", { name: "Not placed (1 hunk, 1 with no mark)" });
     await user.click(stop);
     expect(screen.queryByRole("region", { name: TITLE })).toBeNull();
     await user.click(stop);
@@ -179,7 +194,7 @@ describe("meeting 1", () => {
     await tabTo(user, button("Open the card"));
     await user.keyboard(" ");
     await idle();
-    await tabTo(user, button("Not applicable here"));
+    await tabTo(user, button("Card does not apply here"));
     await user.keyboard("{Enter}");
     expect(sent.map((each) => each.action)).toEqual(["guess", "open_card", "card_not_applicable"]);
   });
@@ -239,13 +254,13 @@ describe("the saved words", () => {
 });
 
 describe("meetings 2 and 3", () => {
-  it("shows the earlier change beside the current hunk, each with path, pull request and commit", async () => {
+  it("shows only the earlier change inside a unit, not the current hunk a second time", async () => {
     await open(withCards({ open: compareCard }));
-    const [earlier, current] = panel().getAllByRole("figure");
-    expect(earlier?.querySelector("figcaption")?.textContent).toBe("src/login.ts, #3, commit abcdef0");
-    expect(earlier?.textContent).toContain("+earlier line");
-    expect(current?.querySelector("figcaption")?.textContent).toBe("src/session.ts, #7, commit 0123456");
-    expect(current?.textContent).toContain("+const ttl = 30;");
+    const figures = panel().getAllByRole("figure");
+    expect(figures).toHaveLength(1);
+    expect(figures[0]?.querySelector("figcaption")?.textContent).toBe("src/login.ts, #3, commit abcdef0");
+    expect(figures[0]?.textContent).toContain("+earlier line");
+    expect(panel().queryByText(/src\/session\.ts, #7/)).toBeNull();
   });
 
   it.each([
@@ -283,7 +298,7 @@ describe("meetings 2 and 3", () => {
     await user.click(button("Save the answer"));
     expect(sent).toEqual([{ action: "answer_card", card: CARD, words: "both drop\nthe error" }]);
     await idle();
-    await user.click(button("Skip"));
+    await user.click(button("Skip the question"));
     await idle();
     await user.click(button("Open the card"));
     expect(sent.slice(1)).toEqual([
@@ -336,7 +351,7 @@ describe("meetings 2 and 3", () => {
     expect(panel().getByRole("group", { name: "Which points did you think of?" })).toBeDefined();
     await user.click(button("Save the points"));
     await idle();
-    await user.click(button("Skip"));
+    await user.click(button("Skip the question"));
     expect(sent).toEqual([
       { action: "self_mark", card: CARD, ticked: [] },
       { action: "skip_card", card: CARD },
@@ -352,9 +367,15 @@ describe("meetings 2 and 3", () => {
     });
     await tabTo(user, field(compareCard.question));
     await user.keyboard("the error");
-    await tabTo(user, button("Skip"));
+    await tabTo(user, button("Skip the question"));
+    await user.keyboard("{Enter}");
+    expect(sent).toEqual([]);
+    await tabTo(user, button("Skip and discard"));
     await user.keyboard("{Enter}");
     await idle();
+    expect(field(compareCard.question).value).toBe("");
+    await tabTo(user, field(compareCard.question));
+    await user.keyboard("the error");
     await tabTo(user, button("Save the answer"));
     await user.keyboard(" ");
     await idle();
@@ -384,7 +405,7 @@ describe("area question", () => {
     await user.click(save);
     expect(sent).toEqual([{ action: "answer_area", area: "auth", words: "sign in\nand out" }]);
     await waitFor(() => expect(field("Your answer").value).toBe(""));
-    await user.click(region().getByRole("button", { name: "Skip" }));
+    await user.click(region().getByRole("button", { name: "Skip the question" }));
     expect(sent.at(-1)).toEqual({ action: "skip_area", area: "auth" });
   });
 
@@ -477,5 +498,19 @@ describe("a unit without cards", () => {
     await open(view);
     expect(screen.queryByRole("region")).toBeNull();
     expect(screen.queryByRole("button", { name: /Other cards/ })).toBeNull();
+  });
+});
+
+describe("the card on the study page while a request runs", () => {
+  it("keeps its buttons in reach of the keyboard and takes no press", async () => {
+    const onCard = vi.fn(async () => true);
+    render(<CardPanel unitId="study" card={glanceCard} busy={true} saving={false} error={null} onDismissError={() => {}} onCard={onCard} />);
+    for (const name of ["Open the card", "Card does not apply here"]) {
+      const each = screen.getByRole<HTMLButtonElement>("button", { name });
+      expect(each.disabled).toBe(false);
+      expect(each.getAttribute("aria-disabled")).toBe("true");
+      await userEvent.click(each);
+    }
+    expect(onCard).not.toHaveBeenCalled();
   });
 });
