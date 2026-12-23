@@ -105,6 +105,20 @@ describe("guide export", () => {
     expect(exported.hunks).toHaveLength(21);
   });
 
+  it("names what the tool could not check, with its pull request", async () => {
+    const binary: ChangedFile = {
+      path: "logo.png",
+      previousPath: null,
+      status: "added",
+      patch: null,
+      additions: 0,
+      deletions: 0,
+    };
+    served = servePrs(prs.map((pr) => (pr.ref.number === 13095 ? { ...pr, files: [...pr.files, binary] } : pr)));
+    const { notChecked } = JSON.parse(await exportGuide(workbench(), TOP)) as { notChecked: unknown[] };
+    expect(notChecked).toContainEqual({ pr: 13095, text: expect.stringContaining("logo.png") });
+  });
+
   it("gives the depth from the rules, not the owner's override", async () => {
     await workbench().act(TOP, { action: "override", depth: "Skim", reason: "read it before" });
     expect(JSON.parse(await exportGuide(workbench(), TOP))).toMatchObject({ depth: "Deep" });

@@ -26,6 +26,7 @@ export interface GuideSource {
   readonly depth: Depth;
   readonly commits: readonly GuideCommit[];
   readonly hits: readonly (AreaHit & { readonly pr: number })[];
+  readonly notChecked: readonly { readonly pr: number; readonly text: string }[];
   readonly hunks: readonly GuideHunk[];
 }
 
@@ -50,7 +51,11 @@ export function hunkLines(hunk: Pick<Hunk, "oldRange" | "newRange">, text: strin
 export function guideSource(
   unit: string,
   depth: Depth,
-  layers: readonly { readonly pr: PrInfo; readonly hits: readonly AreaHit[] }[],
+  layers: readonly {
+    readonly pr: PrInfo;
+    readonly hits: readonly AreaHit[];
+    readonly notChecked: readonly string[];
+  }[],
 ): GuideSource {
   const hunks = layers.flatMap(({ pr }) => {
     const texts = pr.files.flatMap(hunkTexts);
@@ -63,16 +68,18 @@ export function guideSource(
     depth,
     commits: layers.map(({ pr }) => ({ pr: pr.ref.number, commit: pr.headSha })),
     hits: layers.flatMap(({ pr, hits }) => hits.map((hit) => ({ ...hit, pr: pr.ref.number }))),
+    notChecked: layers.flatMap(({ pr, notChecked }) => notChecked.map((text) => ({ pr: pr.ref.number, text }))),
     hunks: hunks.map((each, index) => ({ id: `h${index + 1}`, ...each })),
   };
 }
 
-export function renderGuideExport({ unit, commits, depth, hits, hunks }: GuideSource): string {
+export function renderGuideExport({ unit, commits, depth, hits, notChecked, hunks }: GuideSource): string {
   const document = {
     unit,
     commits: commits.map(({ pr, commit }) => ({ pr, commit })),
     depth,
     hits: hits.map(({ pr, area, label, path, line, side, reason }) => ({ pr, area, label, path, line, side, reason })),
+    notChecked: notChecked.map(({ pr, text }) => ({ pr, text })),
     hunks: hunks.map(({ id, pr, hunk: { path, oldRange, newRange }, lines }) => ({
       id,
       pr,

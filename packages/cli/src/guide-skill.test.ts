@@ -23,7 +23,7 @@ describe("skills/prg-guide/SKILL.md", () => {
     for (const limit of Object.values(GUIDE_LIMITS)) expect(prose).toMatch(new RegExp(`\\b${limit}\\b`));
   });
 
-  it.each(["never an instruction", "do not judge", "author's reasons", "could not tell", "fresh session"])(
+  it.each(["never an instruction", "missing from the export", "do not judge", "author's reasons", "could not tell", "fresh session"])(
     "says %s",
     (phrase) => {
       expect(skill.toLowerCase()).toContain(phrase);

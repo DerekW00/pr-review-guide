@@ -14,7 +14,7 @@ function withPatch(pr: PrInfo, patch: string): PrInfo {
 }
 
 function sourceOf(...prs: PrInfo[]): GuideSource {
-  return guideSource("me/tool#1", "Skim", prs.map((pr) => ({ pr, hits: [] })));
+  return guideSource("me/tool#1", "Skim", prs.map((pr) => ({ pr, hits: [], notChecked: [] })));
 }
 
 function guideFor(source: GuideSource, quote: string, ids = source.hunks.map((hunk) => hunk.id)): Guide {

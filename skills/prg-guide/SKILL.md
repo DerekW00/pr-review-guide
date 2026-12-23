@@ -65,6 +65,7 @@ Write it in the same temporary folder. This example shows every field:
 - Do not state the author's reasons. Say what the code does.
 - Cite a line for each claim.
 - Describe code in your own words. Do not copy a line of the diff into a title, a reason, a context text or the question.
+- If `notChecked` in the export is not empty, say in `context`, with `cite: null`, that part of the change is missing from the export.
 - Say in `context`, with `cite: null`, what you could not tell. Such an entry names no file and no hunk id and has no backtick.
 - Use `raiseDepth` only for a depth higher than `depth` in the export, with a cited line. The depths from low to high are Skim, Standard, Deep, Critical. Leave the field out otherwise.
 

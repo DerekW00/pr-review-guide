@@ -318,7 +318,7 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
     async guideSource(ref) {
       if (modelRouteFor(await readSettings(configDir), ref) === "off") throw modelRouteOff(configDir, ref);
       const { triaged } = await load(ref);
-      const layers = triaged.layers.map(({ pr, triage }) => ({ pr, hits: triage.hits }));
+      const layers = triaged.layers.map(({ pr, triage }) => ({ pr, hits: triage.hits, notChecked: triage.notChecked }));
       const source = guideSource(triaged.id, triaged.depth, layers);
       if (source.hunks.length === 0) throw new UserError(`${triaged.id} has no hunk to guide`);
       return source;

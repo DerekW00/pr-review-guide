@@ -47,7 +47,7 @@ describe("renderGuideExport", () => {
       files: [file(`@@ -0,0 +1 @@\n${line}`)],
     };
 
-    const output = renderGuideExport(guideSource("o/r#1", "Skim", [{ pr, hits: [] }]));
+    const output = renderGuideExport(guideSource("o/r#1", "Skim", [{ pr, hits: [], notChecked: [] }]));
 
     expect(output).not.toMatch(/(?!\n)[\p{Cc}\p{Bidi_Control}]/u);
     for (const escape of ["\\u001b[2J", "\\u009b", "\\u007f", "\\u202E"]) expect(output).toContain(escape);

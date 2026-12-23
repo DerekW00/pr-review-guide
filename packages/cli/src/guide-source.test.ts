@@ -48,7 +48,7 @@ describe("guide export of the fixture stack", () => {
     const output = renderGuideExport(source);
     const document = JSON.parse(output);
 
-    expect(Object.keys(document)).toEqual(["unit", "commits", "depth", "hits", "hunks"]);
+    expect(Object.keys(document)).toEqual(["unit", "commits", "depth", "hits", "notChecked", "hunks"]);
     expect(document.commits).toEqual([
       { pr: 13094, commit: bottom.headSha },
       { pr: 13095, commit: top.headSha },
