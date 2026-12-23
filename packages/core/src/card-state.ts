@@ -53,6 +53,8 @@ function unitKey(unit: string): string {
 
 export type MarkResult = "counted" | "opened_before_answer" | "met_elsewhere" | "not_counted";
 
+type SelfMark = Extract<CardEvent, { type: "card_self_marked" }>;
+
 interface Folded {
   readonly states: ReadonlyMap<string, CardState>;
   readonly marks: ReadonlyMap<RecordEvent, MarkResult>;
@@ -95,16 +97,20 @@ function openedTooSoon({ opened, offered, openedBeforeAnswer }: Visit): boolean 
 }
 
 function whyNotCounted(
-  { stage, dueOn, lastUnit }: CardState,
+  { lastUnit }: CardState,
   visit: Visit,
-  { at, unit, meeting }: Extract<CardEvent, { type: "card_self_marked" }>,
+  { card, unit, meeting }: SelfMark,
+  counted: readonly SelfMark[],
 ): Exclude<MarkResult, "counted"> {
   if (openedTooSoon(visit)) return "opened_before_answer";
-  const movedOn = meeting !== stage + 1 || (dueOn !== null && dayOf(at) < dueOn);
-  return movedOn && lastUnit !== null && unitKey(unit) !== unitKey(lastUnit) ? "met_elsewhere" : "not_counted";
+  if (lastUnit !== null && unitKey(unit) === unitKey(lastUnit)) return "not_counted";
+  const metElsewhere = counted.some(
+    (mark) => mark.card === card && mark.meeting === meeting && unitKey(mark.unit) !== unitKey(unit),
+  );
+  return metElsewhere ? "met_elsewhere" : "not_counted";
 }
 
-function counts(state: CardState, visit: Visit, event: Extract<CardEvent, { type: "card_self_marked" }>): boolean {
+function counts(state: CardState, visit: Visit, event: SelfMark): boolean {
   return (
     event.meeting !== 1 &&
     event.meeting === state.stage + 1 &&
@@ -116,11 +122,7 @@ function counts(state: CardState, visit: Visit, event: Extract<CardEvent, { type
   );
 }
 
-function marked(
-  state: CardState,
-  event: Extract<CardEvent, { type: "card_self_marked" }>,
-  gapDays: GapDays,
-): CardState {
+function marked(state: CardState, event: SelfMark, gapDays: GapDays): CardState {
   const day = dayOf(event.at);
   const lastUnit = event.unit;
   if (!Object.values(event.points).every(Boolean)) {
@@ -140,6 +142,7 @@ function fold(history: readonly HistoryEvent[], gapDays: GapDays): Folded {
   const states = new Map<string, CardState>();
   const marks = new Map<RecordEvent, MarkResult>();
   const visits = new Map<string, Visit>();
+  const counted: SelfMark[] = [];
   const visitOf = (unit: string, card: string): Visit => {
     const key = JSON.stringify([unitKey(unit), card]);
     const visit = visits.get(key) ?? { opened: false, offered: false, openedBeforeAnswer: null };
@@ -177,8 +180,9 @@ function fold(history: readonly HistoryEvent[], gapDays: GapDays): Folded {
         if (counts(state, visit, event)) {
           states.set(event.card, marked(state, event, gapDays));
           marks.set(event, "counted");
+          counted.push(event);
         } else {
-          marks.set(event, whyNotCounted(state, visit, event));
+          marks.set(event, whyNotCounted(state, visit, event, counted));
         }
         break;
       }

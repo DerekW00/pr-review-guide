@@ -244,6 +244,36 @@ describe("markResults", () => {
     expect(results(...history)).toEqual(["counted", "met_elsewhere"]);
   });
 
+  it("names no other unit when only the gap keeps the mark from counting", () => {
+    const early = { at: localTime("2026-12-23"), unit: "octo/widgets#8", pr: 8 };
+    const history = [opened, ...meeting(early)];
+    const mark = history.map(({ event }) => event).find((event) => event.type === "card_self_marked");
+    if (!mark) throw new Error("a self mark is expected");
+    expect(markResults(history, [2, 7]).get(mark)).toBe("counted");
+    expect(markResults(history, [3, 7]).get(mark)).toBe("not_counted");
+  });
+
+  it("names no other unit when the mark there did not count, or was for another meeting", () => {
+    const early = { at: localTime("2026-12-23"), unit: "octo/widgets#8", pr: 8 };
+    const next = { ...early, unit: "octo/widgets#9", pr: 9 };
+    expect(results(opened, ...meeting(early), ...meeting(next))).toEqual(["not_counted", "not_counted"]);
+    const soon = { ...third, at: localTime("2026-12-26") };
+    expect(results(opened, ...meeting(second), ...meeting(soon, 3))).toEqual(["counted", "not_counted"]);
+  });
+
+  it("names no other unit when the mark there was for another card", () => {
+    const early = { at: localTime("2026-12-23"), unit: "octo/widgets#8", pr: 8 };
+    const other = { ...second, unit: "octo/widgets#9", pr: 9 };
+    const authz = "authz-which-rows";
+    const history = [
+      shownCard({ ...first, at: localTime("2026-12-20") }, "full", RULE, authz),
+      opened,
+      markedCard({ ...other, at: early.at }, 2, complete, authz),
+      ...meeting(early),
+    ];
+    expect(results(...history)).toEqual(["counted", "not_counted"]);
+  });
+
   it("names no other unit when this unit had the meeting, whatever its case", () => {
     const again = markedCard({ ...second, unit: "OCTO/widgets#8" });
     expect(results(opened, ...meeting(second), again)).toEqual(["counted", "not_counted"]);
