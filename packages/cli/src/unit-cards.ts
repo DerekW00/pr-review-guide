@@ -148,12 +148,7 @@ export function createCardDesk({ run, configDir, cardsDir, now }: CardDeskOption
       });
 
       const open = selection.open;
-      const settled = own.some(
-        (event) =>
-          (event.type === "card_self_marked" && event.card === open?.match.card) ||
-          (event.type === "prompt_skipped" && event.prompt === "card" && event.card === open?.match.card),
-      );
-      const anchor = open?.meeting === 2 && !settled ? states.get(open.match.card)?.anchor : null;
+      const anchor = open?.meeting === 2 ? states.get(open.match.card)?.anchor : null;
       const earlier = anchor ? await earlierOf(anchor, folder) : null;
       return { unit, own, cards, matches, selection, states, earlier };
     },

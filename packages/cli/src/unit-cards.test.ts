@@ -220,6 +220,27 @@ describe("cards on the unit", () => {
     expect(marked.cards?.open?.outcome).toBe("Meeting 2 of 3 recorded. Returns after 2026-12-31.");
   });
 
+  it.each<[string, readonly CardAction[], string]>([
+    [
+      "marked",
+      [
+        { action: "answer_card", card: CARD, words: "both hide the failure" },
+        { action: "self_mark", card: CARD, ticked: ["a", "b", "c"] },
+      ],
+      "marked",
+    ],
+    ["skipped", [{ action: "skip_card", card: CARD }], "skipped"],
+  ])("keeps the question and the comparison after meeting 2 is %s", async (_, steps, state) => {
+    const workbench = bench();
+    await meetOnce(workbench);
+    const before = (await open(workbench, SECOND)).cards?.open;
+    expect(before?.question).toBe("What do these two changes share?");
+    for (const step of steps) await workbench.cardAct(SECOND, step);
+    for (const view of [await workbench.unit(SECOND), await bench().unit(SECOND)]) {
+      expect(view.cards?.open).toMatchObject({ state, question: before?.question, earlier: before?.earlier });
+    }
+  });
+
   it("gives no written prompt once today's are used", async () => {
     settings({ promptCap: 1 });
     const workbench = bench();
