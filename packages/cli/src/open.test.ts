@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { Server } from "node:http";
+import { createServer, Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,6 +72,27 @@ describe("openServer", () => {
     const opened = await openServer({ workbench, webDir, configDir: root, ref });
     try {
       expect(opened.url).toBe(pageUrl(opened.server, ref));
+    } finally {
+      await opened.server.close();
+    }
+  });
+
+  it("uses the port of the settings, and names a port that is in use", async () => {
+    build();
+    const taken = createServer();
+    await new Promise<void>((resolve) => taken.listen(0, "127.0.0.1", resolve));
+    const { port } = taken.address() as AddressInfo;
+    writeFileSync(join(root, "settings.json"), JSON.stringify({ port }));
+    try {
+      const refused = openServer({ workbench, webDir, configDir: root, ref: null });
+      await expect(refused).rejects.toBeInstanceOf(UserError);
+      await expect(refused).rejects.toThrow(`port ${port} is in use`);
+    } finally {
+      await new Promise((resolve) => taken.close(resolve));
+    }
+    const opened = await openServer({ workbench, webDir, configDir: root, ref: null });
+    try {
+      expect(opened.server.origin).toBe(`http://127.0.0.1:${port}`);
     } finally {
       await opened.server.close();
     }

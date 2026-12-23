@@ -202,16 +202,23 @@ async function respond(context: Context, request: IncomingMessage, response: Ser
   response.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type }).end(body);
 }
 
+function portInUse(port: number): string {
+  return `port ${port} is in use. Another prg page may be open: stop it first, or change "port" in the settings file.`;
+}
+
 export async function startServer(
   workbench: Workbench,
   files: StaticFiles,
   study?: StudyDesk,
+  port = 0,
 ): Promise<RunningServer> {
   const token = randomBytes(32).toString("base64url");
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", resolve);
+    server.once("error", (error: NodeJS.ErrnoException) =>
+      reject(error.code === "EADDRINUSE" ? new UserError(portInUse(port)) : error),
+    );
+    server.listen(port, "127.0.0.1", resolve);
   });
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the server has no port");

@@ -28,9 +28,10 @@ export async function openServer({
 }): Promise<{ url: string; server: RunningServer }> {
   const files = await readStaticFiles(webDir);
   if (!files.has("/")) throw new UserError("The page is not built. Run: pnpm build");
-  if (ref && recordDirFor(await readSettings(configDir), ref) === null) {
+  const settings = await readSettings(configDir);
+  if (ref && recordDirFor(settings, ref) === null) {
     throw noRecordLocation(configDir, ref);
   }
-  const server = await startServer(workbench, files, study);
+  const server = await startServer(workbench, files, study, settings.port);
   return { url: pageUrl(server, ref, screen), server };
 }

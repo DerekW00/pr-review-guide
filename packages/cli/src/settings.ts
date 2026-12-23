@@ -10,6 +10,7 @@ import { teachingFields } from "./teaching-settings.js";
 const repoName = z.string().regex(/^[^/\s]+\/[^/\s]+$/);
 
 const settingsShape = z.strictObject({
+  port: z.int().min(1024).max(65535).optional(),
   dailyMinutes: z.int().min(1).max(1440).default(60),
   recordDirs: z
     .record(

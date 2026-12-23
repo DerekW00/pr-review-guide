@@ -100,6 +100,7 @@ The settings file is `~/.config/prg/settings.json`. It is optional, but the tool
 
 - `preset` is `ship` (no teaching), `learn` (default) or `study` (more prompts).
 - Six cards are active from the start. `activeCards` adds others.
+- `port` sets a fixed port for the local page. Use it when you reach the page through an SSH tunnel. Without it, the system picks a free port.
 - The tool refuses a key that it does not know.
 - You can add private rules in `~/.config/prg/rules/<owner>__<repo>.json`.
 
