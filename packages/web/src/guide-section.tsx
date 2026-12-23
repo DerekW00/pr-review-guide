@@ -108,7 +108,7 @@ function OpenGuide({
           const hunks = hunksOf(stop, layers);
           const prs = layers.map((layer) => layer.ref.number).filter((pr) => stop.hunks.some((part) => part.pr === pr));
           return (
-            <div key={stop.id}>
+            <div key={stop.id} className="guide-stop">
               <p>{showBidi(stop.reason)}</p>
               <Cite cite={stop.cite} />
               <p>Hunks from {prs.map((pr) => `#${pr}`).join(", ")}</p>

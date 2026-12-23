@@ -205,6 +205,22 @@ describe("guide on the unit page", () => {
     expect(stopNames()).toEqual(RULE_STOPS);
   });
 
+  it("draws the divider of a model stop above its reason, not above its title", async () => {
+    const { user } = await open(guided);
+    await user.click(radio("Order from the model"));
+    const sheets = import.meta.glob<string>("./style.css", { query: "?raw", import: "default", eager: true });
+    const style = document.head.appendChild(document.createElement("style"));
+    style.textContent = sheets["./style.css"] ?? "";
+    const divided = (element: Element) => getComputedStyle(element).borderTopStyle === "solid";
+    for (const [index, reason] of ["They show what the keys are for", "Sessions end sooner"].entries()) {
+      const stop = stopButtons()[index]!.closest(".stop")!;
+      expect(divided(stop.parentElement!)).toBe(true);
+      expect(stop.parentElement!.firstElementChild?.textContent).toBe(reason);
+      expect(divided(stop)).toBe(false);
+    }
+    style.remove();
+  });
+
   it("keeps two equal hunks of two pull requests apart", async () => {
     const [bottom, top] = stackView.layers;
     if (!bottom || !top) throw new Error("two layers are expected");
