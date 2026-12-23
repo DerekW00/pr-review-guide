@@ -1,0 +1,104 @@
+{
+  "unit": "better-auth/better-auth#13094",
+  "commits": [
+    {
+      "pr": 13094,
+      "commit": "36df0160f1060aafa110bd5d042cf95edf6b8dd6"
+    },
+    {
+      "pr": 13095,
+      "commit": "636b99b4e0f47ad1683e40148faa00e87b9a06a0"
+    }
+  ],
+  "stops": [
+    {
+      "title": "Signing",
+      "reason": "Signing now takes the algorithm from the stored key when the row has none.",
+      "cite": {
+        "hunk": "h15",
+        "line": 5,
+        "quote": "+\tconst alg = getKeyAlg(key, options);"
+      },
+      "hunks": [
+        "h11",
+        "h12",
+        "h13",
+        "h14",
+        "h15"
+      ]
+    },
+    {
+      "title": "Verification",
+      "reason": "Key lookup and token verification take the algorithm from the key, not from the configured default.",
+      "cite": {
+        "hunk": "h17",
+        "line": 5,
+        "quote": "+\t\tconst alg = getKeyAlg(key, options);"
+      },
+      "hunks": [
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "h16",
+        "h17"
+      ]
+    },
+    {
+      "title": "Key set output",
+      "reason": "The key set response labels each key with its own algorithm and stops adding the configured curve.",
+      "cite": {
+        "hunk": "h19",
+        "line": 14,
+        "quote": "-\t\t\t\t\t\t\t\tcrv: keySet.crv ?? defaultCrv,"
+      },
+      "hunks": [
+        "h7",
+        "h8",
+        "h19"
+      ]
+    },
+    {
+      "title": "Tests and notes",
+      "reason": "Changesets and tests cover old keys after a configuration change and the RSA fields of the key set.",
+      "cite": {
+        "hunk": "h21",
+        "line": 5,
+        "quote": "+\tit(\"publishes RSA keys without the configured crv\", async () => {"
+      },
+      "hunks": [
+        "h1",
+        "h9",
+        "h10",
+        "h18",
+        "h20",
+        "h21"
+      ]
+    }
+  ],
+  "context": [
+    {
+      "text": "Keys stored before the alg column existed have no alg value in their row.",
+      "cite": {
+        "hunk": "h11",
+        "line": 6,
+        "quote": "+\t\t\t// readers take the alg from the stored key when `alg` is null,"
+      }
+    },
+    {
+      "text": "I could not tell which clients read the curve.",
+      "cite": null
+    }
+  ],
+  "question": "What happens to a key that was stored before this change?",
+  "raiseDepth": {
+    "depth": "Critical",
+    "reason": "The key set output no longer adds a default curve.",
+    "cite": {
+      "hunk": "h19",
+      "line": 4,
+      "quote": "-\t\t\t\t\tconst keyPairConfig = options?.jwks?.keyPairConfig;"
+    }
+  }
+}

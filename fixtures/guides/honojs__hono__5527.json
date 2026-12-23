@@ -1,0 +1,37 @@
+{
+  "unit": "honojs/hono#5527",
+  "commits": [
+    {
+      "pr": 5527,
+      "commit": "edcb43fa43a45629f07d67197c82bfb13088e8b4"
+    }
+  ],
+  "stops": [
+    {
+      "title": "Readme list",
+      "reason": "The readme list of ways to contribute drops two entries and adds sponsoring.",
+      "cite": {
+        "hunk": "h1",
+        "line": 8,
+        "quote": "+- Sponsor - Support the maintainers through GitHub Sponsors: [@yusukebe](https://github.com/sponsors/yusukebe) and [@usualoma](https://github.com/sponsors/usualoma)."
+      },
+      "hunks": [
+        "h1"
+      ]
+    },
+    {
+      "title": "Contributing guide",
+      "reason": "The contributing guide no longer asks readers to point out a typo.",
+      "cite": {
+        "hunk": "h2",
+        "line": 5,
+        "quote": "+- Create an Issue - Propose a new feature. Report a bug."
+      },
+      "hunks": [
+        "h2"
+      ]
+    }
+  ],
+  "context": [],
+  "question": "Where does a reader now learn how to send a fix?"
+}

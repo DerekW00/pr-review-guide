@@ -14,3 +14,5 @@
 `stack-bottom-auth.json` is both the auth change and the lower layer of the two-PR stack: `stack-top.json` has its head branch as base branch.
 
 `threads/` holds review comments in the shape of the GitHub REST API, one file for the PR fixture of the same name. They are not GitHub data: the logins and the comments are invented.
+
+`guides/` holds guides for two of the PR fixtures, one file for the unit named after its bottom PR. They were written by hand, not by a model. Their quotes are lines of those PR fixtures and stay under the same licenses.
