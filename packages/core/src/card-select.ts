@@ -128,7 +128,7 @@ export function chosenCard(
   return null;
 }
 
-function standingOf(state: CardState | undefined, today: string): Standing {
+export function standingOf(state: CardState | undefined, today: string): Standing {
   if (!state) return { kind: "new" };
   const { stage, snoozedUntil, skippedOn, dueOn, lastUnit } = state;
   if (stage === 3) return { kind: "retired" };
@@ -139,7 +139,7 @@ function standingOf(state: CardState | undefined, today: string): Standing {
   return { kind: "due", dueOn, lastUnit, meeting: stage === 1 ? 2 : 3 };
 }
 
-function isActive(input: SelectionInput, card: string): boolean {
+export function isActive(input: Pick<SelectionInput, "cards" | "settings">, card: string): boolean {
   return input.cards.some((each) => each.id === card && (each.wave === 1 || input.settings.activeCards.includes(card)));
 }
 
@@ -216,7 +216,12 @@ function chosenMatch(input: SelectionInput, chosen: ChosenCard): CardMatch | und
   return match && !isMarked(input, match) ? match : undefined;
 }
 
-function reasonText({ meeting, why, state, shipped }: Picked): string {
+export function reasonText({
+  meeting,
+  why,
+  state,
+  shipped,
+}: Pick<Picked, "meeting" | "why" | "state" | "shipped">): string {
   if (why === "shipped") {
     return `New to you: ${shipped} units you closed in the last 30 days had this decision and no answer.`;
   }

@@ -6,6 +6,7 @@ export * from "./rules.js";
 export * from "./units.js";
 export * from "./record.js";
 export * from "./study-record.js";
+export * from "./study-select.js";
 export * from "./public-case.js";
 export * from "./card-markdown.js";
 export * from "./card-file.js";
