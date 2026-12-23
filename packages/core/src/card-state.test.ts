@@ -134,11 +134,9 @@ describe("foldCards", () => {
   });
 
   const early = { ...second, at: localTime("2026-12-23") };
-  const sameUnit = { ...second, unit: "octo/widgets#7" };
 
   it.each<[string, HistoryEvent[]]>([
     ["one day early", meeting(early)],
-    ["in the unit of the last meeting", meeting(sameUnit)],
     ["with the wrong meeting", meeting(second, 3)],
     ["after the full card was opened before the answer", [offeredCard(second), shownCard(second), answeredCard(second), markedCard(second)]],
     ["after the full card was opened with no offer", [shownCard(second), markedCard(second)]],
@@ -146,6 +144,11 @@ describe("foldCards", () => {
     ["with an answer after the mark", [offeredCard(second), markedCard(second), answeredCard(second)]],
   ])("does not count a self mark %s", (_, events) => {
     expect(state(opened, ...events)).toEqual(met);
+  });
+
+  it("does not count a self mark in the unit of the last meeting, whatever its case", () => {
+    const again = { ...third, unit: "OCTO/widgets#8", pr: 8 };
+    expect(state(opened, ...meeting(second), ...meeting(again, 3))).toMatchObject({ stage: 2, lastUnit: second.unit });
   });
 
   it("counts a mark when the full card was opened after the answer", () => {
