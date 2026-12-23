@@ -300,6 +300,40 @@ export async function loadHunkAt(
   }
 }
 
+const casePullSchema = z.object({
+  base: z.object({ sha: z.string(), repo: z.object({ private: z.boolean() }) }),
+  head: z.object({ sha: z.string() }),
+});
+
+export async function loadHunkAtLine(
+  run: Runner,
+  ref: PrRef,
+  commit: string,
+  at: { readonly path: string; readonly line: number; readonly side: "old" | "new" },
+): Promise<{ text: string; headSha: string } | null> {
+  if (!COMMIT_SHA.test(commit)) return null;
+  try {
+    const { base, head } = await get(run, pullPath(ref), casePullSchema);
+    if (base.repo.private) return null;
+    const path = `repos/${ref.owner}/${ref.repo}/compare/${base.sha}...${commit}`;
+    const { files } = await get(run, path, compareSchema);
+    const found = files.find((file) => file.filename === at.path);
+    if (!found) return null;
+    const file = toChangedFile(found);
+    const index = parseSections(file.patch ?? "").findIndex((section) => {
+      const { start, count } = at.side === "old" ? section.oldRange : section.newRange;
+      return at.line >= start && at.line < start + count;
+    });
+    const text = hunkTexts(file)[index];
+    return text === undefined ? null : { text, headSha: head.sha };
+  } catch (error) {
+    if (error instanceof GhError && error.kind === "other" && NO_SUCH_COMMIT.test(error.message)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 export async function loadThreads(run: Runner, ref: PrRef): Promise<ReviewThread[]> {
   return toThreads(await getAllPages(run, `${pullPath(ref)}/comments`, commentsSchema));
 }

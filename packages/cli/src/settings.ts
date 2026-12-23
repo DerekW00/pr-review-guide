@@ -4,6 +4,7 @@ import { isAbsolute, join } from "node:path";
 import { plainLine, type PrRef } from "@prg/core";
 import { z } from "zod";
 import { isMissingFile, UserError } from "./errors.js";
+import { studyFields } from "./study-settings.js";
 import { teachingFields } from "./teaching-settings.js";
 
 const settingsShape = z.strictObject({
@@ -15,6 +16,7 @@ const settingsShape = z.strictObject({
     )
     .default({}),
   ...teachingFields,
+  ...studyFields,
 });
 
 export type Settings = Readonly<z.infer<typeof settingsShape>>;

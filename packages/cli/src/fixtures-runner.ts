@@ -1,11 +1,13 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { PrInfo } from "@prg/core";
+import { isMissingFile } from "./errors.js";
 import type { Runner } from "./gh.js";
 
 export interface FixturePr extends PrInfo {
   readonly comments: readonly object[];
   readonly reportedFiles?: number;
+  readonly isPrivate?: boolean;
 }
 
 const PULL_PATH = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/files|\/comments)?$/;
@@ -43,7 +45,7 @@ function pullAnswer(pr: FixturePr) {
       sha: pr.headSha,
       repo: pr.headOwner === null ? null : { owner: { login: pr.headOwner } },
     },
-    base: { ref: pr.baseBranch, sha: FIXTURE_BASE_SHA },
+    base: { ref: pr.baseBranch, sha: FIXTURE_BASE_SHA, repo: { private: pr.isPrivate ?? false } },
   };
 }
 
@@ -65,8 +67,13 @@ function compareAnswer(prs: readonly FixturePr[], [, owner, repo, head]: RegExpE
   return pr === undefined ? undefined : { files: fileAnswers(pr) };
 }
 
-function answer(prs: readonly FixturePr[], { pathname, searchParams }: URL): unknown {
-  if (pathname === "/search/issues") return searchAnswer(prs, searchParams);
+function answer(
+  listed: readonly FixturePr[],
+  unlisted: readonly FixturePr[],
+  { pathname, searchParams }: URL,
+): unknown {
+  if (pathname === "/search/issues") return searchAnswer(listed, searchParams);
+  const prs = [...listed, ...unlisted];
   const compared = COMPARE_PATH.exec(pathname);
   if (compared !== null) return compareAnswer(prs, compared);
   const [matched, owner, repo, number, tail] = PULL_PATH.exec(pathname) ?? [];
@@ -79,9 +86,9 @@ function answer(prs: readonly FixturePr[], { pathname, searchParams }: URL): unk
   return pullAnswer(pr);
 }
 
-export function servePrs(prs: readonly FixturePr[]): Runner {
+export function servePrs(prs: readonly FixturePr[], unlisted: readonly FixturePr[] = []): Runner {
   return async (args) => {
-    const body = answer(prs, new URL(args[3] ?? "", "https://api.github.com/"));
+    const body = answer(prs, unlisted, new URL(args[3] ?? "", "https://api.github.com/"));
     return body === undefined
       ? { code: 1, stdout: "", stderr: "gh: Not Found (HTTP 404)" }
       : { code: 0, stdout: JSON.stringify(body), stderr: "" };
@@ -92,19 +99,32 @@ async function readComments(path: string): Promise<readonly object[]> {
   try {
     return JSON.parse(await readFile(path, "utf8")) as object[];
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (isMissingFile(error)) return [];
+    throw error;
+  }
+}
+
+async function readPrs(dir: string, folder: string): Promise<FixturePr[]> {
+  const names = (await readdir(join(dir, folder))).filter((name) => name.endsWith(".json")).sort();
+  return Promise.all(
+    names.map(async (name): Promise<FixturePr> => {
+      const pr = JSON.parse(await readFile(join(dir, folder, name), "utf8")) as PrInfo;
+      return { ...pr, comments: await readComments(join(dir, "threads", name)) };
+    }),
+  );
+}
+
+async function readCasePrs(dir: string): Promise<FixturePr[]> {
+  try {
+    return await readPrs(dir, "case-prs");
+  } catch (error) {
+    if (isMissingFile(error)) return [];
     throw error;
   }
 }
 
 export async function fixturesRunner(dir: string): Promise<Runner> {
-  const names = (await readdir(join(dir, "prs"))).filter((name) => name.endsWith(".json")).sort();
-  const prs = await Promise.all(
-    names.map(async (name): Promise<FixturePr> => {
-      const pr = JSON.parse(await readFile(join(dir, "prs", name), "utf8")) as PrInfo;
-      const comments = await readComments(join(dir, "threads", name));
-      return { ...pr, state: "open", mergedAt: null, comments };
-    }),
-  );
-  return servePrs(prs);
+  const prs = await readPrs(dir, "prs");
+  const open = prs.map((pr): FixturePr => ({ ...pr, state: "open", mergedAt: null }));
+  return servePrs(open, await readCasePrs(dir));
 }

@@ -1,7 +1,8 @@
-import { mkdir, open, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { RecordEvent, refKey, type PrRef } from "@prg/core";
 import { isMissingFile, UserError } from "./errors.js";
+import { appendJsonLines, readJsonLines } from "./json-lines.js";
 
 export interface RecordFile {
   readonly path: string;
@@ -9,24 +10,8 @@ export interface RecordFile {
   readonly events: readonly RecordEvent[];
 }
 
-function parseLine(line: string, path: string, number: number): RecordEvent {
-  try {
-    return RecordEvent.parse(JSON.parse(line));
-  } catch {
-    throw new UserError(`record file ${path}, line ${number} is broken. Fix it by hand.`);
-  }
-}
-
 async function readRecord(path: string): Promise<RecordFile | null> {
-  let source: string;
-  try {
-    source = await readFile(path, "utf8");
-  } catch {
-    throw new UserError(`cannot read record file ${path}`);
-  }
-  const events = source
-    .split("\n")
-    .flatMap((line, index) => (line.trim() === "" ? [] : [parseLine(line, path, index + 1)]));
+  const events = await readJsonLines(path, "record file", (value) => RecordEvent.parse(value));
   const [first] = events;
   return first ? { path, unit: first.unit, events } : null;
 }
@@ -73,17 +58,10 @@ export function recordPath(dir: string, unit: string): string {
 }
 
 export async function appendEvents(path: string, events: readonly RecordEvent[]): Promise<void> {
-  const lines = events.map((event) => `${JSON.stringify(RecordEvent.parse(event))}\n`).join("");
-  await mkdir(dirname(path), { recursive: true });
-  const file = await open(path, "a+");
-  try {
-    const { size } = await file.stat();
-    const last = Buffer.from("\n");
-    if (size > 0) await file.read(last, 0, 1, size - 1);
-    await file.appendFile(last.toString() === "\n" ? lines : `\n${lines}`);
-  } finally {
-    await file.close();
-  }
+  await appendJsonLines(
+    path,
+    events.map((event) => RecordEvent.parse(event)),
+  );
 }
 
 export async function writeRecordPage(path: string, page: string): Promise<void> {
