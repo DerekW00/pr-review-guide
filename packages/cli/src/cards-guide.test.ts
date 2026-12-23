@@ -11,6 +11,8 @@ import { createWorkbench, type Workbench } from "./workbench.js";
 const fixtures = new URL("../../../fixtures/", import.meta.url);
 const CARD = "errors-swallowed-failure";
 const UNIT: PrRef = { owner: "octo", repo: "widgets", number: 21 };
+const REASON = "A new write runs at sign-in.";
+const QUESTION = "Who sees a lost audit entry?";
 
 const pr: FixturePr = {
   ...(JSON.parse(readFileSync(new URL("meetings/prs/first-catch.json", fixtures), "utf8")) as FixturePr),
@@ -29,9 +31,9 @@ beforeEach(async () => {
   const guide: Guide = {
     unit: "octo/widgets#21",
     commits: [{ pr: 21, commit: pr.headSha }],
-    stops: [{ title: "Audit write", reason: "A new write runs at sign-in.", cite, hunks: ["h1"] }],
+    stops: [{ title: "Audit write", reason: REASON, cite, hunks: ["h1"] }],
     context: [],
-    question: "Who sees a lost audit entry?",
+    question: QUESTION,
   };
   const file = join(configDir, "guide.json");
   writeFileSync(file, JSON.stringify(guide));
@@ -65,7 +67,42 @@ function mark(workbench: Workbench, view: UnitView): Promise<UnitView> {
   return workbench.act(UNIT, { action: "mark", part: hunk.part, mark: "gap" });
 }
 
+function saved(): string {
+  return readdirSync(records)
+    .map((name) => readFileSync(join(records, name), "utf8"))
+    .join("");
+}
+
 describe("cards beside a guide", () => {
+  it("opens the guide of a Deep unit from an answered card question, and keeps both to the end", async () => {
+    const workbench = bench();
+    const first = await workbench.unit(UNIT);
+    expect(first).toMatchObject({ depth: "Deep", guide: { state: "closed" }, cards: { open: { card: CARD } } });
+    await workbench.act(UNIT, { action: "opened" });
+    const stopId = first.layers[0]!.stops[0]!.id;
+    const shown = await workbench.act(UNIT, { action: "shown", pr: 21, stopId });
+    expect(shown).toMatchObject({ guide: { state: "closed" }, cards: { area: { area: "auth", state: "open" } } });
+
+    const answered = await workbench.cardAct(UNIT, { action: "answer_area", area: "auth", words: "signing in" });
+    expect(answered).toMatchObject({
+      depth: "Deep",
+      openHunks: first.openHunks,
+      guide: { state: "open", question: QUESTION },
+      cards: { area: { state: "answered" }, open: { card: CARD, meeting: 1 } },
+    });
+    expect(await bench().unit(UNIT)).toEqual(answered);
+
+    const before = eventTypes();
+    await workbench.act(UNIT, { action: "guide_shown", stopId: "g1" });
+    expect(eventTypes()).toEqual(before);
+    const opened = await workbench.cardAct(UNIT, { action: "open_card", card: CARD });
+    expect(opened).toMatchObject({ guide: { state: "open" }, cards: { open: { full: { points: expect.anything() } } } });
+    await mark(workbench, opened);
+    const closed = await workbench.act(UNIT, { action: "close", endState: "open_gaps" });
+    expect(closed).toMatchObject({ endState: "open_gaps", guide: { state: "open" }, cards: { open: { card: CARD } } });
+    for (const text of [QUESTION, REASON, "recordSignIn"]) expect(saved()).not.toContain(text);
+  });
+
   it("offers the cards of a model stop once, as the stop of the rules does", async () => {
     const workbench = bench();
     await mark(workbench, await workbench.unit(UNIT));
