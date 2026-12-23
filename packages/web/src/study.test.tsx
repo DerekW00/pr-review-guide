@@ -172,6 +172,39 @@ describe("the start screen", () => {
   });
 });
 
+describe("the link back to the queue", () => {
+  const link = () => screen.getByRole("link", { name: "Queue" });
+
+  function standsFirst() {
+    expect(link().getAttribute("href")).toBe("#");
+    const title = screen.getByRole("heading", { level: 1, name: "Study" });
+    expect(link().compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  }
+
+  it("is there while the page loads", () => {
+    open({ ...scripted(startView).study, view: () => new Promise(() => {}) });
+    expect(screen.getByText("Loading…")).toBeDefined();
+    standsFirst();
+  });
+
+  it("is there after a failed load", async () => {
+    open({ ...scripted(startView).study, view: () => Promise.reject(new Error("broken")) });
+    await screen.findByRole("alert");
+    standsFirst();
+  });
+
+  it.each([
+    ["the start screen", startView, "Up to 2 items, about 10 minutes."],
+    ["teaching off", { ...startView, off: true }, "Teaching is off in the settings, so there is nothing to study."],
+    ["an item", two, compareCard.title],
+    ["the end screen", running([itemLine(ownLine, "done", DONE)], true), "What was done"],
+  ] as const)("is there on %s", async (_, view, text) => {
+    open(scripted(view, [reply(two, ownItem())]).study);
+    expect(await screen.findByText(text)).toBeDefined();
+    standsFirst();
+  });
+});
+
 describe("a session", () => {
   it("runs by keyboard alone", async () => {
     const marked = { state: "marked", points: cardText.points, outcome: "Meeting 2 of 3 recorded." } as const;

@@ -213,6 +213,7 @@ export function StudyPage({ study }: { study: StudyApi }) {
 
   return (
     <>
+      <a href="#">Queue</a>
       <h1>Study</h1>
       <div className="bar">
         {failure !== null && (
