@@ -88,6 +88,7 @@ function cardState(overrides: Partial<CardState> = {}): CardState {
     skippedOn: null,
     skipsInRow: 0,
     snoozedUntil: null,
+    countedIn: [],
     ...overrides,
   };
 }

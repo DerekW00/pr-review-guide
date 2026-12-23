@@ -22,6 +22,7 @@ export interface CardState {
   readonly skippedOn: string | null;
   readonly skipsInRow: number;
   readonly snoozedUntil: string | null;
+  readonly countedIn: readonly string[];
 }
 
 const DAY_MS = 86_400_000;
@@ -47,6 +48,10 @@ export function repoOf(unit: string): string {
   return unit.slice(0, unit.lastIndexOf("#")).toLowerCase();
 }
 
+export function countedIn(state: CardState | undefined, unit: string): boolean {
+  return state?.countedIn.includes(unitKey(unit)) ?? false;
+}
+
 function unitKey(unit: string): string {
   return unit.toLowerCase();
 }
@@ -67,6 +72,7 @@ function fresh(card: string): CardState {
     skippedOn: null,
     skipsInRow: 0,
     snoozedUntil: null,
+    countedIn: [],
   };
 }
 
@@ -102,11 +108,12 @@ function marked(
 ): CardState {
   const day = dayOf(event.at);
   const lastUnit = event.unit;
+  const countedIn = [...state.countedIn, unitKey(event.unit)];
   if (!Object.values(event.points).every(Boolean)) {
-    return { ...state, stage: 1, lastUnit, dueOn: addDays(day, gapDays[0]) };
+    return { ...state, stage: 1, lastUnit, countedIn, dueOn: addDays(day, gapDays[0]) };
   }
   const stage = event.meeting === 2 ? 2 : 3;
-  return { ...state, stage, lastUnit, skipsInRow: 0, dueOn: stage === 3 ? null : addDays(day, gapDays[1]) };
+  return { ...state, stage, lastUnit, countedIn, skipsInRow: 0, dueOn: stage === 3 ? null : addDays(day, gapDays[1]) };
 }
 
 function skipped(state: CardState, day: string): CardState {

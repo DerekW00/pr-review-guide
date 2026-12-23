@@ -2,7 +2,7 @@ import type { CardAction } from "./card-actions.js";
 import type { Card } from "./card-file.js";
 import type { CardMatch, Placed } from "./card-match.js";
 import { causeText, type OpenCard, type Selection } from "./card-select.js";
-import { addDays, dayOf, type CardState } from "./card-state.js";
+import { addDays, countedIn, dayOf, type CardState } from "./card-state.js";
 import type {
   AreaQuestionView,
   CardMatchView,
@@ -327,6 +327,9 @@ function outcomeText(mine: readonly CardEvent[], state: CardState | undefined): 
   if (!mark) return null;
   if (openedBeforeAnswer(mine)) {
     return "Recorded. The card was opened before the answer, so its next meeting stays the same.";
+  }
+  if (!countedIn(state, mark.unit)) {
+    return "This mark did not count: the card already had this meeting in another unit.";
   }
   const dueOn = state?.dueOn ?? null;
   if (dueOn === null) return "Three meetings recorded.";

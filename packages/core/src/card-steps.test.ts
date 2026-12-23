@@ -704,6 +704,32 @@ describe("outcome", () => {
     expect(outcome(silent)).toBe(text);
   });
 
+  it.each([
+    ["complete", markAll],
+    ["incomplete", markOne],
+  ])("says that a %s mark did not count when another unit already had the meeting", (_, mark) => {
+    const history = met();
+    const late = second({}, history);
+    late.send(answer);
+    const other = visit(history, { pr: 3, day: "2026-12-05" });
+    other.show();
+    other.send(answer);
+    other.send(markAll);
+    late.send(mark);
+    expect(outcome(other)).toBe("Meeting 2 of 3 recorded. Returns after 2026-12-11.");
+    expect(outcome(late)).toBe("This mark did not count: the card already had this meeting in another unit.");
+  });
+
+  it("still names a meeting that counted after a later unit had the next one", () => {
+    const history = metTwice();
+    const third = visit(history, { pr: 3, day: "2026-12-13" });
+    third.show();
+    third.send(answer);
+    third.send(markOne);
+    const back = visit(history, { pr: 2, day: "2026-12-13" });
+    expect(outcome(back)).toBe("Meeting 2 of 3 recorded. Returns after 2026-12-15.");
+  });
+
   it("names the pause after two skips in a row", () => {
     const history = met();
     const once = second({}, history);

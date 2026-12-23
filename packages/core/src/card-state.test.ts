@@ -60,6 +60,7 @@ const met = {
   skippedOn: null,
   skipsInRow: 0,
   snoozedUntil: null,
+  countedIn: [] as string[],
 };
 
 type Where = fixtures.Where;
@@ -112,24 +113,27 @@ describe("foldCards", () => {
   });
 
   it("goes to stage 2 after a complete comparison, and to stage 3 with no due date", () => {
-    const two = { ...met, stage: 2, lastUnit: second.unit, dueOn: "2026-12-31" };
+    const two = { ...met, stage: 2, lastUnit: second.unit, dueOn: "2026-12-31", countedIn: [second.unit] };
     expect(state(opened, ...meeting(second))).toEqual(two);
     expect(state(opened, ...meeting(second), ...meeting(third, 3))).toEqual({
       ...two,
       stage: 3,
       lastUnit: third.unit,
       dueOn: null,
+      countedIn: [second.unit, third.unit],
     });
   });
 
   it("goes back to stage 1 after a missing point and keeps the first anchor", () => {
     const gap = [opened, ...meeting(second), ...meeting(third, 3, { a: true, b: false }), shownCard(third)];
-    expect(state(...gap)).toEqual({ ...met, lastUnit: third.unit, dueOn: "2027-01-03" });
+    const counted = [second.unit, third.unit];
+    expect(state(...gap)).toEqual({ ...met, lastUnit: third.unit, dueOn: "2027-01-03", countedIn: counted });
     expect(state(...gap, ...meeting(fourth))).toEqual({
       ...met,
       stage: 2,
       lastUnit: fourth.unit,
       dueOn: "2027-01-12",
+      countedIn: [...counted, fourth.unit],
     });
   });
 
@@ -175,6 +179,7 @@ describe("foldCards", () => {
       skippedOn: "2026-12-21",
       skipsInRow: 1,
       snoozedUntil: null,
+      countedIn: [],
     });
     expect(state(opened, skippedCard(second), skippedCard(third))).toEqual({
       ...met,
