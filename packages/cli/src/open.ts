@@ -3,11 +3,12 @@ import { UserError } from "./errors.js";
 import { startServer, type RunningServer } from "./server.js";
 import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
 import { readStaticFiles } from "./static-files.js";
+import type { StudyDesk } from "./study-desk.js";
 import type { Workbench } from "./workbench.js";
 
-export function pageUrl({ origin, token }: RunningServer, ref: PrRef | null): string {
+export function pageUrl({ origin, token }: RunningServer, ref: PrRef | null, screen?: "study"): string {
   const unit = ref ? `&unit=${encodeURIComponent(`${ref.owner}/${ref.repo}#${ref.number}`)}` : "";
-  return `${origin}/#token=${token}${unit}`;
+  return `${origin}/#token=${token}${unit}${screen ? `&${screen}` : ""}`;
 }
 
 export async function openServer({
@@ -15,17 +16,21 @@ export async function openServer({
   webDir,
   configDir,
   ref,
+  study,
+  screen,
 }: {
   workbench: Workbench;
   webDir: string;
   configDir: string;
   ref: PrRef | null;
+  study?: StudyDesk;
+  screen?: "study";
 }): Promise<{ url: string; server: RunningServer }> {
   const files = await readStaticFiles(webDir);
   if (!files.has("/")) throw new UserError("The page is not built. Run: pnpm build");
   if (ref && recordDirFor(await readSettings(configDir), ref) === null) {
     throw noRecordLocation(configDir, ref);
   }
-  const server = await startServer(workbench, files);
-  return { url: pageUrl(server, ref), server };
+  const server = await startServer(workbench, files, study);
+  return { url: pageUrl(server, ref, screen), server };
 }

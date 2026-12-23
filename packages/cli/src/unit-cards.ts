@@ -40,6 +40,7 @@ import { unitEvents } from "./unit-view.js";
 
 export interface CardDesk {
   at(triaged: TriagedUnit, depth: Depth, dir: string): Promise<CardSituation | null>;
+  earlier(anchor: CardAnchor, folder: string): Promise<EarlierHunk>;
 }
 
 export interface CardDeskOptions {
@@ -93,6 +94,8 @@ export function createCardDesk({ run, configDir, cardsDir, now }: CardDeskOption
   }
 
   return {
+    earlier: earlierOf,
+
     async at(triaged, depth, dir) {
       const settings = await readSettings(configDir);
       const teaching = teachingOf(settings);

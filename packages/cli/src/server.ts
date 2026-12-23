@@ -1,11 +1,12 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { CardAction, UnitAction, type PrRef } from "@prg/core";
+import { CardAction, StudyAction, UnitAction, type PrRef } from "@prg/core";
 import { z } from "zod";
 import { parseRef } from "./args.js";
 import { describeFailure, UserError } from "./errors.js";
 import { GhError } from "./gh.js";
 import type { StaticFiles } from "./static-files.js";
+import type { StudyDesk } from "./study-desk.js";
 import type { Workbench } from "./workbench.js";
 
 export const TOKEN_HEADER = "x-prg-token";
@@ -22,6 +23,7 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 
 const actionRequest = z.strictObject({ ref: z.string(), action: UnitAction });
 const cardRequest = z.strictObject({ ref: z.string(), action: CardAction });
+const studyRequest = z.strictObject({ action: StudyAction });
 
 export interface RunningServer {
   readonly origin: string;
@@ -37,6 +39,7 @@ interface Answer {
 
 interface Context {
   readonly workbench: Workbench;
+  readonly study: StudyDesk | undefined;
   readonly files: StaticFiles;
   readonly origin: string;
   readonly token: Buffer;
@@ -44,7 +47,12 @@ interface Context {
 
 interface Route {
   readonly method: "GET" | "POST";
-  answer(workbench: Workbench, query: URLSearchParams, request: IncomingMessage): Promise<Answer>;
+  answer(
+    workbench: Workbench,
+    query: URLSearchParams,
+    request: IncomingMessage,
+    study: StudyDesk | undefined,
+  ): Promise<Answer>;
 }
 
 class Refusal extends Error {
@@ -77,10 +85,7 @@ async function readBody(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString();
 }
 
-async function readActionRequest<Action>(
-  request: IncomingMessage,
-  shape: z.ZodType<{ ref: string; action: Action }>,
-) {
+async function readJson<T>(request: IncomingMessage, shape: z.ZodType<T>): Promise<T> {
   const [mediaType = ""] = (request.headers["content-type"] ?? "").split(";");
   if (mediaType.trim().toLowerCase() !== "application/json") throw new Refusal(415, "Send application/json");
   const source = await readBody(request);
@@ -92,7 +97,20 @@ async function readActionRequest<Action>(
   }
   const parsed = shape.safeParse(value);
   if (!parsed.success) throw new Refusal(400, "Bad request");
-  return { ref: refFrom(parsed.data.ref), action: parsed.data.action };
+  return parsed.data;
+}
+
+async function readActionRequest<Action>(
+  request: IncomingMessage,
+  shape: z.ZodType<{ ref: string; action: Action }>,
+) {
+  const { ref, action } = await readJson(request, shape);
+  return { ref: refFrom(ref), action };
+}
+
+function deskOf(study: StudyDesk | undefined): StudyDesk {
+  if (!study) throw new Refusal(404, "Not found");
+  return study;
 }
 
 const ROUTES: Readonly<Record<string, Route>> = {
@@ -126,6 +144,18 @@ const ROUTES: Readonly<Record<string, Route>> = {
       return json(await workbench.cardAct(ref, action));
     },
   },
+  "/api/study": {
+    method: "GET",
+    answer: async (_workbench, _query, _request, study) => json(await deskOf(study).view()),
+  },
+  "/api/study/actions": {
+    method: "POST",
+    answer: async (_workbench, _query, request, study) => {
+      const desk = deskOf(study);
+      const { action } = await readJson(request, studyRequest);
+      return json(await desk.act(action));
+    },
+  },
 };
 
 function holdsToken(request: IncomingMessage, token: Buffer): boolean {
@@ -136,7 +166,7 @@ function holdsToken(request: IncomingMessage, token: Buffer): boolean {
 }
 
 async function answer(
-  { workbench, files, origin, token }: Context,
+  { workbench, study, files, origin, token }: Context,
   request: IncomingMessage,
 ): Promise<Answer> {
   const { host, origin: from } = request.headers;
@@ -156,7 +186,7 @@ async function answer(
   const route = Object.hasOwn(ROUTES, path) ? ROUTES[path] : undefined;
   if (!route) throw new Refusal(404, "Not found");
   if (request.method !== route.method) throw new Refusal(405, "Method not allowed");
-  return route.answer(workbench, new URLSearchParams(mark < 0 ? "" : target.slice(mark)), request);
+  return route.answer(workbench, new URLSearchParams(mark < 0 ? "" : target.slice(mark)), request, study);
 }
 
 function failure(error: unknown): Answer {
@@ -172,7 +202,11 @@ async function respond(context: Context, request: IncomingMessage, response: Ser
   response.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type }).end(body);
 }
 
-export async function startServer(workbench: Workbench, files: StaticFiles): Promise<RunningServer> {
+export async function startServer(
+  workbench: Workbench,
+  files: StaticFiles,
+  study?: StudyDesk,
+): Promise<RunningServer> {
   const token = randomBytes(32).toString("base64url");
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -182,7 +216,7 @@ export async function startServer(workbench: Workbench, files: StaticFiles): Pro
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the server has no port");
   const origin = `http://${address.address}:${address.port}`;
-  const context = { workbench, files, origin, token: Buffer.from(token) };
+  const context = { workbench, study, files, origin, token: Buffer.from(token) };
   server.on("request", (request, response) => void respond(context, request, response));
   return {
     origin,
