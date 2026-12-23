@@ -1,4 +1,4 @@
-import type { ReviewThread } from "@prg/core";
+import { showBidi, type ReviewThread } from "@prg/core";
 
 function place({ path, line, side, outdated }: ReviewThread): string {
   const at = line === null || side === "file" ? "whole file" : `${side} line ${line}`;
@@ -11,11 +11,11 @@ export function ThreadList({ threads }: { threads: readonly ReviewThread[] }) {
     <ul className="threads" aria-label="Review threads">
       {threads.map((thread, index) => (
         <li key={index}>
-          <p className="place">{place(thread)}</p>
+          <p className="place">{showBidi(place(thread))}</p>
           {thread.comments.map((comment, position) => (
             <div key={position}>
-              <p className="author">{comment.author}</p>
-              <p className="body">{comment.body}</p>
+              <p className="author">{showBidi(comment.author)}</p>
+              <p className="body">{showBidi(comment.body)}</p>
             </div>
           ))}
         </li>

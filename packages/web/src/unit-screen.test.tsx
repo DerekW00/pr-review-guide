@@ -132,6 +132,35 @@ describe("UnitScreen", () => {
     ]);
   });
 
+  it("shows bidirectional controls from the pull request as escapes", async () => {
+    const [layer] = unitView.layers;
+    const [stop] = layer?.stops ?? [];
+    const [hunk] = stop?.hunks ?? [];
+    if (!layer || !stop || !hunk) throw new Error("a hunk is expected");
+    const evil = (name: string) => `${name}\u202E`;
+    const comments = thread(evil("src/t.ts"), evil("mona"), evil("body"));
+    const hunks = [
+      {
+        ...hunk,
+        part: { ...hunk.part, path: evil("src/a.ts") },
+        text: `@@ -1 +1 @@\n+${evil("line")}`,
+        threads: [comments],
+      },
+    ];
+    const hits = [{ area: "auth", label: "Confirmed", reason: "r", ruleId: "a", path: evil("src/h.ts"), line: 1, side: "new" } as const];
+    await open({
+      ...unitView,
+      depth: "Skim",
+      override: { depth: "Skim", reason: evil("why") },
+      layers: [{ ...layer, title: evil("title"), hits, notChecked: [evil("logo.png")], stops: [{ ...stop, hunks }] }],
+    });
+    const page = document.body.innerHTML;
+    expect(page).not.toContain("\u202E");
+    for (const name of ["src/a.ts", "src/t.ts", "src/h.ts", "mona", "body", "line", "why", "title", "logo.png"]) {
+      expect(page).toContain(`${name}\\u202E`);
+    }
+  });
+
   it("names the unit by its own id when another of its pull requests was asked for", async () => {
     await open({ ...stackView, id: "octo/widgets#6" });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("octo/widgets#6");

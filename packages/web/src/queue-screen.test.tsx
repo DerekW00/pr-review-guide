@@ -40,6 +40,15 @@ describe("QueueScreen", () => {
     expect(ruled?.textContent).not.toContain("changed by you");
   });
 
+  it("shows bidirectional controls in a title as escapes", () => {
+    const items = queueView.items.map((item) => ({
+      ...item,
+      prs: item.prs.map((pr) => ({ ...pr, title: "a\u2066b" })),
+    }));
+    render(<QueueScreen view={{ ...queueView, items }} />);
+    expect(screen.getAllByText("a\\u2066b")).toHaveLength(2);
+  });
+
   it("shows the ways out only for a unit that does not fit", () => {
     render(<QueueScreen view={queueView} />);
     const [fits, over] = screen.getAllByRole("listitem");

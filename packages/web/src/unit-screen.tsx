@@ -1,4 +1,4 @@
-import type { UnitAction, UnitView } from "@prg/core";
+import { showBidi, type UnitAction, type UnitView } from "@prg/core";
 import { useEffect, useState } from "react";
 import type { Api } from "./api.js";
 import { CloseForm } from "./close-form.js";
@@ -92,7 +92,7 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
           </p>
           {view.override && (
             <p>
-              Rules say {view.ruleDepth}. {view.override.reason}
+              Rules say {view.ruleDepth}. {showBidi(view.override.reason)}
             </p>
           )}
           {view.layers.map((layer) => (

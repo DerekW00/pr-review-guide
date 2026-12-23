@@ -92,9 +92,9 @@ describe("labels", () => {
 });
 
 describe("plainLine", () => {
-  it("replaces every control and bidirectional control character", () => {
+  it("replaces every control character and escapes every bidirectional one", () => {
     expect(plainLine("a\u0000\n\u001b\u007f\u009f\u061c\u200e\u202e\u2066\u2069b é")).toBe(
-      `a${"\uFFFD".repeat(10)}b é`,
+      `a${"\uFFFD".repeat(5)}\\u061C\\u200E\\u202E\\u2066\\u2069b é`,
     );
   });
 });

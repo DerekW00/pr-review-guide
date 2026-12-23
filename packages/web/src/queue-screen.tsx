@@ -1,11 +1,11 @@
-import { WAYS_OUT, type QueueItem, type QueueView } from "@prg/core";
+import { showBidi, WAYS_OUT, type QueueItem, type QueueView } from "@prg/core";
 import { unitHash } from "./location.js";
 
 function UnitEntry({ item: { id, depth, timeBand, prs, fits, overridden } }: { item: QueueItem }) {
   return (
     <li>
       <a href={unitHash(id)}>{id}</a>
-      <p className="title">{prs[0]?.title}</p>
+      <p className="title">{showBidi(prs[0]?.title ?? "")}</p>
       <p>
         {depth}
         {overridden && " (changed by you)"} · {timeBand.lowMinutes} to {timeBand.highMinutes} min · {fits ? "fits" : "does not fit"}

@@ -1,4 +1,4 @@
-import type { AreaHit, LayerView } from "@prg/core";
+import { showBidi, type AreaHit, type LayerView } from "@prg/core";
 import { StopSection, type Mark } from "./stop-section.js";
 import { ThreadList } from "./thread-list.js";
 
@@ -32,13 +32,13 @@ export function LayerSection({ layer, openStops, busy, onToggle, onMark }: Layer
   const { ref, title, commit, hits, logicLines, sizeDecides, notChecked, stops, otherThreads } = layer;
   return (
     <section className="layer">
-      <h2>{title}</h2>
+      <h2>{showBidi(title)}</h2>
       <p>
         #{ref.number} · commit {commit.slice(0, 7)}
       </p>
       <ul className="reasons">
         {reasonLines(hits).map((line) => (
-          <li key={line}>{line}</li>
+          <li key={line}>{showBidi(line)}</li>
         ))}
         {sizeDecides && <li>Size: {logicLines} changed lines outside tests and generated files</li>}
       </ul>
@@ -47,7 +47,7 @@ export function LayerSection({ layer, openStops, busy, onToggle, onMark }: Layer
           <p>Not checked</p>
           <ul aria-label="Not checked">
             {notChecked.map((entry) => (
-              <li key={entry}>{entry}</li>
+              <li key={entry}>{showBidi(entry)}</li>
             ))}
           </ul>
         </>
