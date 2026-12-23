@@ -1,3 +1,4 @@
+import type { CardsView } from "./card-views.js";
 import type { DayCandidate } from "./day.js";
 import type { PartKey, PartStatus } from "./record.js";
 import type { ReviewThread } from "./threads.js";
@@ -60,4 +61,5 @@ export interface UnitView {
   readonly layers: readonly LayerView[];
   readonly openHunks: number;
   readonly endState: EndState | null;
+  readonly cards?: CardsView;
 }
