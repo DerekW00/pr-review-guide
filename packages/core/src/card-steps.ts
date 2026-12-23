@@ -84,7 +84,7 @@ function shownMatch(situation: CardSituation, card: string): CardMatch | undefin
   );
 }
 
-function nextMeeting(state: CardState | undefined): CardMeeting {
+export function nextMeeting(state: CardState | undefined): CardMeeting {
   if (!state || state.stage === 0) return 1;
   return state.stage === 1 ? 2 : 3;
 }
