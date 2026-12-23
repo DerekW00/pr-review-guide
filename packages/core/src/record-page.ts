@@ -1,5 +1,12 @@
 import { END_STATE_LABELS } from "./labels.js";
-import { isCardEvent, type CardEvent, type QuestionAsked, type RecordEvent } from "./record.js";
+import {
+  isCardEvent,
+  standingEvents,
+  withdrawnMarks,
+  type CardEvent,
+  type QuestionAsked,
+  type RecordEvent,
+} from "./record.js";
 import { plainLine } from "./text.js";
 
 type PartEvent = Extract<Exclude<RecordEvent, CardEvent | QuestionAsked>, { contentHash: string }>;
@@ -41,16 +48,19 @@ function linesText({ start, count }: PartEvent["range"]): string {
 }
 
 function partLine(events: readonly [PartEvent, ...PartEvent[]]): string {
-  const marked = events.filter((event) => markWord(event) !== null);
-  const latest = marked.at(-1) ?? events.at(-1) ?? events[0];
+  const standing = standingEvents(events);
+  const marked = standing.filter((event) => markWord(event) !== null);
+  const latest = marked.at(-1) ?? standing.at(-1) ?? events[0];
   const { pr, path, range } = latest;
   const history = marked.length
     ? marked
         .map((event) => `${markWord(event)} ${when(event)}`)
         .filter((entry, index, all) => entry !== all[index - 1])
-        .join("; ")
-    : `shown, no mark ${when(latest)}`;
-  return `- #${pr} ${codeSpan(path)} ${linesText(range)}: ${history}`;
+    : [`shown, no mark ${when(latest)}`];
+  const takenBack = [...withdrawnMarks(events)].map(
+    ([mark, withdrawal]) => `mark "${markWord(mark)}" taken back ${when(withdrawal)}`,
+  );
+  return `- #${pr} ${codeSpan(path)} ${linesText(range)}: ${[...history, ...takenBack].join("; ")}`;
 }
 
 function questionLine(event: QuestionAsked): string {

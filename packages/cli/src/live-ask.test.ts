@@ -231,6 +231,14 @@ describe("the closed gate", () => {
     expect(sentOf(await world.ask(part, { scope: "unit" }))).toMatchObject({ scope: "unit", hunks: 21, listedOnly: 0 });
     expect(questionText()).not.toContain("overview");
   });
+
+  it("is closed again after the only mark is taken back", async () => {
+    await world.act({ action: "mark", part, mark: "skip" });
+    await world.act({ action: "withdraw", parts: [part] });
+    world.api.answer(answer("It."));
+    await world.ask(part);
+    expect(questionText()).toContain("overview");
+  });
 });
 
 describe("the open question of the tool", () => {

@@ -46,6 +46,7 @@ function partEvent<const Type extends string>(type: Type) {
 }
 
 const Skipped = partEvent("skipped");
+const MarkWithdrawn = partEvent("mark_withdrawn");
 
 const QuestionAsked = z.strictObject({
   type: z.literal("question_asked"),
@@ -138,6 +139,7 @@ export const RecordEvent = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("self_marked"), ...partFields, result: z.enum(["explained", "gap"]) }),
   Skipped,
   partEvent("not_applicable"),
+  MarkWithdrawn,
   QuestionAsked,
   z.strictObject({
     type: z.literal("depth_overridden"),
@@ -165,7 +167,11 @@ export type EarlierRef = z.infer<typeof EarlierRef>;
 export type EarlierMissing = NonNullable<Extract<CardEvent, { type: "prompt_answered" }>["earlierMissing"]>;
 
 type CardShown = Extract<CardEvent, { type: "card_shown" }>;
-type PartEvent = Extract<Exclude<RecordEvent, CardEvent | QuestionAsked>, { contentHash: ContentHash }>;
+type PartEvent = Extract<Exclude<StandingEvent, CardEvent | QuestionAsked>, { contentHash: ContentHash }>;
+
+export type MarkWithdrawn = z.infer<typeof MarkWithdrawn>;
+export type StandingEvent = Exclude<RecordEvent, MarkWithdrawn>;
+export type MarkEvent = Extract<StandingEvent, { type: "self_marked" | "skipped" | "not_applicable" }>;
 
 const cardEventTypes: ReadonlySet<string> = new Set(CARD_EVENT_TYPES);
 
@@ -229,6 +235,48 @@ function keyText({ pr, path, contentHash, occurrence }: PartKey): string {
   return JSON.stringify([pr, path, contentHash, occurrence]);
 }
 
+function isMark(event: RecordEvent): event is MarkEvent {
+  return event.type === "self_marked" || event.type === "skipped" || event.type === "not_applicable";
+}
+
+export function withdrawnMarks(events: readonly RecordEvent[]): ReadonlyMap<MarkEvent, MarkWithdrawn> {
+  const marks = new Map<string, MarkEvent[]>();
+  const withdrawn = new Map<MarkEvent, MarkWithdrawn>();
+  for (const event of events) {
+    if (isMark(event)) {
+      const key = keyText(event);
+      marks.set(key, [...(marks.get(key) ?? []), event]);
+    } else if (event.type === "mark_withdrawn") {
+      const mark = marks.get(keyText(event))?.pop();
+      if (mark) withdrawn.set(mark, event);
+    }
+  }
+  return withdrawn;
+}
+
+export function standingEvents<Event extends RecordEvent>(events: readonly Event[]): Exclude<Event, MarkWithdrawn>[] {
+  const withdrawn = withdrawnMarks(events);
+  return events.filter(
+    (event): event is Exclude<Event, MarkWithdrawn> =>
+      event.type !== "mark_withdrawn" && !(isMark(event) && withdrawn.has(event)),
+  );
+}
+
+export function hasStandingMark(events: readonly RecordEvent[], part: PartKey): boolean {
+  const wanted = keyText(part);
+  return standingEvents(events).some((event) => isMark(event) && keyText(event) === wanted);
+}
+
+function explainedKeys(events: readonly RecordEvent[]): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const event of standingEvents(events)) {
+    if (isCardEvent(event) || event.type === "question_asked" || !("contentHash" in event)) continue;
+    if (explains(event)) keys.add(keyText(event));
+    else if (decides(event)) keys.delete(keyText(event));
+  }
+  return keys;
+}
+
 export function deriveState(events: readonly RecordEvent[], current: readonly PartKey[]): UnitState {
   const currentKeys = new Set(current.map(keyText));
   const parts = new Map<string, PartEvent>();
@@ -237,7 +285,7 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
   let closedAs: EndState | null = null;
   let closedWith = new Set<string>();
 
-  for (const event of events) {
+  for (const event of standingEvents(events)) {
     if (isCardEvent(event) || event.type === "question_asked") continue;
     if (event.type === "unit_closed") {
       closedAs = event.endState;
@@ -274,11 +322,14 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
   }));
 
   const changed = [...currentKeys].some((key) => !closedWith.has(key));
+  const explainedAtClose = explainedKeys(events.slice(0, events.findLastIndex(({ type }) => type === "unit_closed") + 1));
+  const explainedNow = explainedKeys(events);
   const unexplained =
     open.some((part) => part.reopened) ||
     [...currentKeys].some((key) => {
       const event = parts.get(key);
-      return event?.type === "self_marked" && event.result === "gap";
+      const isGap = event?.type === "self_marked" && event.result === "gap";
+      return isGap || (explainedAtClose.has(key) && !explainedNow.has(key));
     });
   return { layers, endState: changed || (closedAs === "can_explain" && unexplained) ? null : closedAs };
 }
@@ -297,7 +348,7 @@ export type PartStatus = "open" | "explained" | "gap" | "skipped" | "not_applica
 export function partStatus(events: readonly RecordEvent[], part: PartKey): PartStatus {
   const wanted = keyText(part);
   let status: PartStatus = "open";
-  for (const event of events) {
+  for (const event of standingEvents(events)) {
     if (isCardEvent(event) || event.type === "question_asked") continue;
     if (!("contentHash" in event) || keyText(event) !== wanted) continue;
     if (event.type === "not_applicable") status = "not_applicable";

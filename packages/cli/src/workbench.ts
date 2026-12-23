@@ -15,6 +15,7 @@ import {
   END_STATE_LABELS,
   groupUnits,
   guideSource,
+  hasStandingMark,
   refKey,
   renderRecordPage,
   stepEvents,
@@ -66,6 +67,7 @@ import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./un
 const QUEUE_PRS = 100;
 export const PART_CHANGED = "This part changed on GitHub. Reload the page.";
 const ALREADY_MARKED = "One of these hunks already has a mark, so none was changed. Reload the page.";
+const NO_MARK = "One of these hunks has no mark to take back, so none was changed. Reload the page.";
 const STEP_REFUSED = "This card cannot take that step now. Reload the page.";
 const NO_MODEL_ORDER = "The model order is not available. Reload the page.";
 
@@ -241,20 +243,24 @@ function unshown(
 
 type Mark = Extract<UnitAction, { action: "mark" }>["mark"];
 
-function hunkAt(view: UnitView, part: PartKey): { layer: LayerView; hunk: HunkView } {
+interface FoundHunk {
+  readonly layer: LayerView;
+  readonly hunk: HunkView;
+}
+
+function hunkAt(view: UnitView, part: PartKey): FoundHunk {
   const layer = view.layers.find((each) => each.ref.number === part.pr);
   const hunk = layer?.stops.flatMap((stop) => stop.hunks).find((each) => samePart(each.part, part));
   if (!layer || !hunk) throw new UserError(PART_CHANGED);
   return { layer, hunk };
 }
 
-function markEvent(
-  { layer, hunk }: { layer: LayerView; hunk: HunkView },
-  mark: Mark,
-  unit: string,
-  at: string,
-): RecordEvent {
-  const fields = { at, unit, commit: layer.commit, ...hunk.part, range: hunk.newRange };
+function placedAt({ layer, hunk }: FoundHunk, unit: string, at: string) {
+  return { at, unit, commit: layer.commit, ...hunk.part, range: hunk.newRange };
+}
+
+function markEvent(found: FoundHunk, mark: Mark, unit: string, at: string): RecordEvent {
+  const fields = placedAt(found, unit, at);
   if (mark === "skip") return { type: "skipped", ...fields };
   if (mark === "not_applicable") return { type: "not_applicable", ...fields };
   return { type: "self_marked", ...fields, result: mark };
@@ -301,6 +307,11 @@ function newEvents(
       const found = action.parts.map((part) => hunkAt(view, part));
       if (found.some(({ hunk }) => hunk.status !== "open")) throw new UserError(ALREADY_MARKED);
       return found.map((each) => markEvent(each, action.mark, unit, at));
+    }
+    case "withdraw": {
+      const found = action.parts.map((part) => hunkAt(view, part));
+      if (!action.parts.every((part) => hasStandingMark(events, part))) throw new UserError(NO_MARK);
+      return found.map((each) => ({ type: "mark_withdrawn", ...placedAt(each, unit, at) }));
     }
     case "override":
       return [
@@ -461,6 +472,7 @@ export function createWorkbench({
       case "mark":
         return movedSince(loaded, (pr) => pr === action.part.pr);
       case "mark_parts":
+      case "withdraw":
         return movedSince(loaded, (pr) => action.parts.some((part) => part.pr === pr));
       default:
         return false;

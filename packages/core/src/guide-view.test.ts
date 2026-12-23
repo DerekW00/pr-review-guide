@@ -38,6 +38,11 @@ describe("modelTextOpen", () => {
     expect(open("Deep", [event])).toBe(true);
   });
 
+  it("closes a Deep unit again when its only mark is taken back", () => {
+    expect(open("Deep", [fixtures.gap, fixtures.withdrawn])).toBe(false);
+    expect(open("Deep", [fixtures.skipped, fixtures.gap, fixtures.withdrawn])).toBe(true);
+  });
+
   it("opens a Deep unit after a written prompt is answered or skipped, not after its offer", () => {
     const prompt = (type: string) => cardEvents.filter((event) => event.type === type);
     for (const type of ["prompt_answered", "prompt_skipped"]) {

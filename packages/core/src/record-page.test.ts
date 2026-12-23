@@ -6,7 +6,7 @@ import { RecordEvent } from "./record.js";
 import { plainLine } from "./text.js";
 import { END_STATES } from "./types.js";
 
-const { base, closed, gap, overridden, questionAsked, selfMarked, shown, skipped } = fixtures;
+const { base, closed, gap, overridden, questionAsked, selfMarked, shown, skipped, withdrawn } = fixtures;
 
 function page(...events: object[]): string {
   return renderRecordPage(events.map((event) => RecordEvent.parse(event)));
@@ -57,6 +57,16 @@ describe("renderRecordPage", () => {
 
   it("writes a mark repeated in a row once", () => {
     expect(partLines(page(gap, gap))).toEqual(["- #7 `src/retry.ts` lines 10-13: gap on 2026-12-22 at commit aaa111"]);
+  });
+
+  it("says that a mark was taken back, after the marks that stand", () => {
+    const later = { ...withdrawn, at: "2026-12-23T10:00:00Z", commit: "bbb222" };
+    expect(partLines(page(gap, selfMarked, later))).toEqual([
+      '- #7 `src/retry.ts` lines 10-13: gap on 2026-12-22 at commit aaa111; mark "explained" taken back on 2026-12-23 at commit bbb222',
+    ]);
+    expect(partLines(page(shown, skipped, later))).toEqual([
+      '- #7 `src/retry.ts` lines 10-13: shown, no mark on 2026-12-22 at commit aaa111; mark "skipped" taken back on 2026-12-23 at commit bbb222',
+    ]);
   });
 
   it("gives the lines of the last mark, not of a later view", () => {

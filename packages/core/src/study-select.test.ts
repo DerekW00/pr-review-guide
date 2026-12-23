@@ -419,6 +419,16 @@ describe("selectStudy: settings and inputs", () => {
     expect(plan({ history: [...dueCard, ...prompts], teaching: { promptCap: 0 } })).toEqual(usual);
   });
 
+  it("brings no item due for a gap marked on a hunk, before or after it is taken back", () => {
+    const where = { ...part, ...on("2026-12-22", 9), commit: "commit-9" };
+    const gap = { folder: "/records/widgets", event: RecordEvent.parse({ ...where, type: "self_marked", result: "gap" }) };
+    const undo = { ...gap, event: RecordEvent.parse({ ...where, type: "mark_withdrawn" }) };
+    const usual = plan({ history: found(), day: "2027-01-22" });
+    expect(usual).toMatchObject({ due: 0, waiting: [] });
+    expect(plan({ history: [...found(), gap], day: "2027-01-22" })).toEqual(usual);
+    expect(plan({ history: [...found(), gap, undo], day: "2027-01-22" })).toEqual(usual);
+  });
+
   it("gives equal plans for one input and does not change it", () => {
     const freeze = <T>(value: T): T => {
       if (typeof value === "object" && value !== null) {

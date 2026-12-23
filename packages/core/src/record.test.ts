@@ -5,15 +5,18 @@ import {
   deriveState,
   effectiveOverride,
   eventsForPrs,
+  hasStandingMark,
   openParts,
   PartKey,
   partStatus,
   RecordEvent,
+  standingEvents,
 } from "./record.js";
 import * as fixtures from "./record.fixtures.js";
 import { END_STATES } from "./types.js";
 
-const { answered, base, closed, gap, keyOf, notApplicable, part, questionAsked, selfMarked, shown, skipped } = fixtures;
+const { answered, base, closed, gap, keyOf, notApplicable, part, questionAsked, selfMarked, shown, skipped, withdrawn } =
+  fixtures;
 const changed = { ...part, contentHash: "fedcba9876543210" };
 
 function parsed(events: object[]) {
@@ -226,6 +229,74 @@ describe("deriveState", () => {
     expect(derive([answered, closed, gap], part).endState).toBeNull();
     expect(derive([answered, closed, gap, selfMarked], part).endState).toBe("can_explain");
   });
+
+  it("derives the state from before a mark that was taken back", () => {
+    for (const current of [part, changed]) {
+      expect(derive([shown, gap, selfMarked, withdrawn], current)).toEqual(derive([shown, gap], current));
+      expect(derive([shown, skipped, withdrawn], current)).toEqual(derive([shown], current));
+    }
+  });
+
+  it("does not reopen a part that is gone when its explanation was taken back", () => {
+    expect(derive([shown, selfMarked], changed).layers[0]?.open).toHaveLength(1);
+    expect(derive([shown, selfMarked, withdrawn], changed).layers[0]?.open).toEqual([]);
+  });
+
+  it("withdraws can_explain when an explanation is taken back after the close, until the next one", () => {
+    expect(derive([selfMarked, closed, withdrawn], part).endState).toBeNull();
+    expect(derive([selfMarked, closed, withdrawn, selfMarked], part).endState).toBe("can_explain");
+  });
+
+  it("keeps can_explain when a gap marked after the close is taken back", () => {
+    expect(derive([selfMarked, closed, gap, withdrawn], part).endState).toBe("can_explain");
+  });
+});
+
+describe("standingEvents", () => {
+  it.each([
+    ["explained", selfMarked],
+    ["gap", gap],
+    ["skip", skipped],
+    ["not applicable", notApplicable],
+  ])("leaves out a mark %s that was taken back, and the event that took it back", (_, mark) => {
+    expect(standingEvents(parsed([shown, mark, withdrawn, closed]))).toEqual(parsed([shown, closed]));
+  });
+
+  it("takes back one mark for each withdrawal, the latest first", () => {
+    expect(standingEvents(parsed([gap, selfMarked, withdrawn]))).toEqual(parsed([gap]));
+    expect(standingEvents(parsed([gap, selfMarked, withdrawn, withdrawn]))).toEqual([]);
+    expect(standingEvents(parsed([gap, selfMarked, withdrawn, skipped, withdrawn]))).toEqual(parsed([gap]));
+  });
+
+  it("does not take back a mark that comes after the withdrawal", () => {
+    expect(standingEvents(parsed([withdrawn, selfMarked]))).toEqual(parsed([selfMarked]));
+  });
+
+  it("takes back no answer, card event or question on the same part", () => {
+    const others = [answered, ...fixtures.cardEvents, questionAsked];
+    expect(standingEvents(parsed([...others, withdrawn]))).toEqual(parsed(others));
+  });
+
+  it.each([
+    ["occurrence", { occurrence: 1 }],
+    ["pull request", { pr: 8 }],
+    ["file", { path: "src/other.ts" }],
+  ])("keeps the mark of a part with the same content hash and another %s", (_, other) => {
+    const kept = { ...selfMarked, ...other };
+    expect(standingEvents(parsed([selfMarked, kept, withdrawn]))).toEqual(parsed([kept]));
+  });
+});
+
+describe("hasStandingMark", () => {
+  it.each([
+    ["a mark", [selfMarked], true],
+    ["an answer only", [answered], false],
+    ["a mark of another part", [{ ...selfMarked, occurrence: 1 }], false],
+    ["a mark that was taken back", [selfMarked, withdrawn], false],
+    ["an earlier mark under one that was taken back", [gap, selfMarked, withdrawn], true],
+  ])("after %s", (_, events, expected) => {
+    expect(hasStandingMark(parsed(events), PartKey.parse(keyOf(part)))).toBe(expected);
+  });
 });
 
 describe("effectiveOverride", () => {
@@ -268,6 +339,7 @@ describe("partStatus", () => {
     ["a skip after a mark", [selfMarked, skipped], "explained"],
     ["a stop shown again after a skip", [skipped, shown], "skipped"],
     ["an event of another part", [{ ...selfMarked, ...changed }], "open"],
+    ["a mark that was taken back", [skipped, selfMarked, withdrawn], "skipped"],
   ])("reads %s", (_, events, status) => {
     expect(partStatus(parsed(events), PartKey.parse(keyOf(part)))).toBe(status);
   });
@@ -285,6 +357,7 @@ describe("checkClose", () => {
     ["a shown stop", [shown]],
     ["a skip", [skipped]],
     ["a gap", [gap]],
+    ["an explanation that was taken back", [selfMarked, withdrawn]],
   ])("refuses can_explain for a part with %s", (_, events) => {
     expect(checkClose(parsed(events), keys([part]), "can_explain")).toEqual({
       ok: false,

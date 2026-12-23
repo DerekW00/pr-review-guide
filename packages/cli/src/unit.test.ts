@@ -37,6 +37,7 @@ const HONO: PrRef = { owner: "honojs", repo: "hono", number: 5670 };
 const DOCS: PrRef = { ...HONO, number: 5527 };
 const UNIT = "better-auth/better-auth#13094";
 const NEW_SHA = "f".repeat(40);
+const NO_MARK = "One of these hunks has no mark to take back, so none was changed. Reload the page.";
 
 let configDir: string;
 let recordDir: string;
@@ -95,6 +96,10 @@ function at({ part, newRange }: HunkView): string {
 
 function mark(hunk: HunkView, value: "explained" | "gap" | "skip" | "not_applicable"): UnitAction {
   return { action: "mark", part: hunk.part, mark: value };
+}
+
+function withdraw(...hunks: readonly HunkView[]): UnitAction {
+  return { action: "withdraw", parts: hunks.map((hunk) => hunk.part) };
 }
 
 function files(): string[] {
@@ -304,6 +309,79 @@ describe("act", () => {
     expect(text()).toBe(before);
   });
 
+  it.each(["explained", "gap", "skip", "not_applicable"] as const)("takes back the mark %s", async (value) => {
+    const bench = workbench();
+    const before = hunkIn(await bench.unit(TOP), 13094, "sign.ts");
+    await bench.act(TOP, mark(before, value));
+    const kept = text();
+    const after = await bench.act(TOP, withdraw(before));
+    expect(hunkIn(after, 13094, "sign.ts").status).toBe("open");
+    expect(after.openHunks).toBe(21);
+    expect(text().startsWith(kept)).toBe(true);
+    expect(events().slice(1)).toEqual([
+      {
+        type: "mark_withdrawn",
+        ...before.part,
+        unit: UNIT,
+        commit: prs.find((pr) => pr.ref.number === 13094)?.headSha,
+        range: before.newRange,
+        at: expect.any(String),
+      },
+    ]);
+  });
+
+  it("takes back the last mark first, and refuses when none is left", async () => {
+    const bench = workbench();
+    const hunk = hunkIn(await bench.unit(TOP), 13094, "sign.ts");
+    await bench.act(TOP, mark(hunk, "gap"));
+    await bench.act(TOP, mark(hunk, "explained"));
+    expect(hunkIn(await bench.act(TOP, withdraw(hunk)), 13094, "sign.ts").status).toBe("gap");
+    expect(hunkIn(await bench.act(TOP, withdraw(hunk)), 13094, "sign.ts").status).toBe("open");
+    await expect(bench.act(TOP, withdraw(hunk))).rejects.toThrow(NO_MARK);
+  });
+
+  it("takes back a file mark in one request", async () => {
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    const hunks = hunksOf(view).slice(0, 3);
+    await bench.act(TOP, markFile(hunks, "explained"));
+    const after = await bench.act(TOP, withdraw(...hunks));
+    expect(hunksOf(after).map((hunk) => hunk.status)).toEqual(hunksOf(view).map(() => "open"));
+    expect(events().slice(3)).toMatchObject(hunks.map((hunk) => ({ type: "mark_withdrawn", ...hunk.part })));
+  });
+
+  it("takes back nothing when one of the hunks has no mark", async () => {
+    const bench = workbench();
+    const hunks = hunksOf(await bench.unit(TOP)).slice(0, 3);
+    await bench.act(TOP, markFile(hunks.slice(0, 2), "explained"));
+    const before = text();
+    await expect(bench.act(TOP, withdraw(...hunks))).rejects.toMatchObject({ name: "UserError", message: NO_MARK });
+    expect(text()).toBe(before);
+  });
+
+  it("takes back nothing when one of the hunks changed on GitHub", async () => {
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    const hunks = [hunkIn(view, 13094, "sign.ts"), hunkIn(view, 13095, "jwt.test.ts")];
+    await bench.act(TOP, markFile(hunks, "explained"));
+    const before = text();
+    push(13095, changedPatch, "jwt.test.ts");
+    await expect(bench.act(TOP, withdraw(...hunks))).rejects.toThrow("This part changed on GitHub. Reload the page.");
+    expect(text()).toBe(before);
+  });
+
+  it("opens an ended unit again when an explanation is taken back, and refuses can_explain", async () => {
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    const hunk = hunkIn(view, 13094, "sign.ts");
+    await explainAll(bench, view);
+    await bench.act(TOP, { action: "close", endState: "can_explain" });
+    expect((await bench.queue()).items.map((item) => item.id)).not.toContain(UNIT);
+    expect(await bench.act(TOP, withdraw(hunk))).toMatchObject({ endState: null, openHunks: 1 });
+    expect((await bench.queue()).items.map((item) => item.id)).toContain(UNIT);
+    await expect(bench.act(TOP, { action: "close", endState: "can_explain" })).rejects.toThrow(at(hunk));
+  });
+
   it("refuses can_explain with a hunk left and names it", async () => {
     const bench = workbench();
     const view = await bench.unit(TOP);
@@ -480,6 +558,12 @@ describe("UnitAction", () => {
     expect(UnitAction.safeParse({ action: "mark_parts", parts, mark: "gap" }).success).toBe(true);
   });
 
+  it("takes several parts to withdraw, and no mark with them", () => {
+    const parts = [PART, { ...PART, occurrence: 1 }];
+    expect(UnitAction.safeParse({ action: "withdraw", parts }).success).toBe(true);
+    expect(UnitAction.safeParse({ action: "withdraw", parts, mark: "gap" }).success).toBe(false);
+  });
+
   it.each([
     { action: "override", depth: "Skim", reason: "  " },
     { action: "override", depth: "Skim", reason: "two\nlines" },
@@ -488,6 +572,8 @@ describe("UnitAction", () => {
     { action: "mark_parts", parts: [], mark: "gap" },
     { action: "mark_parts", parts: [PART, PART], mark: "gap" },
     { action: "mark_parts", parts: [PART], mark: "open" },
+    { action: "withdraw", parts: [] },
+    { action: "withdraw", parts: [PART, PART] },
   ])("rejects %j", (action) => {
     expect(UnitAction.safeParse(action).success).toBe(false);
   });

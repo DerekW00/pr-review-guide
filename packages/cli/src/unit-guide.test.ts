@@ -182,6 +182,16 @@ describe("guide in the unit view", () => {
     expect((await workbench().queue()).items.map((item) => item.id)).toEqual(queued.items.map((item) => item.id));
   });
 
+  it("closes again when the only mark is taken back", async () => {
+    await bringIn();
+    const bench = workbench();
+    const view = await bench.unit(TOP);
+    expect((await mark(bench, view)).guide).toMatchObject({ state: "open" });
+    const after = await bench.act(TOP, { action: "withdraw", parts: [hunkOf(view).part] });
+    expect(after.guide).toEqual({ state: "closed" });
+    await expect(bench.act(TOP, { action: "guide_shown", stopId: "g1" })).rejects.toThrow(NOT_AVAILABLE);
+  });
+
   it("stays closed when the owner only lowers the depth", async () => {
     await bringIn();
     const view = await workbench().act(TOP, { action: "override", depth: "Skim", reason: "read before" });
