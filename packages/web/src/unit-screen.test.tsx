@@ -96,12 +96,40 @@ describe("UnitScreen", () => {
     expect(screen.getByText("#7 · commit 0123456")).toBeDefined();
     expect(screen.getByText("#8 · commit fedcba9")).toBeDefined();
     expect(screen.getAllByRole("heading", { level: 3 }).map((each) => each.textContent)).toEqual([
-      "auth",
-      "Not placed by a rule",
+      "auth (1 hunk, 1 open)",
+      "Not placed by a rule (1 hunk, 1 open)",
       "Threads outside the shown hunks",
-      "Not placed by a rule",
+      "Not placed by a rule (1 hunk, 1 open)",
     ]);
     expect(screen.queryByText(/Rules say/)).toBeNull();
+  });
+
+  it("counts the hunks of a stop and those still open", async () => {
+    const [layer] = unitView.layers;
+    const [stop] = layer?.stops ?? [];
+    const [hunk] = stop?.hunks ?? [];
+    if (!layer || !stop || !hunk) throw new Error("a hunk is expected");
+    const statuses = ["open", "gap", "skipped", "explained", "not_applicable"] as const;
+    const hunks = statuses.map((status, occurrence) => ({ ...hunk, part: { ...hunk.part, occurrence }, status }));
+    await open({ ...unitView, layers: [{ ...layer, stops: [{ ...stop, hunks }] }] });
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Not placed (5 hunks, 3 open)");
+  });
+
+  it("shows a repeated reason once with all its cited lines", async () => {
+    const [bottom] = stackView.layers;
+    if (!bottom) throw new Error("a layer is expected");
+    const hit = { area: "auth", label: "Confirmed", reason: "code changed", ruleId: "a", side: "new" } as const;
+    const hits = [
+      { ...hit, path: "src/a.ts", line: 3 },
+      { ...hit, path: "src/b.ts", line: 9, side: "old" as const },
+      { ...hit, path: "src/a.ts", line: 3 },
+      { ...hit, path: "src/c.ts", line: 1, label: "Possible" as const },
+    ];
+    await open({ ...stackView, layers: [{ ...bottom, hits }] });
+    expect(screen.getAllByText(/code changed/).map((each) => each.textContent)).toEqual([
+      "auth, Confirmed: code changed (src/a.ts, new line 3; src/b.ts, old line 9)",
+      "auth, Possible: code changed (src/c.ts, new line 1)",
+    ]);
   });
 
   it("names the unit by its own id when another of its pull requests was asked for", async () => {
@@ -276,7 +304,7 @@ describe("UnitScreen", () => {
       for (let step = 0; step < 100 && document.activeElement !== element; step++) await user.tab();
       expect(document.activeElement).toBe(element);
     };
-    const [stop] = screen.getAllByRole("button", { name: "Not placed by a rule", expanded: false });
+    const [stop] = screen.getAllByRole("button", { name: "Not placed by a rule (1 hunk, 1 open)", expanded: false });
     if (!stop) throw new Error("a closed stop is expected");
     await tabTo(stop);
     await user.keyboard("{Enter}");

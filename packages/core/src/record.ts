@@ -172,11 +172,12 @@ export function partStatus(events: readonly RecordEvent[], part: PartKey): PartS
   return status;
 }
 
+export function isOpen(status: PartStatus): boolean {
+  return status !== "explained" && status !== "not_applicable";
+}
+
 export function openParts(events: readonly RecordEvent[], current: readonly PartKey[]): PartKey[] {
-  return current.filter((part) => {
-    const status = partStatus(events, part);
-    return status !== "explained" && status !== "not_applicable";
-  });
+  return current.filter((part) => isOpen(partStatus(events, part)));
 }
 
 export function checkClose(

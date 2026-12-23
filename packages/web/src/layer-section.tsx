@@ -2,9 +2,18 @@ import type { AreaHit, LayerView } from "@prg/core";
 import { StopSection, type Mark } from "./stop-section.js";
 import { ThreadList } from "./thread-list.js";
 
-function reasonLine({ area, label, reason, path, side, line }: AreaHit): string {
+function citation({ path, side, line }: AreaHit): string {
   const at = side === "file" ? "whole file" : `${side} line ${line}`;
-  return `${area}, ${label}: ${reason} (${path}, ${at})`;
+  return `${path}, ${at}`;
+}
+
+function reasonLines(hits: readonly AreaHit[]): string[] {
+  const cited = new Map<string, Set<string>>();
+  for (const hit of hits) {
+    const reason = `${hit.area}, ${hit.label}: ${hit.reason}`;
+    cited.set(reason, (cited.get(reason) ?? new Set<string>()).add(citation(hit)));
+  }
+  return [...cited].map(([reason, places]) => `${reason} (${[...places].join("; ")})`);
 }
 
 export function stopKey(pr: number, stopId: string): string {
@@ -28,8 +37,8 @@ export function LayerSection({ layer, openStops, busy, onToggle, onMark }: Layer
         #{ref.number} · commit {commit.slice(0, 7)}
       </p>
       <ul className="reasons">
-        {hits.map((hit, index) => (
-          <li key={index}>{reasonLine(hit)}</li>
+        {reasonLines(hits).map((line) => (
+          <li key={line}>{line}</li>
         ))}
         {sizeDecides && <li>Size: {logicLines} changed lines outside tests and generated files</li>}
       </ul>

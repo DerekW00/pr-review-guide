@@ -1,4 +1,4 @@
-import type { HunkView, PartStatus, StopView, UnitAction } from "@prg/core";
+import { isOpen, type HunkView, type PartStatus, type StopView, type UnitAction } from "@prg/core";
 import { useId } from "react";
 import { DiffText } from "./diff-text.js";
 import { ThreadList } from "./thread-list.js";
@@ -49,11 +49,13 @@ interface StopProps extends MarkProps {
 
 export function StopSection({ stop, open, onToggle, busy, onMark }: StopProps) {
   const content = useId();
+  const total = stop.hunks.length;
+  const stillOpen = stop.hunks.filter((hunk) => isOpen(hunk.status)).length;
   return (
     <section className="stop">
       <h3>
         <button type="button" aria-expanded={open} aria-controls={content} onClick={onToggle}>
-          {stop.title}
+          {`${stop.title} (${total} ${total === 1 ? "hunk" : "hunks"}, ${stillOpen} open)`}
         </button>
       </h3>
       <div id={content} hidden={!open}>
