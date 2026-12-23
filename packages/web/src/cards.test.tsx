@@ -198,6 +198,8 @@ describe("meetings 2 and 3", () => {
     expect(boxes()).toEqual([]);
     expect(noButton("Show the points")).toBeNull();
     expect(noButton("Skip")).toBeNull();
+    expect(panel().getByText("If you open the card before you save the points, this meeting does not count.")).toBeDefined();
+    expect(button("Open the card")).toBeDefined();
   });
 
   it.each([compareCard, closedCard])("asks for an answer and shows no point before it, meeting $meeting", async (card) => {

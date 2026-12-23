@@ -157,10 +157,10 @@ function Recall({ card, newText, newCommit, busy, onCard }: StepProps & { newTex
           {state === "open" && <Answer card={card} busy={busy} onCard={onCard} />}
           {state === "answered" && <p>Answer recorded.</p>}
           {waiting && <Points card={card} busy={busy} onCard={onCard} />}
-          {state === "open" && !full && (
-            <p>If you open the card before you {asks ? "answer" : "save the points"}, this meeting does not count.</p>
-          )}
         </>
+      )}
+      {state === "open" && !full && (
+        <p>If you open the card before you {asks ? "answer" : "save the points"}, this meeting does not count.</p>
       )}
     </>
   );
