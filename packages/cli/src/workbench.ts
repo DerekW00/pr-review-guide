@@ -10,18 +10,23 @@ import {
   refKey,
   renderRecordPage,
   unitTimeBand,
+  withGuide,
   type GuideSource,
+  type HunkView,
+  type LayerView,
   type PartKey,
   type PrRef,
   type QueueItem,
   type QueueView,
   type RecordEvent,
+  type StoredGuideRead,
   type UnitAction,
   type UnitView,
 } from "@prg/core";
 import { localIso } from "./clock.js";
 import { UserError } from "./errors.js";
 import { GhError, listMyPrs, loadHeadSha, loadPr, loadThreads, type Runner } from "./gh.js";
+import { readGuide } from "./guide-store.js";
 import { loadPrs, triageUnits, type TriagedUnit } from "./load-units.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
@@ -30,6 +35,7 @@ import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./un
 
 const QUEUE_PRS = 100;
 const PART_CHANGED = "This part changed on GitHub. Reload the page.";
+const NO_MODEL_ORDER = "The model order is not available. Reload the page.";
 
 export interface WorkbenchOptions {
   readonly run: Runner;
@@ -101,6 +107,23 @@ function samePrs(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every((pr) => b.includes(pr));
 }
 
+function unshown(
+  layer: LayerView,
+  hunks: readonly HunkView[],
+  events: readonly RecordEvent[],
+  unit: string,
+  at: string,
+): RecordEvent[] {
+  return hunks
+    .filter(
+      ({ part }) =>
+        !events.some(
+          (event) => event.type === "stop_shown" && event.commit === layer.commit && samePart(event, part),
+        ),
+    )
+    .map(({ part, newRange }) => ({ type: "stop_shown", at, unit, commit: layer.commit, ...part, range: newRange }));
+}
+
 function newEvents(
   action: UnitAction,
   triaged: TriagedUnit,
@@ -122,14 +145,18 @@ function newEvents(
       const layer = view.layers.find((each) => each.ref.number === action.pr);
       const stop = layer?.stops.find((each) => each.id === action.stopId);
       if (!layer || !stop) throw new UserError(PART_CHANGED);
-      return stop.hunks
-        .filter(
-          ({ part }) =>
-            !events.some(
-              (event) => event.type === "stop_shown" && event.commit === layer.commit && samePart(event, part),
-            ),
-        )
-        .map(({ part, newRange }) => ({ type: "stop_shown", at, unit, commit: layer.commit, ...part, range: newRange }));
+      return unshown(layer, stop.hunks, events, unit, at);
+    }
+    case "guide_shown": {
+      const stops = view.guide?.state === "open" ? view.guide.stops : [];
+      const stop = stops.find((each) => each.id === action.stopId);
+      if (!stop) throw new UserError(NO_MODEL_ORDER);
+      return view.layers.flatMap((layer) => {
+        const hunks = layer.stops
+          .flatMap((each) => each.hunks)
+          .filter((hunk) => stop.hunks.some((part) => samePart(part, hunk.part)));
+        return unshown(layer, hunks, events, unit, at);
+      });
     }
     case "mark": {
       const layer = view.layers.find((each) => each.ref.number === action.part.pr);
@@ -180,6 +207,18 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
     }
   }
 
+  async function storedGuide(ref: PrRef, unit: string): Promise<StoredGuideRead> {
+    return modelRouteFor(await readSettings(configDir), ref) === "agent" ? readGuide(configDir, unit) : null;
+  }
+
+  function guidedView(
+    { triaged, threads }: LoadedUnit,
+    stored: StoredGuideRead,
+    history: readonly RecordEvent[],
+  ): UnitView {
+    return withGuide(buildUnitView(triaged, threads, history), stored, unitEvents(triaged, history));
+  }
+
   function hold(loaded: LoadedUnit): void {
     for (const member of refsOf(loaded.triaged)) held.set(refKey(member), loaded);
   }
@@ -215,16 +254,17 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
     const dir = await recordDirOf(ref);
     let loaded = await current(ref);
     if (await pushedSince(loaded, action)) loaded = await load(ref);
-    const { triaged, threads } = loaded;
+    const { triaged } = loaded;
     const { path, unit, history } = recordOf(await readRecords(dir), dir, triaged);
-    const view = buildUnitView(triaged, threads, history);
+    const stored = await storedGuide(ref, triaged.id);
+    const view = guidedView(loaded, stored, history);
     const added = newEvents(action, triaged, unit, view, unitEvents(triaged, history), localIso(now()));
     hold(loaded);
     if (added.length === 0) return view;
     await appendEvents(path, added);
     const after = [...history, ...added];
     if (action.action === "close") await writeRecordPage(path, renderRecordPage(after));
-    return buildUnitView(triaged, threads, after);
+    return guidedView(loaded, stored, after);
   }
 
   return {
@@ -257,8 +297,9 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
       const dir = await recordDirOf(ref);
       const loaded = await load(ref);
       hold(loaded);
-      const { triaged, threads } = loaded;
-      return buildUnitView(triaged, threads, recordOf(await readRecords(dir), dir, triaged).history);
+      const { triaged } = loaded;
+      const { history } = recordOf(await readRecords(dir), dir, triaged);
+      return guidedView(loaded, await storedGuide(ref, triaged.id), history);
     },
 
     act(ref, action) {

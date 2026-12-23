@@ -18,3 +18,4 @@ export * from "./guide-source.js";
 export * from "./guide.js";
 export * from "./guide-wording.js";
 export * from "./guide-check.js";
+export * from "./guide-view.js";
