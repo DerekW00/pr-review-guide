@@ -187,7 +187,7 @@ The two fixture cases use invented repositories and invented code: `note-lookup`
 
 **Rules, in this order:**
 1. `teaching.teaching` false: an empty plan.
-2. A hunk can be used for a card when all of this holds: its unit has a `unit_closed`; the unit's **last** `unit_closed.parts` holds the part of a `card_matched` event for the card; the rule is not demoted in that repository; the unit has no `card_not_applicable` for that card and rule; the unit has no full opening, answer or self mark of the card, from review or study; the unit is not the card's `lastUnit` (compared without case); no `study_item_skipped` with cause `gone` points to an own item with that unit, commit and part.
+2. A hunk can be used for a card when all of this holds: its unit has a `unit_closed`; the unit's **last** `unit_closed.parts` holds the part of a `card_matched` event for the card; the rule is not demoted in that repository; the unit has no `card_not_applicable` for that card and rule; the unit has no full opening, answer or self mark of the card, from review or study; the unit is not the card's `lastUnit` (compared without case); no `study_item_skipped` with cause `gone` points to an own item with that unit, commit and part. With `teaching.promptCap` 0, the unit also has no `prompt_offered` for the card, because a self mark without an answer cannot count there.
 3. Per card take the unit closed last, then `Confirmed` before `Likely`, then the earliest event.
 4. Due cards: active, `standingOf` is `due`. Order: earliest `dueOn`, then card id. With a usable hunk it counts in `due`; without one it goes to `waiting`.
 5. The first `study.items` due cards become items with `reasonText`.
@@ -197,13 +197,13 @@ The two fixture cases use invented repositories and invented code: `note-lookup`
 - [ ] **Step 1:** Write failing tests with the builders of `cards.fixtures.ts`. `closedUnit` there has `parts: []`; add a builder `shippedUnit(where, parts)` in the new test file.
   - one due card and one closed unit with it: one `own` item with meeting 2, the commit and range of the `card_matched` event, and the reason `Due: you read this card on 2026-12-21 at src/session.ts (#7). Meeting 2 of 3.` (path as in the fixture);
   - due on its day and not the day before; stage 2 gives meeting 3; a retired, snoozed, inactive or skipped-today card gives nothing;
-  - Review focus 2, `it.each`: only the unit of the last meeting; a unit with a full opening; one with an answer; one with a self mark; one marked not applicable; a unit that is not closed; a demoted rule. Each gives no item and `waiting: [{ card, dueOn }]`. An offer without an answer in that unit does not stop it;
+  - Review focus 2, `it.each`: only the unit of the last meeting; a unit with a full opening; one with an answer; one with a self mark; one marked not applicable; a unit that is not closed; a demoted rule. Each gives no item and `waiting: [{ card, dueOn }]`. With a cap above 0, an offer without an answer in that unit does not stop it; with `promptCap: 0` it does, and another usable unit is taken when there is one;
   - Review focus 3: a matched part that is not in the last close is not used; one in the last but not in the first close is;
   - 6 due cards with `items: 5`: the five longest overdue, `due: 6`, no new card and no case;
   - 1 due, 1 new and cases: due then new, no case; without the new card: due then case; `cases: false`: due only;
   - two unanswered closed units beat a newer single one, with the "shipped" reason;
   - the case of a card already in the list is passed over; a case with an unmatched card beats an earlier one with a matched card; answered, skipped and gone cases are not offered; one skipped with cause `unread` is;
-  - `teaching: false` gives the empty plan; `promptCap: 0` and any number of prompts today change nothing (compare whole plans);
+  - `teaching: false` gives the empty plan; with no earlier card offer in the usable unit, `promptCap: 0` and any number of prompts today change nothing (compare whole plans);
   - the same input twice gives equal plans, and the input is not changed (deep-freeze it).
 - [ ] **Step 2:** Run `pnpm test study-select`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
@@ -241,7 +241,7 @@ The state of an own item comes only from card events with this `session`, the it
 - `interface CaseView { title; draft: boolean; question; repo; pr: number; url; license; path; commit; code; changed: boolean; reveal: { decision: string; look: string; limits: string | null; points: readonly CardPoint[] } | null }` (other fields `string`). `question` is the card's `apply`. `reveal` is `null` while the state is `open`.
 - `interface StudyLine { kind: StudyItem["kind"]; title: string; place: string; reason: string }`; `interface StudyItemLine extends StudyLine { state: StudyItemState; fact: string }`
 - `interface StudyView { off: boolean; due: number; waiting: readonly string[]; next: readonly StudyLine[]; session: { id: string; over: boolean; items: readonly StudyItemLine[] } | null }`
-- `type StudyItemView = { kind: "own"; index: number; state: StudyItemState; unit: string; code: string; card: OpenCardView } | { kind: "case"; index: number; state: StudyItemState; case: CaseView } | { kind: "unread"; index: number; state: StudyItemState; text: string }`
+- `type StudyItemView = { kind: "own"; index: number; state: StudyItemState; unit: string; commit: string; code: string; card: OpenCardView } | { kind: "case"; index: number; state: StudyItemState; case: CaseView } | { kind: "unread"; index: number; state: StudyItemState; text: string }`
 - `interface StudyReply { view: StudyView; item: StudyItemView | null }`
 - `studyView(input: { plan: StudyPlan; off: boolean; session: StudySession | null; history: readonly HistoryEvent[]; cards: ReadonlyMap<string, Card>; cases: readonly PublicCase[] }): StudyView`. `place` is `{path} ({unit})` or `{repo}#{pr}`. `waiting` lines read `{title} Due since {date}. It waits for another closed change of yours with this decision.`
 - `UNREAD_TEXTS: Readonly<Record<Exclude<SkipCause, "owner">, string>>`, one sentence each for `unread`, `gone` and `changed`.
@@ -305,7 +305,8 @@ Facts, exactly: `Card opened.` · `Answer and points recorded.` · `Points recor
 - A case: the `StudyCaseItem` names an id in the cases file; the repository, path and sha come only from that file. Read it with `loadHunkAtLine`. A removed case or a `null` is `gone`; a `GhError` of kind `other` is `unread`. `changed` in `CaseView` compares `headSha`.
 - Loaded hunks are kept in memory by item, so a step after `show` makes no new call. `unread` is not kept.
 - `show` on an open own item appends `ownShown` to the unit's record. On any other item it writes nothing.
-- `step` appends `ownStep` to the unit's record. `answer_case` needs state `open`; `mark_case` needs `answered` and known point ids; both need readable code.
+- `step` appends `ownStep` to the unit's record. In state `skipped` or `not_applicable` it is refused with the `UserError` above and writes nothing. In state `done` it takes only `open_card`, and `card_not_applicable` once per session, as review does after a card is opened; the item stays `done`.
+- The view of an own item takes `commit` from its `StudyOwnItem`. `answer_case` needs state `open`; `mark_case` needs `answered` and known point ids; both need readable code.
 - `skip_item` on an item that cannot be shown appends `study_item_skipped` with that cause. On an own item it takes the `skip_card` step; when that is refused (meeting 1, or already answered) it appends `study_item_skipped` with `owner`. On an open case it appends `case_skipped`, on an answered one `study_item_skipped` with `owner`. A settled item is refused.
 - Actions run one after another, as in the workbench. The reply never repeats the owner's words.
 
@@ -320,6 +321,7 @@ Facts, exactly: `Card opened.` · `Answer and points recorded.` · `Points recor
   - two skips in a row of one card, a day apart, give no offer for 14 days, as in review;
   - `teaching: "off"`: `off: true`, no items, `start` refused; no closed unit and `cases: "off"`: `next: []`;
   - no line of `study.ndjson` or a record contains a changed line of the fixtures.
+  - settled items: `card_not_applicable` twice writes one event, on an open and on a done item; after it on an open item, `answer_card`, `self_mark` and `open_card` are refused and `foldCards` is unchanged; `open_card` after a skipped meeting 1 is refused and the card stays `new`; on a done item `open_card` is taken and a second `self_mark` refused;
 - [ ] **Step 2:** Write failing tests in `study-server.test.ts` (both routes; 401 without the token; 400 for an unknown action, a blank answer and an extra key; 415; 404 without a desk; 409 with the message for a refused step) and `study-command.test.ts` (`study` and its hidden options parse; `study extra`, `study --rules x`, `queue --cases x` do not; `USAGE` names `prg study` and not `--cases`; `pageUrl` for the study screen).
 - [ ] **Step 3:** Run `pnpm test study`. Expected: FAIL.
 - [ ] **Step 4:** Implement.
@@ -343,7 +345,7 @@ Facts, exactly: `Card opened.` · `Answer and points recorded.` · `Points recor
 - Start: heading `Study`, `Up to {n} items, about 10 minutes.` with the number of planned items, the list (title, place, reason) and `Start the session`. The `waiting` lines follow. Opening the page records nothing.
 - Nothing to do: `Nothing is due, and no new card or case is left.`; with `waiting` lines `No item can be shown now.`; with `off` `Teaching is off in the settings, so there is nothing to study.`
 - Item: heading `Item 2 of 4`, the reason, then the item. It starts with `show` for the first item that is not settled. The heading takes the focus when the item changes.
-  - Own: unit and path, the code (not twice when `CardPanel` shows a comparison), then `CardPanel` with `reason: ""`.
+  - Own: unit and path, the code (not twice when `CardPanel` shows a comparison), then `CardPanel` with `reason: ""` and `newCommit` from the view's `commit`. In state `skipped` or `not_applicable` its fact stands in place of `CardPanel`, so no form or step button is left. In state `done` `CardPanel` stays: it has no form then, only `Open the card` (until opened) and `Not applicable here`.
   - Case: `Extra practice. This does not move the card forward: meetings count only on your own changes.`, the repository name, its license, the link to the PR (`target="_blank" rel="noreferrer"`), the commit, the code, the card's question with an answer field, then decision, what to look at, limits when there are any, and the points. With `changed`: `This PR has changed since the case was written. The code below is from the commit in the case.`
   - Unread: its text and `Skip this item`.
   - `Skip this item` shows while the item is open or answered, except where `CardPanel` already shows its own `Skip`.
@@ -357,7 +359,7 @@ Facts, exactly: `Card opened.` · `Answer and points recorded.` · `Points recor
   - the start screen sends nothing until the button; each of the three empty texts;
   - a session of an own item and a case by keyboard only (`user.tab`, `user.keyboard`): answer, tick, `Next item`, answer, tick, `See what was done`; the actions sent, in order, equal the expected list, and the focus is on each new heading;
   - before the answer the document has no decision, limits or point; after an answer and after a skip it has them; `limits: null` shows no "Limits" heading;
-  - a comparison shows the new code once; meeting 1 shows the guess field and one skip button; meeting 2 shows one skip button;
+  - a comparison shows the new code once, with the short commit of the view; a skipped and a not applicable own item show their fact and no card form or step button; a done one shows no form; meeting 1 shows the guess field and one skip button; meeting 2 shows one skip button;
   - an unread item offers `Skip this item`, then the next item;
   - a reload with item 1 settled starts at item 2;
   - a refused answer keeps the text and shows the alert;
