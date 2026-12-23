@@ -213,6 +213,11 @@ describe("effectiveOverride", () => {
     expect(effectiveOverride(parsed([overridden]), ruleDepth)?.depth).toBe(depth);
   });
 
+  it("keeps an override above the rules when the rules rise", () => {
+    const raised = parsed([{ ...overridden, depth: "Critical", from: "Skim" }]);
+    expect(effectiveOverride(raised, "Standard")?.depth).toBe("Critical");
+  });
+
   it("does not fall back to an earlier override", () => {
     const events = parsed([{ ...overridden, from: "Critical" }, overridden]);
     expect(effectiveOverride(events, "Critical")).toBeUndefined();

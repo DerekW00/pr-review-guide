@@ -291,6 +291,17 @@ describe("act", () => {
     expect(items.find((item) => item.id === UNIT)).toMatchObject({ depth: "Skim", overridden: true });
   });
 
+  it("ignores an override made when the rules gave a lower depth", async () => {
+    await workbench().act(TOP, { action: "override", depth: "Skim", reason: "read before" });
+    const [file = ""] = readdirSync(recordDir).filter((name) => name.endsWith(".jsonl"));
+    const path = join(recordDir, file);
+    writeFileSync(path, readFileSync(path, "utf8").replace('"from":"Deep"', '"from":"Standard"'));
+    const bench = workbench();
+    expect(await bench.unit(TOP)).toMatchObject({ depth: "Deep", override: null });
+    const { items } = await bench.queue();
+    expect(items.find((item) => item.id === UNIT)).toMatchObject({ depth: "Deep", overridden: false });
+  });
+
   it("refuses a part that is gone", async () => {
     const bench = workbench();
     const hunk = hunkIn(await bench.unit(TOP), 13094, "sign.ts");

@@ -164,7 +164,10 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
 export function effectiveOverride(events: readonly RecordEvent[], ruleDepth: Depth) {
   const latest = events.findLast((event) => event.type === "depth_overridden");
   if (!latest) return undefined;
-  return DEPTHS.indexOf(ruleDepth) > DEPTHS.indexOf(latest.from ?? latest.depth) ? undefined : latest;
+  const outdated = [latest.from ?? latest.depth, latest.depth].every(
+    (depth) => DEPTHS.indexOf(ruleDepth) > DEPTHS.indexOf(depth),
+  );
+  return outdated ? undefined : latest;
 }
 
 export type PartStatus = "open" | "explained" | "gap" | "skipped" | "not_applicable";
