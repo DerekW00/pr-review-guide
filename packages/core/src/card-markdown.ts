@@ -59,7 +59,7 @@ const ITEM = /^([ \t]*)(?:[-*+]|(\d{1,9})[.)])[ \t]+(\S.*)$/;
 export function parseCardMarkdown(source: string): CardBlock[] {
   const blocks: CardBlock[] = [];
   let paragraph: string[] = [];
-  let list: { ordered: boolean; indent: number; items: string[] } | null = null;
+  let list: { ordered: boolean; indent: number; numbered: Set<number>; items: string[] } | null = null;
   let code: { indent: number; lines: string[] } | null = null;
   let afterBlank = false;
 
@@ -95,13 +95,16 @@ export function parseCardMarkdown(source: string): CardBlock[] {
 
     const item = ITEM.exec(line);
     const ordered = item?.[2] !== undefined;
-    const wrappedNumber = paragraph.length > 0 && !afterBlank && ordered && item?.[2] !== "1";
+    const indent = item?.[1]?.length ?? 0;
+    const inNumbering = list !== null && ((list.ordered && indent <= list.indent) || list.numbered.has(indent));
+    const inText = !afterBlank && (paragraph.length > 0 || (list !== null && !inNumbering));
+    const wrappedNumber = inText && ordered && item?.[2] !== "1";
     if (item && !wrappedNumber) {
-      const indent = item[1]?.length ?? 0;
       if (!list || (list.ordered !== ordered && indent <= list.indent)) {
         flush();
-        list = { ordered, indent, items: [] };
+        list = { ordered, indent, numbered: new Set(), items: [] };
       }
+      if (ordered) list.numbered.add(indent);
       list.items.push(item[3]?.trim() ?? "");
     } else if (list && !afterBlank) {
       list.items.push(`${list.items.pop()} ${line.trim()}`);

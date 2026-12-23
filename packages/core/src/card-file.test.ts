@@ -92,7 +92,7 @@ describe("parseCardFile", () => {
     ["a blank title", changed("title: When this fails, who finds out?", 'title: "  "'), "title"],
     ["a title of two lines", changed("title: When this fails, who finds out?", 'title: "a\\nb"'), "title"],
     ["a repeated key", changed("wave: 1", "wave: 1\nwave: 1"), "front matter"],
-    ["an alias", changed("title: When this fails, who finds out?", "title: &t When?\nextra: *t"), "front matter"],
+    ["an alias", errors.replace("title: When this fails, who finds out?", "title: &t When?").replace(/^glance: .*$/m, "glance: *t"), "Alias"],
     ["a tag", changed("apply: This", "apply: !!js/function This"), "front matter"],
     ["no front matter", errors.slice(errors.indexOf(PROBLEM)), "front matter"],
     ["two sections swapped", errors.replace(NOT_WHEN, "## Held").replace(CHECK, NOT_WHEN).replace("## Held", CHECK), NOT_WHEN],
@@ -163,6 +163,26 @@ describe("parseCardMarkdown", () => {
     expect(parseCardMarkdown("Shown in\n2014. Still true.")).toEqual([
       { kind: "paragraph", content: [text("Shown in 2014. Still true.")] },
     ]);
+  });
+
+  it.each([
+    ["an indented line under an unordered item", "- Published in\n  2014. Still true.\n- two", false],
+    ["an unindented line under an unordered item", "- Published in\n2014. Still true.\n- two", false],
+    ["an indented line under an ordered item", "1. Published in\n   2014. Still true.\n2. two", true],
+  ])("keeps a wrapped number in %s", (_name, source, ordered) => {
+    expect(parseCardMarkdown(source)).toEqual([
+      { kind: "list", ordered, items: [[text("Published in 2014. Still true.")], [text("two")]] },
+    ]);
+  });
+
+  it("keeps the numbered items under an unordered item", () => {
+    expect(parseCardMarkdown("- a\n  1. x\n  2. y")).toEqual([
+      { kind: "list", ordered: false, items: [[text("a")], [text("x")], [text("y")]] },
+    ]);
+  });
+
+  it("keeps the items of a list whose numbers are right-aligned", () => {
+    expect(parseCardMarkdown(" 9. a\n10. b")).toEqual([{ kind: "list", ordered: true, items: [[text("a")], [text("b")]] }]);
   });
 
   it("leaves Markdown outside the subset as text", () => {
