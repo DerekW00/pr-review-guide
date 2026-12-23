@@ -12,7 +12,7 @@ import {
 
 export const NOT_PLACED_STOP_ID = "not-placed";
 
-function keyText(k: HunkKey): string {
+export function keyText(k: HunkKey): string {
   return `${k.path}\u0000${k.contentHash}\u0000${k.occurrence}`;
 }
 
@@ -66,7 +66,7 @@ function inReadingOrder(a: HunkKey, b: HunkKey): number {
   return readingGroup(a.path) - readingGroup(b.path) || compareText(a.path, b.path);
 }
 
-function holds(hunk: Hunk, { path, side, line }: AreaHit): boolean {
+export function hunkHolds(hunk: Hunk, { path, side, line }: AreaHit): boolean {
   if (path !== hunk.path) return false;
   if (side === "file") return true;
   const { start, count } = side === "old" ? hunk.oldRange : hunk.newRange;
@@ -79,7 +79,7 @@ function placementOf(
   areaDepths: Readonly<Record<string, Depth>> | undefined,
 ): Placement {
   const [best] = hits
-    .filter((hit) => hit.label !== "Possible" && holds(hunk, hit))
+    .filter((hit) => hit.label !== "Possible" && hunkHolds(hunk, hit))
     .map((hit) => ({ area: hit.area, rank: DEPTHS.indexOf(hitDepth(hit, areaDepths)) }))
     .sort((a, b) => b.rank - a.rank || compareText(a.area, b.area));
   return best ?? { area: NOT_PLACED_STOP_ID, rank: -1 };
