@@ -30,8 +30,7 @@ async function execute(command: Command): Promise<Outcome> {
       const view = await createWorkbench({ run: await runnerFor(fixtures), configDir, now: clockFrom() }).queue();
       return { exitCode: 0, text: renderQueue(view) };
     }
-    case "today":
-      {
+    case "today": {
       const { configDir } = command;
       return { exitCode: 0, text: await runToday({ configDir, now: clockFrom(command.now)() }) };
     }
