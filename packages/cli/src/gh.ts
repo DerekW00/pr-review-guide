@@ -267,6 +267,8 @@ export async function loadHeadSha(run: Runner, ref: PrRef): Promise<string> {
 const COMMIT_SHA = /^[0-9a-f]{7,64}$/;
 const NO_SUCH_COMMIT = /HTTP (?:404|422)/;
 
+const COMPARE_FILE_CAP = 300;
+
 const baseShaSchema = z.object({ base: z.object({ sha: z.string() }) });
 const compareSchema = z.object({ files: filesSchema });
 
@@ -291,6 +293,9 @@ export async function loadHunkAt(
     const { base } = await get(run, pullPath(ref), baseShaSchema);
     const path = `repos/${ref.owner}/${ref.repo}/compare/${base.sha}...${commit}`;
     const { files } = await get(run, path, compareSchema);
+    if (files.length >= COMPARE_FILE_CAP && !files.some((file) => file.filename === part.path)) {
+      throw new GhError("other", `the comparison is cut at ${COMPARE_FILE_CAP} files`);
+    }
     return files.map((file) => textOfHunk(toChangedFile(file), part)).find((text) => text !== undefined) ?? null;
   } catch (error) {
     if (error instanceof GhError && error.kind === "other" && NO_SUCH_COMMIT.test(error.message)) {

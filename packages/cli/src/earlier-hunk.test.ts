@@ -75,6 +75,22 @@ describe("loadHunkAt", () => {
     await expect(loadHunkAt(gh, pr.ref, commit, part)).resolves.toBeNull();
   });
 
+  const others = (count: number): ChangedFile[] =>
+    Array.from({ length: count }, (_, index) => ({ ...twice, path: `src/other-${index}.ts` }));
+
+  it("rejects when the file may be past the 300 files that GitHub compares", async () => {
+    await expect(
+      loadHunkAt(servePrs([{ ...pr, files: others(300) }]), pr.ref, pr.headSha, part),
+    ).rejects.toMatchObject({ name: "GhError", kind: "other" });
+  });
+
+  it.each([
+    ["299 files without the file", others(299)],
+    ["300 files with the file and other content", [...others(299), { ...twice, path: file.path }]],
+  ])("gives null for %s", async (_, files) => {
+    await expect(loadHunkAt(servePrs([{ ...pr, files }]), pr.ref, pr.headSha, part)).resolves.toBeNull();
+  });
+
   it("makes no call for a commit that is not a SHA", async () => {
     const { run, calls } = recording(servePrs([pr]));
     await expect(loadHunkAt(run, pr.ref, "main...x/../y", part)).resolves.toBeNull();

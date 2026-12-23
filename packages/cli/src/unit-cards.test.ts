@@ -311,6 +311,18 @@ describe("cards on the unit", () => {
       expect(again.cards?.open?.earlier).toMatchObject({ state: "shown" });
     });
 
+    it("when the comparison is cut at 300 files, and reads it again", async () => {
+      const workbench = bench();
+      await meetOnce(workbench);
+      const [file] = first.files;
+      if (!file) throw new Error("the fixture has no file");
+      const files = Array.from({ length: 300 }, (_, index) => ({ ...file, path: `docs/${index}.md` }));
+      prs = [{ ...first, files }, second];
+      expect((await open(workbench, SECOND)).cards?.open?.earlier).toEqual({ state: "unread" });
+      prs = [first, second];
+      expect((await workbench.unit(SECOND)).cards?.open?.earlier).toMatchObject({ state: "shown" });
+    });
+
     it("reads a hunk it has once", async () => {
       const workbench = bench();
       await compare(workbench);
