@@ -149,13 +149,14 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
     skipped: skipped.filter((part) => part.pr === pr),
   }));
 
-  const outdated =
+  const changed = [...currentKeys].some((key) => !closedWith.has(key));
+  const unexplained =
     open.some((part) => part.reopened) ||
     [...currentKeys].some((key) => {
       const event = parts.get(key);
-      return !closedWith.has(key) || (event?.type === "self_marked" && event.result === "gap");
+      return event?.type === "self_marked" && event.result === "gap";
     });
-  return { layers, endState: closedAs === "can_explain" && outdated ? null : closedAs };
+  return { layers, endState: changed || (closedAs === "can_explain" && unexplained) ? null : closedAs };
 }
 
 export type PartStatus = "open" | "explained" | "gap" | "skipped" | "not_applicable";

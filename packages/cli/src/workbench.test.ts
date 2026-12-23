@@ -126,6 +126,15 @@ describe("queue", () => {
     expect(view.closedUnits).toBe(1);
   });
 
+  it.each(END_STATES)("lists a unit closed as %s again when a part changed after the close", async (endState) => {
+    settings();
+    const closed = closeStack(endState);
+    await record(AUTH, { ...closed, parts: closed.parts.slice(1) });
+    const view = await queue();
+    expect(ids(view)).toContain(AUTH);
+    expect(view.closedUnits).toBe(0);
+  });
+
   it("finds a record through the top PR of a stack", async () => {
     settings();
     await record(AUTH_TOP, closeStack("can_explain"));

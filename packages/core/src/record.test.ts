@@ -132,8 +132,20 @@ describe("deriveState", () => {
     expect(derive([answered, closed], part, changed).endState).toBeNull();
   });
 
-  it("keeps an end state that does not claim an explanation", () => {
-    expect(derive([answered, { ...closed, endState: "open_gaps" }], changed).endState).toBe("open_gaps");
+  it.each(END_STATES)("withdraws %s when a part is not in the parts of the close", (endState) => {
+    const events = [answered, { ...closed, endState }];
+    expect(derive(events, changed).endState).toBeNull();
+    expect(derive(events, part, changed).endState).toBeNull();
+  });
+
+  it.each(END_STATES)("keeps %s while the parts stay the same, also at a new commit", (endState) => {
+    const events = [answered, { ...closed, endState }, { ...shown, commit: "bbb222" }];
+    expect(derive(events, part).endState).toBe(endState);
+  });
+
+  it.each(END_STATES.filter((each) => each !== "can_explain"))("keeps %s with a gap or a part gone", (endState) => {
+    expect(derive([gap, { ...closed, endState }], part).endState).toBe(endState);
+    expect(derive([answered, { ...closed, endState }]).endState).toBe(endState);
   });
 
   it("can be closed again after a part is replaced", () => {
