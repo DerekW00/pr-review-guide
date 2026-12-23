@@ -31,7 +31,7 @@ export function OverrideForm({
   const heading = useId();
   const panelId = useId();
   const [depth, setDepth] = useState<Depth | null>(null);
-  const [{ words: reason }, changeDraft] = useDraft("override", unitId);
+  const [{ words: reason }, changeDraft, draft] = useDraft("override", unitId);
   const [confirmed, setConfirmed] = useState<Depth | null>(null);
   const incomplete = depth === null || reason.trim() === "";
 
@@ -41,7 +41,7 @@ export function OverrideForm({
     if (!(await onOverride(depth, reason))) return;
     setConfirmed(depth);
     setDepth(null);
-    changeDraft({ words: "" });
+    draft.clearIf(reason);
   }
 
   if (!open) {

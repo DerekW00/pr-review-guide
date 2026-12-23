@@ -14,6 +14,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api.js";
 import { DraftsProvider } from "./drafts.js";
+import { measureRegions, unhurriedClock } from "./layout.fixtures.js";
 import { UnitScreen } from "./unit-screen.js";
 import { areaQuestion, compareCard, withCards } from "./cards.fixtures.js";
 import { stackView } from "./views.fixtures.js";
@@ -87,9 +88,10 @@ function fakeApi(view: UnitView, act: (action: UnitAction) => Promise<UnitView> 
 
 async function open(view: UnitView, act?: (action: UnitAction) => Promise<UnitView>) {
   const fake = fakeApi(view, act);
+  measureRegions();
   render(
     <DraftsProvider>
-      <UnitScreen id={ID} api={fake.api} />
+      <UnitScreen id={ID} api={fake.api} now={unhurriedClock()} />
     </DraftsProvider>,
   );
   await screen.findByRole("form", { name: "End this unit" });

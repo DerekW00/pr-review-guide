@@ -19,6 +19,7 @@ import { App } from "./app.js";
 import { areaQuestion, cardText, compareCard, glanceCard, linkView, withCards } from "./cards.fixtures.js";
 import { DraftsProvider } from "./drafts.js";
 import { hunkId } from "./parts.js";
+import { measureRegions, setRect, unhurriedClock } from "./layout.fixtures.js";
 import { UnitScreen } from "./unit-screen.js";
 import { stackView, unitView } from "./views.fixtures.js";
 
@@ -41,22 +42,6 @@ function withMark(view: UnitView, action: Extract<UnitAction, { action: "mark" }
     .flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks))
     .filter((hunk) => isOpen(hunk.status)).length;
   return { ...view, layers, openHunks };
-}
-
-function makeRect(top: number, bottom: number): DOMRect {
-  return {
-    top,
-    bottom,
-    left: 0,
-    right: 600,
-    width: 600,
-    height: Math.max(0, bottom - top),
-    x: 0,
-    y: top,
-    toJSON() {
-      return {};
-    },
-  };
 }
 
 function stubMedia(matchesFor: (query: string) => boolean) {
@@ -131,9 +116,10 @@ async function open(
     },
     recordPage: async () => (handlers.recordPage ? handlers.recordPage() : "record text"),
   };
+  measureRegions();
   render(
     <DraftsProvider>
-      <UnitScreen id={ID} api={api} />
+      <UnitScreen id={ID} api={api} now={unhurriedClock()} />
     </DraftsProvider>,
   );
   await screen.findByRole("button", { name: "Show the record page" });
@@ -180,8 +166,8 @@ describe("read, mark, advance and off-screen rules", () => {
 
     const sessionEl = document.getElementById(hunkId(sessionHunk.part))!;
     const utilEl = document.getElementById(hunkId(utilHunk.part))!;
-    vi.spyOn(sessionEl.closest(".hunk-wrap")!, "getBoundingClientRect").mockReturnValue(makeRect(-400, 3));
-    vi.spyOn(utilEl.closest(".hunk-wrap")!, "getBoundingClientRect").mockReturnValue(makeRect(60, 260));
+    setRect(sessionEl.closest(".hunk-wrap")!, -400, 3);
+    setRect(utilEl.closest(".hunk-wrap")!, 60, 260);
     Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
 
     fireEvent.scroll(window);
@@ -194,7 +180,7 @@ describe("read, mark, advance and off-screen rules", () => {
     const { unitActions, user } = await open(stackView);
     const sessionEl = document.getElementById(hunkId(sessionHunk.part))!;
     const scrollSpy = vi.spyOn(sessionEl, "scrollIntoView");
-    vi.spyOn(sessionEl.closest(".hunk-wrap")!, "getBoundingClientRect").mockReturnValue(makeRect(-350, 3));
+    setRect(sessionEl.closest(".hunk-wrap")!, -350, 3);
     Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
 
     const beforeMarks = unitActions.filter((a) => a.action === "mark").length;

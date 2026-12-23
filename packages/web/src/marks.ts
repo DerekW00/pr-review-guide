@@ -1,4 +1,4 @@
-import { isOpen, type HunkView, type LayerView, type LineRange, type PartStatus, type UnitAction } from "@prg/core";
+import { isOpen, type CiteView, type HunkView, type LayerView, type LineRange, type PartKey, type PartStatus, type UnitAction } from "@prg/core";
 import { hunkId } from "./parts.js";
 
 export type Mark = Extract<UnitAction, { action: "mark" }>["mark"];
@@ -133,21 +133,39 @@ export function shortDir(dir: string, maxChars = 24): string {
   return `…${dir.slice(-(maxChars - 1))}`;
 }
 
-export type LastMarked =
-  | {
-      readonly kind: "hunk";
-      readonly id: string;
-      readonly path: string;
-      readonly range: string;
-      readonly statusLabel: string;
-    }
-  | { readonly kind: "file"; readonly id: string; readonly path: string; readonly count: number };
+interface MarkedParts {
+  readonly id: string;
+  readonly path: string;
+  readonly parts: readonly PartKey[];
+}
+
+export type MarkedPlace =
+  | (MarkedParts & { readonly kind: "hunk"; readonly range: string })
+  | (MarkedParts & { readonly kind: "file" });
+
+export type LastMarked = MarkedPlace & { readonly statusLabel: string };
+
+export function hunkPlaceOf({ part, oldRange, newRange }: HunkView): MarkedPlace {
+  return { kind: "hunk", id: hunkId(part), path: part.path, parts: [part], range: lineLabel(oldRange, newRange) };
+}
+
+function markedPlaceLabel(marked: MarkedPlace): string {
+  const what = marked.kind === "file" ? hunkCountLabel(marked.parts.length) : marked.range;
+  return `${what} in ${fileNameOf(marked.path)}`;
+}
+
+export function takenBackText(marked: MarkedPlace, layers: readonly LayerView[]): string {
+  const ids = new Set(marked.parts.map(hunkId));
+  const hunks = layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
+  const now = new Set(hunks.filter(({ part }) => ids.has(hunkId(part))).map(({ status }) => status));
+  const [status] = now;
+  const words = now.size === 1 && status !== undefined ? STATUS_ANNOUNCEMENT[status] : "each with its earlier mark";
+  return `Taken back: ${markedPlaceLabel(marked)}, now ${words}`;
+}
 
 export function lastMarkedText(marked: LastMarked): string {
-  const file = fileNameOf(marked.path);
-  return marked.kind === "file"
-    ? `Marked ${hunkCountLabel(marked.count)} in ${file}`
-    : `Marked ${marked.range} in ${file} (${marked.statusLabel})`;
+  const text = `Marked ${markedPlaceLabel(marked)}`;
+  return marked.kind === "file" ? text : `${text} (${marked.statusLabel})`;
 }
 
 export function goBackLabel(marked: LastMarked): string {
@@ -160,15 +178,11 @@ export function hunkGroupLabel(hunk: HunkView): string {
 
 export function hunkAtLine(
   hunks: readonly HunkView[],
-  pr: number,
-  path: string,
-  side: "old" | "new",
-  line: number,
+  { pr, path, side, line }: Pick<CiteView, "pr" | "path" | "side" | "line">,
 ): string | null {
-  const holding = hunks.filter((hunk) => {
+  const found = hunks.find((hunk) => {
     const { start, count } = side === "old" ? hunk.oldRange : hunk.newRange;
-    return hunk.part.path === path && line >= start && line < start + count;
+    return hunk.part.pr === pr && hunk.part.path === path && line >= start && line < start + count;
   });
-  const found = holding.find((hunk) => hunk.part.pr === pr) ?? holding[0];
   return found ? hunkId(found.part) : null;
 }

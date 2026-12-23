@@ -13,31 +13,42 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react
 import { flushSync } from "react-dom";
 import { ApiError, type Api } from "./api.js";
 import { useAnnounce } from "./app.js";
-import { currentHeld, goesOn, holds, markDecision, pickCurrent } from "./current-hunk.js";
+import { currentHeld, goesOn, markDecision, mayMark, pickCurrent, settling } from "./current-hunk.js";
+import { useHeldWords } from "./drafts.js";
 import { guideHunks, type ReadingOrder } from "./guide-section.js";
-import { readFocus, readFreeSpan, readRegion, readRegions } from "./hunk-geometry.js";
+import { readFocus, readFreeSpan, readRegions } from "./hunk-geometry.js";
 import { stopKey } from "./layer-section.js";
 import type { LiveApi } from "./live-stream.js";
 import {
   canSkip,
   countUnitHunks,
-  lineLabel,
   markToStatus,
   STATUS_ANNOUNCEMENT,
+  hunkPlaceOf,
+  takenBackText,
   type LastMarked,
   type Mark,
+  type MarkedPlace,
   type UnitCounts,
 } from "./marks.js";
 import { byFile, hunkId, samePart } from "./parts.js";
+import { hasField, labelOf, type UnsavedText } from "./unsaved-words.js";
 import { useUnitAsks } from "./use-ask.js";
 import { isDialogOpen, useKeys } from "./use-keys.js";
 
 const SERVER_STOPPED = "The prg server does not answer. Start it again with prg open.";
 
-const REFUSALS = {
-  still_saving: "Still saving",
-  bring_into_view: "Brought hunk into view. Press again to mark.",
-} as const;
+const STILL_SAVING = "Still saving";
+const BROUGHT_INTO_VIEW = "Brought hunk into view. Press again to mark.";
+const BROUGHT_FOR_UNDO = "Brought hunk into view. Press again to take back its mark.";
+const NOTHING_TO_TAKE_BACK = "There is no mark to take back here.";
+const KEYS_PAUSED = "The text field closed. Click or press Tab to use the keys again.";
+const MOVED_TO_NEXT = "Moved to the next hunk";
+const MOVED_TO_END = "Moved to the end of the unit";
+
+function pageClock(): number {
+  return performance.now();
+}
 
 function isNetworkFailure(error: unknown): boolean {
   if (error instanceof ApiError) return false;
@@ -68,7 +79,40 @@ export interface ActionError {
   readonly message: string;
 }
 
-export type PlaceErrors = ReadonlyMap<string, string>;
+export interface MarkError {
+  readonly message: string;
+  readonly elsewhere: string;
+}
+
+export type PlaceErrors = ReadonlyMap<string, MarkError>;
+
+export interface FailedMark {
+  readonly place: Place;
+  readonly error: MarkError;
+}
+
+interface Refusal {
+  readonly place: string;
+  readonly untilSaved: boolean;
+  readonly message: string;
+}
+
+interface AutoMove {
+  readonly at: number;
+  readonly note: string;
+}
+
+class TextChanged extends Error {
+  constructor() {
+    super("Your text changed, so the question was not skipped. Your text is kept.");
+  }
+}
+
+function markErrorOf(error: unknown, done: "saved" | "taken back"): MarkError {
+  if (!isNetworkFailure(error)) return { message: messageOf(error), elsewhere: `Mark not ${done}` };
+  const elsewhere = `No reply. The mark may be ${done}. Reload to check`;
+  return { message: `${elsewhere}.`, elsewhere };
+}
 
 export function markPlace(hunk: string): string {
   return `mark:${hunk}`;
@@ -122,7 +166,7 @@ function firstUnexplained(places: readonly Place[]): Place | undefined {
   return places.find(({ hunk }) => isOpen(hunk.status));
 }
 
-export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null) {
+export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null, now: () => number = pageClock) {
   const parentAnnounce = useAnnounce();
   const [view, setView] = useState<UnitView | null>(null);
   const [openStops, setOpenStops] = useState<ReadonlySet<string>>(new Set<string>());
@@ -134,12 +178,13 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
   const [depthOpen, setDepthOpen] = useState(false);
   const [editingEnded, setEditingEnded] = useState(false);
   const [lastMarked, setLastMarked] = useState<LastMarked | null>(null);
+  const [takenBack, setTakenBack] = useState<string | null>(null);
   const [pendingPlace, setPendingPlace] = useState<string | null>(null);
   const [pendingCount, setPendingCount] = useState(0);
   const [error, setError] = useState<ActionError | null>(null);
   const [savingMark, setSavingMark] = useState<string | null>(null);
-  const [markErrors, setMarkErrors] = useState<PlaceErrors>(new Map<string, string>());
-  const [refusedMark, setRefusedMark] = useState<ActionError | null>(null);
+  const [markErrors, setMarkErrors] = useState<PlaceErrors>(new Map<string, MarkError>());
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [recordPage, setRecordPage] = useState<string | null>(null);
   const [order, setOrder] = useState<ReadingOrder>("rules");
@@ -161,6 +206,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
   const recordSectionRef = useRef<HTMLDivElement | null>(null);
   const askButtonRef = useRef<HTMLButtonElement | null>(null);
   const endedBannerRef = useRef<HTMLDivElement | null>(null);
+  const unsavedRef = useRef<HTMLElement | null>(null);
   const outlineBtnRef = useRef<HTMLButtonElement | null>(null);
 
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
@@ -170,6 +216,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
   const savingMarkRef = useRef(false);
   const cardPendingRef = useRef(false);
   const resumeAtRef = useRef<string | null>(null);
+  const autoMoveRef = useRef<AutoMove | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -205,7 +252,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
     (
       place: string,
       request: () => Promise<UnitView>,
-      refuse: (message: string) => void = (message) => setError({ place, message }),
+      refuse: (error: unknown) => void = (error) => setError({ place, message: messageOf(error) }),
     ): Promise<UnitView | null> => {
       const run = async (): Promise<UnitView | null> => {
         if (!mountedRef.current) return null;
@@ -216,14 +263,14 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
         setPendingCount((count) => count + 1);
         try {
           const next = await request();
-          if (!mountedRef.current) return null;
+          if (!mountedRef.current) return next;
           if (seq >= appliedSeqRef.current) {
             appliedSeqRef.current = seq;
             show(next);
           }
           return next;
         } catch (err) {
-          if (mountedRef.current) refuse(messageOf(err));
+          if (mountedRef.current) refuse(err);
           return null;
         } finally {
           if (mountedRef.current) {
@@ -248,7 +295,8 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
     setView(null);
     setEditingEnded(false);
     setLastMarked(null);
-    setMarkErrors(new Map<string, string>());
+    setTakenBack(null);
+    setMarkErrors(new Map<string, MarkError>());
     setRecordPage(null);
 
     async function load() {
@@ -395,21 +443,37 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
   const activeIndex = activeHunk === null ? -1 : places.findIndex(({ hunk }) => hunkId(hunk.part) === activeHunk);
   const activePlace = activeIndex >= 0 ? places[activeIndex] : undefined;
   const locked = view !== null && view.endState !== null && !editingEnded;
-  const failedElsewhere = places.filter(({ hunk }) => {
-    const each = hunkId(hunk.part);
-    return each !== activeHunk && markErrors.has(markPlace(each));
+  const failedElsewhere = places.flatMap((place): FailedMark[] => {
+    const each = hunkId(place.hunk.part);
+    const failure = each === activeHunk ? undefined : markErrors.get(markPlace(each));
+    return failure ? [{ place, error: failure }] : [];
   });
-  const latestRef = useRef({ activeHunk, order, openStops, openGuideStops });
-  latestRef.current = { activeHunk, order, openStops, openGuideStops };
+  const unitIsSaving = savingMark !== null || pendingPlace === "close" || pendingPlace === "override";
+  const latestRef = useRef({ activeHunk, order, openStops, openGuideStops, drawerOpen });
+  latestRef.current = { activeHunk, order, openStops, openGuideStops, drawerOpen };
 
   const focusPlace = useCallback((place: Place) => {
     const targetId = hunkId(place.hunk.part);
+    autoMoveRef.current = null;
     if (!place.shown) place.open();
     flushSync(() => setCurrentHunk(targetId));
     const target = document.getElementById(targetId);
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "start" });
   }, []);
+
+  const movedByItself = useCallback(
+    (note: string) => {
+      const move: AutoMove = { at: now(), note };
+      autoMoveRef.current = move;
+      requestAnimationFrame(() => {
+        if (autoMoveRef.current === move) autoMoveRef.current = { at: now(), note };
+      });
+    },
+    [now],
+  );
+
+  const isCovered = useCallback(() => latestRef.current.drawerOpen || isDialogOpen(), []);
 
   const toggleRuleStop = useCallback(
     (pr: number, stopId: string) => {
@@ -501,21 +565,27 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
       const pressedOn = latestRef.current.activeHunk;
       savingMarkRef.current = true;
       setSavingMark(placeKey);
-      setRefusedMark(null);
+      setRefusal(null);
+      setTakenBack(null);
       setMarkErrors((prev) => without(prev, placeKey));
       const next = await enqueueView(
         placeKey,
         () => api.act(id, action),
-        (message) => setMarkErrors((prev) => new Map(prev).set(placeKey, message)),
+        (error) => setMarkErrors((prev) => new Map(prev).set(placeKey, markErrorOf(error, "saved"))),
       );
       savingMarkRef.current = false;
       if (!mountedRef.current) return;
       setSavingMark(null);
-      setRefusedMark(null);
+      setRefusal(null);
       if (!next) return;
-      const now = latestRef.current;
-      const goOn = goesOn({ pressedOn, now: now.activeHunk, typing: readFocus().inText });
-      const kept = goOn ? null : now.activeHunk;
+      const latest = latestRef.current;
+      const goOn = goesOn({
+        pressedOn,
+        now: latest.activeHunk,
+        typing: readFocus().inText,
+        covered: isCovered(),
+      });
+      const kept = goOn ? null : latest.activeHunk;
       flushSync(() => {
         setUnfolded((prev) => {
           const copy = new Set(prev);
@@ -540,24 +610,47 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
       const guideOpen = next.guide?.state === "open";
       const nextPlaces = placesOf(
         next,
-        guideOpen ? now.order : "rules",
-        now.openStops,
-        guideOpen ? now.openGuideStops : new Set<string>(),
+        guideOpen ? latest.order : "rules",
+        latest.openStops,
+        guideOpen ? latest.openGuideStops : new Set<string>(),
       );
       const target = nextUnmarked(nextPlaces, afterId);
       if (!target) {
         closeFormRef.current?.focus({ preventScroll: true });
         closeFormRef.current?.scrollIntoView({ block: "start" });
+        movedByItself(MOVED_TO_END);
         return;
       }
       focusPlace(target);
+      movedByItself(MOVED_TO_NEXT);
     },
-    [announce, api, enqueueView, focusPlace, id, placesOf],
+    [announce, api, enqueueView, focusPlace, id, isCovered, movedByItself, placesOf],
   );
 
   const waitsForSave = useCallback(
     () => savingMarkRef.current || pendingPlace === "close" || pendingPlace === "override",
     [pendingPlace],
+  );
+
+  const isSettling = useCallback(() => settling(autoMoveRef.current?.at ?? null, now()), [now]);
+
+  const refuse = useCallback(
+    (place: string, message: string) => {
+      setRefusal({ place, message, untilSaved: message === STILL_SAVING });
+      announce(message);
+    },
+    [announce],
+  );
+
+  const inPlace = useCallback(
+    (place: Place) =>
+      place.shown &&
+      mayMark({
+        regions: readRegions(places.filter(({ shown }) => shown).map(({ hunk }) => hunkId(hunk.part))),
+        id: hunkId(place.hunk.part),
+        free: readFreeSpan(),
+      }),
+    [places],
   );
 
   const markCurrent = useCallback(
@@ -569,25 +662,31 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
         locked,
         saving: waitsForSave(),
         allowed: mark !== "skip" || canSkip(hunk.status),
-        inPlace: activePlace.shown && holds(readRegion(targetId), readFreeSpan()),
+        settling: isSettling(),
+        inPlace: inPlace(activePlace),
       });
-      if (decision === "ignore") return;
-      if (decision !== "mark") {
-        if (decision === "bring_into_view") focusPlace(activePlace);
-        const message = REFUSALS[decision];
-        setRefusedMark({ place: markPlace(targetId), message });
-        announce(message);
-        return;
+      switch (decision) {
+        case "ignore":
+          return;
+        case "still_saving":
+          refuse(markPlace(targetId), STILL_SAVING);
+          return;
+        case "just_moved":
+          refuse(markPlace(targetId), autoMoveRef.current?.note ?? MOVED_TO_NEXT);
+          return;
+        case "bring_into_view":
+          focusPlace(activePlace);
+          refuse(markPlace(targetId), BROUGHT_INTO_VIEW);
+          return;
+        case "mark":
+          break;
       }
       void saveMark(markPlace(targetId), { action: "mark", part: hunk.part, mark }, [targetId], targetId, {
-        kind: "hunk",
-        id: targetId,
-        path: hunk.part.path,
-        range: lineLabel(hunk.oldRange, hunk.newRange),
+        ...hunkPlaceOf(hunk),
         statusLabel: STATUS_ANNOUNCEMENT[markToStatus(mark)],
       });
     },
-    [activePlace, announce, focusPlace, locked, saveMark, waitsForSave],
+    [activePlace, focusPlace, inPlace, isSettling, locked, refuse, saveMark, waitsForSave],
   );
 
   const onMarkFile = useCallback(
@@ -595,8 +694,13 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
       const first = parts[0];
       const last = parts.at(-1);
       if (locked || !first || !last) return;
+      const noteAt = activeHunk === null ? "" : markPlace(activeHunk);
       if (waitsForSave()) {
-        announce(REFUSALS.still_saving);
+        refuse(noteAt, STILL_SAVING);
+        return;
+      }
+      if (isSettling()) {
+        refuse(noteAt, autoMoveRef.current?.note ?? MOVED_TO_NEXT);
         return;
       }
       void saveMark(
@@ -604,43 +708,118 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
         { action: "mark_parts", parts: [...parts], mark },
         parts.map(hunkId),
         hunkId(last),
-        { kind: "file", id: hunkId(first), path: first.path, count: parts.length },
+        {
+          kind: "file",
+          id: hunkId(first),
+          path: first.path,
+          parts,
+          statusLabel: STATUS_ANNOUNCEMENT[markToStatus(mark)],
+        },
       );
     },
-    [announce, locked, saveMark, waitsForSave],
+    [activeHunk, isSettling, locked, refuse, saveMark, waitsForSave],
   );
 
   const jumpToHunk = useCallback(
     (targetId: string) => {
       const place = places.find(({ hunk }) => hunkId(hunk.part) === targetId);
-      if (place) focusPlace(place);
+      if (!place) return;
+      flushSync(() => setUnfolded((prev) => (prev.has(targetId) ? prev : new Set(prev).add(targetId))));
+      focusPlace(place);
     },
     [focusPlace, places],
   );
 
+  const jumpToHunkRef = useRef(jumpToHunk);
+  jumpToHunkRef.current = jumpToHunk;
+
+  const takeBack = useCallback(
+    async (marked: MarkedPlace) => {
+      const placeKey = markPlace(marked.id);
+      const pressedOn = latestRef.current.activeHunk;
+      savingMarkRef.current = true;
+      setSavingMark(placeKey);
+      setRefusal(null);
+      setTakenBack(null);
+      setMarkErrors((prev) => without(prev, placeKey));
+      const next = await enqueueView(
+        placeKey,
+        () => api.act(id, { action: "withdraw", parts: [...marked.parts] }),
+        (failure) => setMarkErrors((prev) => new Map(prev).set(placeKey, markErrorOf(failure, "taken back"))),
+      );
+      savingMarkRef.current = false;
+      if (!mountedRef.current) return;
+      setSavingMark(null);
+      setRefusal(null);
+      if (!next) return;
+      const text = takenBackText(marked, next.layers);
+      flushSync(() => {
+        setLastMarked(null);
+        setTakenBack(text);
+      });
+      announce(text);
+      const now = latestRef.current.activeHunk;
+      if (!goesOn({ pressedOn, now, typing: readFocus().inText, covered: isCovered() })) return;
+      jumpToHunkRef.current(marked.id);
+    },
+    [announce, api, enqueueView, id, isCovered],
+  );
+
+  const mayTakeBack = useCallback(() => {
+    if (locked) return false;
+    if (!waitsForSave()) return true;
+    refuse(activeHunk === null ? "" : markPlace(activeHunk), STILL_SAVING);
+    return false;
+  }, [activeHunk, locked, refuse, waitsForSave]);
+
+  const takeBackCurrent = useCallback(() => {
+    if (!activePlace || !mayTakeBack()) return;
+    const { hunk } = activePlace;
+    const place = markPlace(hunkId(hunk.part));
+    if (hunk.status === "open") {
+      refuse(place, NOTHING_TO_TAKE_BACK);
+      return;
+    }
+    if (!inPlace(activePlace)) {
+      focusPlace(activePlace);
+      refuse(place, BROUGHT_FOR_UNDO);
+      return;
+    }
+    void takeBack(hunkPlaceOf(hunk));
+  }, [activePlace, focusPlace, inPlace, mayTakeBack, refuse, takeBack]);
+
+  const undoLastMark = useCallback(() => {
+    if (!lastMarked) {
+      takeBackCurrent();
+      return;
+    }
+    if (mayTakeBack()) void takeBack(lastMarked);
+  }, [lastMarked, mayTakeBack, takeBack, takeBackCurrent]);
+
   const goBackToLastMarked = useCallback(() => {
     if (!lastMarked) return;
-    const place = places.find(({ hunk }) => hunkId(hunk.part) === lastMarked.id);
-    if (!place) return;
-    flushSync(() => {
-      setUnfolded((prev) => {
-        if (prev.has(lastMarked.id)) return prev;
-        const next = new Set(prev);
-        next.add(lastMarked.id);
-        return next;
-      });
-    });
-    focusPlace(place);
+    jumpToHunk(lastMarked.id);
     setLastMarked(null);
-  }, [focusPlace, lastMarked, places]);
+  }, [jumpToHunk, lastMarked]);
 
   const onCardAction = useCallback(
-    async (action: CardAction, place = "card"): Promise<boolean> => {
+    async (action: CardAction, place = "card", stillAgreed: () => boolean = () => true): Promise<boolean> => {
       if (cardPendingRef.current) return false;
       cardPendingRef.current = true;
-      const next = await enqueueView(place, () => api.cardAct(id, action));
+      const next = await enqueueView(
+        place,
+        async () => {
+          if (!stillAgreed()) throw new TextChanged();
+          return api.cardAct(id, action);
+        },
+        (failure) => {
+          setError({ place, message: messageOf(failure) });
+          if (failure instanceof TextChanged) announce(failure.message);
+        },
+      );
       cardPendingRef.current = false;
       if (!next) return false;
+      if (!mountedRef.current) return true;
       if (action.action === "open_card") {
         setClosedCards((prev) => {
           if (!prev.has(action.card)) return prev;
@@ -659,9 +838,10 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
   const onOverride = useCallback(
     async (depth: Depth, reason: string): Promise<boolean> => {
       if (busy) return false;
+      setRefusal(null);
       const next = await enqueueView("override", () => api.act(id, { action: "override", depth, reason }));
       if (!next) return false;
-      announce(`Depth changed to ${depth}.`);
+      if (mountedRef.current) announce(`Depth changed to ${depth}.`);
       return true;
     },
     [announce, api, busy, enqueueView, id],
@@ -670,15 +850,19 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
   const onClose = useCallback(
     async (endState: EndState): Promise<boolean> => {
       if (busy) return false;
+      setRefusal(null);
       const next = await enqueueView("close", () => api.act(id, { action: "close", endState }));
       if (!next) return false;
+      if (!mountedRef.current) return true;
       flushSync(() => setEditingEnded(false));
-      endedBannerRef.current?.focus({ preventScroll: true });
-      endedBannerRef.current?.scrollIntoView({ block: "start" });
+      if (!isCovered()) {
+        endedBannerRef.current?.focus({ preventScroll: true });
+        endedBannerRef.current?.scrollIntoView({ block: "start" });
+      }
       announce(`Ended as: ${END_STATE_LABELS[endState]}.`);
       return true;
     },
-    [announce, api, busy, enqueueView, id],
+    [announce, api, busy, enqueueView, id, isCovered],
   );
 
   const onRefresh = useCallback(async () => {
@@ -700,6 +884,22 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
     api: live,
     onAnnounce: announce,
   });
+
+  const heldWords = useHeldWords(view?.id ?? id);
+  const canAsk = view?.model !== undefined && live !== null;
+  const unsaved = view
+    ? heldWords
+        .filter(({ name }) => !hasField(name, { view, locked, canAsk }))
+        .map(({ key, name, words, clear }): UnsavedText => {
+          const [kind, , subject] = name;
+          return {
+            key,
+            label: labelOf(name, view),
+            words,
+            discard: kind === "ask" ? () => asks.discardQuestion(String(subject)) : clear,
+          };
+        })
+    : [];
 
   const openAsk = useCallback(() => {
     if (!view?.model || !live || !activePlace) return;
@@ -838,10 +1038,12 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
       "2": () => markCurrent("gap"),
       "3": () => markCurrent("skip"),
       "4": () => markCurrent("not_applicable"),
+      u: undoLastMark,
       o: toggleCurrentCard,
       a: openAsk,
     },
     view !== null && !drawerOpen,
+    () => refuse(activeHunk === null ? "" : markPlace(activeHunk), KEYS_PAUSED),
   );
 
   const closeDrawer = useCallback(() => {
@@ -869,6 +1071,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
   }, []);
 
   const selectHunk = useCallback((part: PartKey) => {
+    autoMoveRef.current = null;
     setCurrentHunk(hunkId(part));
   }, []);
 
@@ -899,6 +1102,9 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
     editingEnded,
     toggleEditingEnded: () => setEditingEnded((prev) => !prev),
     lastMarked,
+    takenBack,
+    undoLastMark,
+    takeBackCurrent,
     goBackToLastMarked,
     busy,
     pendingPlace,
@@ -906,7 +1112,10 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
     dismissError: () => setError(null),
     savingMark,
     markErrors,
-    markHint: activeHunk !== null && refusedMark?.place === markPlace(activeHunk) ? refusedMark.message : null,
+    markHint:
+      activeHunk !== null && refusal?.place === markPlace(activeHunk) && (unitIsSaving || !refusal.untilSaved)
+        ? refusal.message
+        : null,
     failedElsewhere,
     dismissMarkError: (place: string) => setMarkErrors((prev) => without(prev, place)),
     jumpToHunk,
@@ -927,6 +1136,12 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null)
     toggleFold,
     toggleCardFull,
     markCurrent,
+    unsaved,
+    unsavedRef,
+    jumpToUnsaved: () => {
+      unsavedRef.current?.focus({ preventScroll: true });
+      unsavedRef.current?.scrollIntoView({ block: "start" });
+    },
     onMarkFile,
     onCardAction,
     onOverride,

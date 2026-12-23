@@ -2,7 +2,6 @@ import {
   showBidi,
   type AreaHit,
   type AreaQuestionView,
-  type CardAction,
   type HunkView,
   type OpenCardView,
   type ReviewThread,
@@ -14,7 +13,7 @@ import { CardPanel } from "./card-panel.js";
 import { isWideCard } from "./hunk-cards.js";
 import { samePart } from "./parts.js";
 import { ThreadList } from "./thread-list.js";
-import type { ActionError } from "./use-unit-screen.js";
+import type { ActionError, UnitScreenState } from "./use-unit-screen.js";
 
 export interface NotesOfHunk {
   readonly hits: readonly AreaHit[];
@@ -62,7 +61,7 @@ interface HunkNotesProps {
   readonly closedCards: ReadonlySet<string>;
   readonly wrapLines: boolean;
   readonly sayWhereCardIs: boolean;
-  readonly onCardAction: (action: CardAction, place?: string) => Promise<boolean>;
+  readonly onCardAction: UnitScreenState["onCardAction"];
   readonly onToggleCardFull: (cardId: string) => void;
 }
 
@@ -121,7 +120,7 @@ export function HunkNotes({
             saving={pendingPlace === "area"}
             error={error?.place === "area" ? error.message : null}
             onDismissError={onDismissError}
-            onCard={(action) => onCardAction(action, "area")}
+            onCard={(action, stillAgreed) => onCardAction(action, "area", stillAgreed)}
           />
         </div>
       )}
@@ -144,7 +143,7 @@ export function HunkNotes({
             saving={pendingPlace === "card"}
             error={error?.place === "card" ? error.message : null}
             onDismissError={onDismissError}
-            onCard={(action) => onCardAction(action, "card")}
+            onCard={(action, stillAgreed) => onCardAction(action, "card", stillAgreed)}
             fullClosed={fullClosed}
             onToggleFull={() => onToggleCardFull(card.card)}
             wrapLines={wrapLines}

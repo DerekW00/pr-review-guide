@@ -1,0 +1,276 @@
+import {
+  isOpen,
+  type AskFrame,
+  type CardAction,
+  type HunkView,
+  type ModelView,
+  type PartKey,
+  type PartStatus,
+  type UnitAction,
+  type UnitView,
+} from "@prg/core";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { act } from "react";
+import { vi } from "vitest";
+import type { Api } from "./api.js";
+import { App } from "./app.js";
+import { measureRegions, unhurriedClock } from "./layout.fixtures.js";
+import { createLiveApi } from "./live-stream.js";
+import { hunkId } from "./parts.js";
+import { stackView } from "./views.fixtures.js";
+
+export const MODEL: ModelView = {
+  model: "claude-opus-5-6",
+  askEffort: "low",
+  guideEffort: "medium",
+  hunks: 3,
+  chars: 1200,
+  maxContextChars: 240_000,
+  today: { tokens: 1000, limit: 1_000_000 },
+};
+
+export function fixtureHunk(path: string, view: UnitView = stackView): HunkView {
+  const found = view.layers
+    .flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks))
+    .find((hunk) => hunk.part.path === path);
+  if (!found) throw new Error(`no hunk of ${path}`);
+  return found;
+}
+
+export function withStatus(view: UnitView, parts: readonly PartKey[], status: PartStatus): UnitView {
+  const ids = new Set(parts.map(hunkId));
+  const layers = view.layers.map((layer) => ({
+    ...layer,
+    stops: layer.stops.map((stop) => ({
+      ...stop,
+      hunks: stop.hunks.map((hunk) => (ids.has(hunkId(hunk.part)) ? { ...hunk, status } : hunk)),
+    })),
+  }));
+  const hunks = layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
+  return { ...view, layers, openHunks: hunks.filter((hunk) => isOpen(hunk.status)).length };
+}
+
+function afterAction(view: UnitView, action: UnitAction): UnitView {
+  switch (action.action) {
+    case "mark":
+      return withStatus(view, [action.part], action.mark === "skip" ? "skipped" : action.mark);
+    case "mark_parts":
+      return withStatus(view, action.parts, action.mark === "skip" ? "skipped" : action.mark);
+    case "withdraw":
+      return withStatus(view, action.parts, "open");
+    case "close":
+      return { ...view, endState: action.endState };
+    case "override":
+      return { ...view, depth: action.depth, override: { depth: action.depth, reason: action.reason } };
+    default:
+      return view;
+  }
+}
+
+function afterCard(view: UnitView, action: CardAction): UnitView {
+  const { cards } = view;
+  if (!cards) return view;
+  if (action.action === "skip_area" && cards.area) {
+    return { ...view, cards: { ...cards, area: { ...cards.area, state: "skipped" } } };
+  }
+  if (action.action === "skip_card" && cards.open) {
+    return { ...view, cards: { ...cards, open: { ...cards.open, state: "skipped" } } };
+  }
+  return view;
+}
+
+interface Waiting {
+  readonly name: string;
+  readonly accept: () => void;
+  readonly fail: (error: Error) => void;
+}
+
+export interface OpenAsk {
+  readonly body: string;
+  readonly send: (...frames: readonly AskFrame[]) => Promise<void>;
+  readonly end: () => Promise<void>;
+}
+
+interface HarnessOptions {
+  readonly slow?: readonly (UnitAction["action"] | CardAction["action"])[];
+  readonly now?: () => number;
+  readonly take?: (view: UnitView, action: UnitAction) => UnitView;
+}
+
+export function media(initial: number) {
+  let width = initial;
+  const listeners = new Set<() => void>();
+  vi.spyOn(window, "matchMedia").mockImplementation((query) => {
+    const limit = Number(/max-width:\s*(\d+)px/.exec(query)?.[1] ?? 0);
+    return {
+      get matches() {
+        return width <= limit;
+      },
+      media: query,
+      onchange: null,
+      addEventListener: (_type: string, listener: EventListenerOrEventListenerObject) => {
+        listeners.add(() => {
+          if (typeof listener !== "function") return;
+          listener(Object.assign(new Event("change"), { matches: width <= limit, media: query }));
+        });
+      },
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+    };
+  });
+  return {
+    resize: (next: number) =>
+      act(async () => {
+        width = next;
+        for (const listener of listeners) listener();
+      }),
+  };
+}
+
+export async function openApp(initial: UnitView, { slow = [], now = unhurriedClock(), take = afterAction }: HarnessOptions = {}) {
+  measureRegions();
+  const server = { view: initial };
+  const actions: UnitAction[] = [];
+  const cardActions: CardAction[] = [];
+  const waiting: Waiting[] = [];
+  const asks: OpenAsk[] = [];
+
+  function answer(name: string, apply: () => UnitView): Promise<UnitView> {
+    if (!slow.some((each) => each === name)) return Promise.resolve().then(apply);
+    return new Promise<UnitView>((resolve, reject) => {
+      waiting.push({ name, accept: () => resolve(apply()), fail: reject });
+    });
+  }
+
+  const api: Api = {
+    queue: async () => ({
+      dailyMinutes: 60,
+      items: [],
+      closedUnits: 0,
+      unread: 0,
+      searchIncomplete: false,
+    }),
+    unit: async () => server.view,
+    act: (_id, action) => {
+      actions.push(action);
+      return answer(action.action, () => (server.view = take(server.view, action)));
+    },
+    cardAct: (_id, action) => {
+      cardActions.push(action);
+      return answer(action.action, () => (server.view = afterCard(server.view, action)));
+    },
+    recordPage: async () => "",
+  };
+
+  const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
+    const encoder = new TextEncoder();
+    let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
+    const body = new ReadableStream<Uint8Array>({
+      start: (started) => {
+        controller = started;
+      },
+    });
+    asks.push({
+      body: String(init?.body),
+      send: (...frames) =>
+        act(async () => {
+          for (const frame of frames) controller?.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }),
+      end: () =>
+        act(async () => {
+          controller?.close();
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }),
+    });
+    return new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } });
+  });
+
+  window.history.replaceState(null, "", `/#unit=${encodeURIComponent(initial.id)}`);
+  const page = render(<App api={api} live={createLiveApi("secret-token", fetcher)} now={now} />);
+  await loaded();
+
+  return {
+    ...page,
+    user: userEvent.setup(),
+    server,
+    actions,
+    cardActions,
+    asks,
+    marks: () => actions.filter(({ action }) => action === "mark" || action === "mark_parts"),
+    undone: () => actions.filter(({ action }) => action === "withdraw"),
+    next: async (settle: (each: Waiting) => void = ({ accept }) => accept()) => {
+      const each = waiting.shift();
+      if (!each) throw new Error("no request is waiting");
+      await act(async () => {
+        settle(each);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    },
+    queue: async () => {
+      await act(async () => {
+        window.location.hash = "#";
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await screen.findByRole("heading", { name: "Queue" });
+    },
+    back: async (id = initial.id) => {
+      await act(async () => {
+        window.location.hash = `#unit=${encodeURIComponent(id)}`;
+        window.dispatchEvent(new HashChangeEvent("hashchange"));
+      });
+      await loaded();
+    },
+  };
+}
+
+export async function loaded(): Promise<void> {
+  await screen.findByRole("button", { name: "Show the record page" });
+  await idle();
+}
+
+export function idle(): Promise<void> {
+  return waitFor(() => {
+    const busy = screen.getByRole("button", { name: "Show the record page" }).getAttribute("aria-disabled");
+    if (busy !== null) throw new Error("the page is busy");
+  });
+}
+
+export function hunkEl(hunk: HunkView): HTMLElement {
+  const element = document.getElementById(hunkId(hunk.part));
+  if (!element) throw new Error("the hunk is not on the page");
+  return element;
+}
+
+export function regionOf(hunk: HunkView): HTMLElement {
+  const region = hunkEl(hunk).closest<HTMLElement>(".hunk-wrap");
+  if (!region) throw new Error("the hunk has no region");
+  return region;
+}
+
+export function currentPath(): string | null {
+  return document.querySelector('[data-current="true"]')?.getAttribute("aria-label")?.split(",")[0] ?? null;
+}
+
+export function panel(): ReturnType<typeof within> {
+  const found = document.querySelector<HTMLElement>(".companion, .unit-dock");
+  if (!found) throw new Error("no companion and no dock");
+  return within(found);
+}
+
+export function sentFrame(scope: "hunk" | "file" | "unit" = "hunk", thread = "t1"): AskFrame {
+  return { type: "sent", thread, turn: 1, scope, hunks: 1, listedOnly: 2, chars: 100, model: MODEL.model, effort: "low" };
+}
+
+export function doneFrame(tokens = 1100): AskFrame {
+  return {
+    type: "done",
+    end: "complete",
+    model: MODEL.model,
+    usage: { input: 10, cacheRead: 0, cacheWrite: 0, output: 5 },
+    today: { tokens, limit: 1_000_000 },
+  };
+}

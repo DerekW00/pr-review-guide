@@ -82,13 +82,20 @@ export function formatPreGuideLine(model: ModelView, today: DayUsage): string {
   return `${formatPreGuidePrefix(model)} · ${formatDayUsage(today)}`;
 }
 
-export function formatSentLine(sent: SentScopeSummary, requestedScope: AskScope): string {
+export function formatSentLine(
+  sent: SentScopeSummary,
+  requestedScope: AskScope,
+  unitTooLarge: boolean,
+): string {
   const total = sent.hunks + sent.listedOnly;
   const counts = `${formatCount(sent.hunks)} of ${formatCount(total)} ${total === 1 ? "hunk" : "hunks"}`;
   const hostPart = sent.host === undefined ? "" : ` to ${showBidi(sent.host)}`;
   const scopeLabel = SENT_SCOPE_LABEL[sent.scope];
   if (SCOPE_RANK[sent.scope] < SCOPE_RANK[requestedScope]) {
     const base = `Sent ${scopeLabel} only (${counts})${hostPart}.`;
+    if (sent.scope === "hunk" || unitTooLarge) {
+      return `${base} ${requestedScope === "unit" ? "The whole unit" : "This file"} is too large for one question.`;
+    }
     if (requestedScope === "unit") {
       return `${base} The whole unit opens after your first mark, answer or skip.`;
     }

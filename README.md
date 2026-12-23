@@ -63,6 +63,33 @@ The two `guide` examples need `modelRoute` in `../prg-try/settings.json`. See "S
 
 Fixed rules give each unit a depth: Skim, Standard, Deep or Critical. The rules look at paths, added lines and size. CI, sign-in and money changes start high. Each reason names a file, and a line where it can. You can change a depth, and you must give a reason. The page also lists what the tool did not check.
 
+## Reading a unit
+
+The page shows the changed parts (hunks) in a reading order. The marks always go to the current hunk, which has a coloured edge. Give each hunk one of four marks:
+
+- **I read and can explain this**: you can say what it does and why.
+- **I have a gap here**: you read it, and something is still not clear.
+- **skip**: you did not read it. The record says so.
+- **not applicable**: it needs no reading, for example generated code.
+
+After a mark, the page goes to the next hunk with no mark. For half a second it takes no new mark, so a double click cannot mark two hunks. If the current hunk is not in view, a mark key only brings it into view.
+
+You can take a mark back with `u` or "Undo". The record is append-only: it keeps the mark and adds that you took it back.
+
+| Key | What it does |
+| --- | --- |
+| `j` / `k` | Next or previous hunk |
+| `n` | Next hunk with no mark |
+| `1` `2` `3` `4` | The four marks, in the order above |
+| `u` | Take back a mark |
+| `o` | Open or close the card |
+| `a` | Ask about this hunk (only with the route `api`) |
+| `?` | Show the keys |
+
+The keys do nothing while you type in a text field. In a live question, Enter sends it and Shift+Enter starts a new line.
+
+Text that you did not save stays in the page only. It survives a visit to the queue. A reload or a closed tab deletes it, and the browser warns you first. Marks and saved answers are in the record.
+
 ## Cards and three meetings
 
 A card teaches one decision, for example which errors to retry. A fixed rule links a card to changed lines.
@@ -92,7 +119,7 @@ With the route `api`, the tool calls the Claude API itself. You can ask a questi
 
 - What is sent: the changed code of the hunk, the file or the unit that you ask about, the file paths, commit ids and line numbers, the rule hits, and your question. The paths and line ranges of the other hunks go too. So do the earlier turns of the same thread, and the text of a question that the tool has asked you and that is still open. A guide sends the whole unit. The first line of an answer says how much was sent.
 - On a Deep or Critical unit, a question covers at most one file until you answer or skip a written prompt, or mark a part.
-- The model gives no verdict. The tool removes a sentence that holds one, and it marks a cited line that was not sent.
+- The model gives no verdict. The page hides a sentence that holds a verdict word, and it marks a cited line that was not sent. A follow-up question sends the earlier answers in full, hidden sentences too.
 - What is kept: the record gets one event for each question, with the place, the scope and the turn. It holds no question and no answer. A thread is only in the memory of `prg`. It ends after 8 answers, after 30 minutes without a question, when the pull request changes, or when you stop `prg`. A guide that passes the check is stored in the config folder, like an imported one.
 - Daily limit: `model.dailyTokens` counts all tokens that the API reports. One question and one guide can run at the same time. The tool does not cut a running call, so one call can pass the limit. If a question and a guide start together, they can pass it by one more call.
 

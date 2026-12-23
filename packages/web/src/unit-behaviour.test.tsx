@@ -14,6 +14,7 @@ import type { Api } from "./api.js";
 import { App } from "./app.js";
 import { areaQuestion, cardText, closedCard, compareCard, glanceCard, withCards } from "./cards.fixtures.js";
 import { KEYS } from "./keys.js";
+import { measureRegions, unhurriedClock } from "./layout.fixtures.js";
 import { hunkId } from "./parts.js";
 import { UnitScreen } from "./unit-screen.js";
 import { stackView, unitView } from "./views.fixtures.js";
@@ -70,7 +71,8 @@ async function open(
     },
     recordPage: async () => "",
   };
-  render(<UnitScreen id={ID} api={api} />);
+  measureRegions();
+  render(<UnitScreen id={ID} api={api} now={unhurriedClock()} />);
   await screen.findByRole("form", { name: "End this unit" });
   const stops = initial.layers.some((layer) => layer.stops.length > 0);
   await waitFor(() => expect(unitActions).toHaveLength(stops ? 2 : 1));

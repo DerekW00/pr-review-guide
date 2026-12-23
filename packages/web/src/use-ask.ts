@@ -60,6 +60,8 @@ export interface AskThread {
   readonly turns: readonly AskTurn[];
 }
 
+export type SkipPending = (agreed: string) => Promise<boolean | void> | boolean | void;
+
 export interface UseAskOptions {
   readonly unitRef: string;
   readonly part: PartKey;
@@ -67,7 +69,7 @@ export interface UseAskOptions {
   readonly lines: LineRange;
   readonly model: ModelView;
   readonly api: LiveApi;
-  readonly onSkipPending?: (() => Promise<boolean | void> | boolean | void) | undefined;
+  readonly onSkipPending?: SkipPending | undefined;
   readonly onAnnounce?: ((text: string) => void) | undefined;
 }
 
@@ -80,11 +82,11 @@ export interface UseAskState {
   readonly streaming: boolean;
   readonly skipping: boolean;
   readonly today: DayUsage;
-  readonly hasSent: boolean;
+  readonly continuesThread: boolean;
   readonly announcement: string;
   readonly ask: (overrideQuestion?: string) => Promise<void>;
   readonly stop: () => void;
-  readonly skipPendingAndAskAgain: (questionText: string) => Promise<void>;
+  readonly skipPendingAndAskAgain: (questionText: string, agreed: string) => Promise<void>;
   readonly registerField?: ((element: HTMLTextAreaElement | null) => void) | undefined;
   readonly consumeFocus?: ((seq: number) => boolean) | undefined;
   readonly restoreFocusSeq?: number | undefined;
@@ -113,10 +115,12 @@ const EMPTY_ENTRY: AskEntry = {
   restoreFocusSeq: 0,
 };
 
-const ZERO_USAGE: DayUsage = { tokens: 0, limit: 0 };
+function entryKeyOf(unitRef: string, hunk: string): string {
+  return `${unitRef}\0${hunk}`;
+}
 
 function entryKey(unitRef: string, part: PartKey): string {
-  return `${unitRef}\0${hunkId(part)}`;
+  return entryKeyOf(unitRef, hunkId(part));
 }
 
 function appendText(parts: readonly AnswerPart[], text: string): readonly AnswerPart[] {
@@ -133,6 +137,12 @@ export function threadsHaveAnswer(threads: readonly AskThread[]): boolean {
       (turn) => turn.error?.code !== "model_refused" && (turn.sent !== null || turn.parts.length > 0),
     ),
   );
+}
+
+function continuedThread(threads: readonly AskThread[], part: PartKey, scope: AskScope): AskThread | null {
+  const last = threads.at(-1);
+  if (!last || last.serverThreadId === null) return null;
+  return samePart(last.part, part) && last.requestedScope === scope && last.scope === scope ? last : null;
 }
 
 interface StreamTarget {
@@ -257,9 +267,6 @@ async function runAskStream(target: StreamTarget): Promise<void> {
         case "done":
           terminal = true;
           onToday(frame.today);
-          if (overrideQuestion === undefined && getQuestion() === askedText) {
-            setQuestion("");
-          }
           updateThread(threadId, (thread) => ({
             ...thread,
             serverThreadId:
@@ -425,16 +432,10 @@ export function useAsk({
       if (streamingRef.current || skippingRef.current) return;
       if (askedText.trim() === "" || askedText.length > ASK_LIMITS.question) return;
 
-      const lastThread = threadsRef.current.at(-1);
-      const continueThread =
-        lastThread !== undefined &&
-        samePart(lastThread.part, part) &&
-        lastThread.requestedScope === scope &&
-        lastThread.scope === scope &&
-        lastThread.serverThreadId !== null;
-
-      const threadId = continueThread ? lastThread.id : nextIdRef.current++;
-      const serverThread = continueThread ? lastThread.serverThreadId : null;
+      const continued = continuedThread(threadsRef.current, part, scope);
+      const continueThread = continued !== null;
+      const threadId = continued?.id ?? nextIdRef.current++;
+      const serverThread = continued?.serverThreadId ?? null;
       const turnId = nextIdRef.current++;
 
       const initialTurn: AskTurn = {
@@ -520,13 +521,13 @@ export function useAsk({
   }, []);
 
   const skipPendingAndAskAgain = useCallback(
-    async (questionText: string) => {
+    async (questionText: string, agreed: string) => {
       if (!onSkipPending || streamingRef.current || skippingRef.current) return;
       skippingRef.current = true;
       setSkipping(true);
       let ok = true;
       try {
-        const result = await onSkipPending();
+        const result = await onSkipPending(agreed);
         if (result === false) ok = false;
       } catch (error) {
         ok = false;
@@ -544,8 +545,6 @@ export function useAsk({
     [announce, ask, onSkipPending],
   );
 
-  const hasSent = threads.some((thread) => thread.turns.some((turn) => turn.sent !== null));
-
   return {
     question,
     setQuestion,
@@ -555,7 +554,7 @@ export function useAsk({
     streaming,
     skipping,
     today,
-    hasSent,
+    continuesThread: continuedThread(threads, part, scope) !== null,
     announcement,
     ask,
     stop,
@@ -576,11 +575,12 @@ export interface UnitAsks {
   readonly hasAnswer: (part: PartKey) => boolean;
   readonly openAndFocus: (part: PartKey) => void;
   readonly setOpen: (part: PartKey, open: boolean) => void;
+  readonly discardQuestion: (hunk: string) => void;
   readonly stateFor: (
     part: PartKey,
     path: string,
     lines: LineRange,
-    onSkipPending?: (() => Promise<boolean | void> | boolean | void) | undefined,
+    onSkipPending?: SkipPending | undefined,
   ) => UnitAskState;
 }
 
@@ -596,6 +596,7 @@ interface LiveStore {
   readonly setOpen: (unitRef: string, part: PartKey, open: boolean) => void;
   readonly openAndFocus: (unitRef: string, part: PartKey) => void;
   readonly setQuestion: (unitRef: string, part: PartKey, value: string) => void;
+  readonly discardQuestion: (unitRef: string, hunk: string) => void;
   readonly setScope: (unitRef: string, part: PartKey, scope: AskScope) => void;
   readonly registerField: (unitRef: string, part: PartKey, element: HTMLTextAreaElement | null) => void;
   readonly consumeFocus: (unitRef: string, part: PartKey, seq: number) => boolean;
@@ -617,10 +618,11 @@ interface LiveStore {
     path: string,
     lines: LineRange,
     questionText: string,
+    agreed: string,
     api: LiveApi | null,
     onToday: (today: DayUsage) => void,
     fallbackAnnounce: (text: string) => void,
-    onSkipPending: (() => Promise<boolean | void> | boolean | void) | undefined,
+    onSkipPending: SkipPending | undefined,
   ) => Promise<void>;
 }
 
@@ -693,6 +695,15 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
     [updateEntry],
   );
 
+  const discardQuestion = useCallback(
+    (unitRef: string, hunk: string) => {
+      const key = entryKeyOf(unitRef, hunk);
+      if (entriesRef.current.has(key)) updateEntry(key, (entry) => ({ ...entry, question: "" }));
+      draftActionsRef.current?.setWords(["ask", unitRef, hunk], "");
+    },
+    [updateEntry],
+  );
+
   const setScope = useCallback(
     (unitRef: string, part: PartKey, scope: AskScope) => {
       updateEntry(entryKey(unitRef, part), (entry) => (entry.scope === scope ? entry : { ...entry, scope }));
@@ -740,16 +751,10 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       if (askedText.trim() === "" || askedText.length > ASK_LIMITS.question) return;
 
       const scope = current.scope;
-      const lastThread = current.threads.at(-1);
-      const continueThread =
-        lastThread !== undefined &&
-        samePart(lastThread.part, part) &&
-        lastThread.requestedScope === scope &&
-        lastThread.scope === scope &&
-        lastThread.serverThreadId !== null;
-
-      const threadId = continueThread ? lastThread.id : nextIdRef.current++;
-      const serverThread = continueThread ? lastThread.serverThreadId : null;
+      const continued = continuedThread(current.threads, part, scope);
+      const continueThread = continued !== null;
+      const threadId = continued?.id ?? nextIdRef.current++;
+      const serverThread = continued?.serverThreadId ?? null;
       const turnId = nextIdRef.current++;
 
       const initialTurn: AskTurn = {
@@ -863,10 +868,11 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       path: string,
       lines: LineRange,
       questionText: string,
+      agreed: string,
       api: LiveApi | null,
       onToday: (today: DayUsage) => void,
       fallbackAnnounce: (text: string) => void,
-      onSkipPending: (() => Promise<boolean | void> | boolean | void) | undefined,
+      onSkipPending: SkipPending | undefined,
     ) => {
       const key = entryKey(unitRef, part);
       const current = entriesRef.current.get(key) ?? EMPTY_ENTRY;
@@ -874,7 +880,7 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       updateEntry(key, (entry) => ({ ...entry, skipping: true }));
       let ok = true;
       try {
-        const result = await onSkipPending();
+        const result = await onSkipPending(agreed);
         if (result === false) ok = false;
       } catch (error) {
         ok = false;
@@ -901,6 +907,7 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       setOpen,
       openAndFocus,
       setQuestion,
+      discardQuestion,
       setScope,
       registerField,
       consumeFocus,
@@ -913,6 +920,7 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       askFor,
       consumeFocus,
       consumeRestoreFocus,
+      discardQuestion,
       entries,
       openAndFocus,
       registerField,
@@ -940,8 +948,7 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
   const sharedStore = useContext(LiveSessionContext);
   const localStore = useLiveStore(onAnnounce, sharedStore === null);
   const store = sharedStore ?? localStore;
-  const propToday = model?.today ?? ZERO_USAGE;
-  const [today, recordToday] = useSharedToday(propToday);
+  const [today, recordToday] = useSharedToday(model?.today);
 
   const isOpen = useCallback(
     (part: PartKey) => (store.entries.get(entryKey(unitRef, part)) ?? EMPTY_ENTRY).open,
@@ -972,10 +979,9 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
       part: PartKey,
       path: string,
       lines: LineRange,
-      onSkipPending?: (() => Promise<boolean | void> | boolean | void) | undefined,
+      onSkipPending?: SkipPending | undefined,
     ): UnitAskState => {
       const entry = store.entries.get(entryKey(unitRef, part)) ?? EMPTY_ENTRY;
-      const hasSent = entry.threads.some((thread) => thread.turns.some((turn) => turn.sent !== null));
       return {
         question: entry.question,
         setQuestion: (value) => store.setQuestion(unitRef, part, value),
@@ -985,20 +991,21 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
         streaming: entry.streaming,
         skipping: entry.skipping,
         today,
-        hasSent,
+        continuesThread: continuedThread(entry.threads, part, entry.scope) !== null,
         announcement: "",
         ask: (overrideQuestion) => {
           if (!api || !model) return Promise.resolve();
           return store.askFor(unitRef, part, path, lines, api, recordToday, onAnnounce, overrideQuestion);
         },
         stop: () => store.stopFor(unitRef, part),
-        skipPendingAndAskAgain: (questionText) =>
+        skipPendingAndAskAgain: (questionText, agreed) =>
           store.skipPendingFor(
             unitRef,
             part,
             path,
             lines,
             questionText,
+            agreed,
             api,
             recordToday,
             onAnnounce,
@@ -1014,5 +1021,12 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
     [api, model, onAnnounce, recordToday, store, today, unitRef],
   );
 
-  return { isOpen, hasAnswer, openAndFocus, setOpen, stateFor };
+  const discardQuestion = useCallback(
+    (hunk: string) => {
+      store.discardQuestion(unitRef, hunk);
+    },
+    [store, unitRef],
+  );
+
+  return { isOpen, hasAnswer, openAndFocus, setOpen, discardQuestion, stateFor };
 }

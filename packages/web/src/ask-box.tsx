@@ -22,8 +22,10 @@ import {
   splitBackticks,
 } from "./live-format.js";
 import type { LiveApi } from "./live-stream.js";
+import { hunkId } from "./parts.js";
 import { SkipQuestion } from "./skip-question.js";
-import { useAsk, type AnswerPart, type AskThread, type AskTurn, type UseAskState } from "./use-ask.js";
+import { useKeptCaret } from "./typing-guard.js";
+import { useAsk, type AnswerPart, type AskThread, type AskTurn, type SkipPending, type UseAskState } from "./use-ask.js";
 import "./live.css";
 
 const SCOPE_OPTIONS: readonly { readonly value: AskScope; readonly label: string }[] = [
@@ -38,7 +40,7 @@ const SCOPE_LABELS: Readonly<Record<AskScope, string>> = {
   unit: "The whole unit",
 };
 
-export type ShowLineHandler = (path: string, side: CiteView["side"], line: number) => void;
+export type CiteTarget = (cite: CiteView) => (() => void) | null;
 
 export interface AskBoxProps {
   readonly unitRef: string;
@@ -49,8 +51,8 @@ export interface AskBoxProps {
   readonly api: LiveApi;
   readonly pendingQuestion: boolean;
   readonly pendingWords?: string | undefined;
-  readonly onSkipPending?: (() => Promise<boolean | void> | boolean | void) | undefined;
-  readonly onShowLine?: ShowLineHandler | undefined;
+  readonly onSkipPending?: SkipPending | undefined;
+  readonly onShowLine?: CiteTarget | undefined;
   readonly state?: UseAskState | undefined;
   readonly announceExternally?: boolean | undefined;
   readonly layout?: "companion" | "wide" | undefined;
@@ -108,17 +110,21 @@ function CiteChip({
   onShowLine,
 }: {
   readonly cite: CiteView;
-  readonly onShowLine: ShowLineHandler | undefined;
+  readonly onShowLine: CiteTarget | undefined;
 }) {
   const label = showBidi(`${citeFileName(cite.path)}:${cite.line}`);
   const place = showBidi(`#${cite.pr} ${cite.path}, ${cite.side} line ${cite.line}`);
-  if (onShowLine) {
+  const show = onShowLine?.(cite) ?? null;
+  if (show) {
     return (
       <button
         type="button"
         className="live-cite-chip live-cite-chip-btn"
         title={place}
-        onClick={() => onShowLine(cite.path, cite.side, cite.line)}
+        onClick={(event) => {
+          event.stopPropagation();
+          show();
+        }}
       >
         {label}
       </button>
@@ -136,7 +142,7 @@ function AnswerPiece({
   onShowLine,
 }: {
   readonly part: AnswerPart;
-  readonly onShowLine: ShowLineHandler | undefined;
+  readonly onShowLine: CiteTarget | undefined;
 }) {
   switch (part.kind) {
     case "text":
@@ -166,15 +172,16 @@ function AnswerPiece({
 
 interface TurnViewProps {
   readonly turn: AskTurn;
+  readonly unitTooLarge: boolean;
   readonly streaming: boolean;
   readonly skipping: boolean;
   readonly canSkipPending: boolean;
   readonly pendingWords: string;
-  readonly onShowLine: ShowLineHandler | undefined;
-  readonly onSkipAndAskAgain: (question: string) => void;
+  readonly onShowLine: CiteTarget | undefined;
+  readonly onSkipAndAskAgain: (question: string, agreed: string) => Promise<void>;
 }
 
-function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onShowLine, onSkipAndAskAgain }: TurnViewProps) {
+function TurnView({ turn, unitTooLarge, streaming, skipping, canSkipPending, pendingWords, onShowLine, onSkipAndAskAgain }: TurnViewProps) {
   const { sent, requestedScope, parts, badCites, model, usage, error, status, isHint } = turn;
   const refused = error?.code === "model_refused";
   const hasModelContent = sent !== null || parts.length > 0;
@@ -191,7 +198,7 @@ function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onS
           {hasModelContent && (
             <div className="live-answer-head">
               <span className="live-model-label">{modelHeading}</span>
-              {sent && <span className="live-sent">{formatSentLine(sent, requestedScope)}</span>}
+              {sent && <span className="live-sent">{formatSentLine(sent, requestedScope, unitTooLarge)}</span>}
             </div>
           )}
           {listedOnlyLine && <p className="live-listed-only">{listedOnlyLine}</p>}
@@ -230,9 +237,10 @@ function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onS
               <SkipQuestion
                 label="Skip the tool's question and ask again"
                 words={pendingWords}
-                busy={streaming || skipping || !canSkipPending}
+                busy={streaming || !canSkipPending}
+                skipping={skipping}
                 className="live-btn"
-                onSkip={() => onSkipAndAskAgain(turn.question)}
+                onSkip={(agreed) => onSkipAndAskAgain(turn.question, agreed)}
               />
             </div>
           )}
@@ -263,17 +271,19 @@ function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onS
 }
 
 interface ThreadViewProps {
+  readonly unitTooLarge: boolean;
   readonly thread: AskThread;
   readonly showHeader: boolean;
   readonly streaming: boolean;
   readonly skipping: boolean;
   readonly canSkipPending: boolean;
   readonly pendingWords: string;
-  readonly onShowLine: ShowLineHandler | undefined;
-  readonly onSkipAndAskAgain: (question: string) => void;
+  readonly onShowLine: CiteTarget | undefined;
+  readonly onSkipAndAskAgain: (question: string, agreed: string) => Promise<void>;
 }
 
 function ThreadView({
+  unitTooLarge,
   thread,
   showHeader,
   streaming,
@@ -295,6 +305,7 @@ function ThreadView({
         <TurnView
           key={turn.id}
           turn={turn}
+          unitTooLarge={unitTooLarge}
           streaming={streaming}
           skipping={skipping}
           canSkipPending={canSkipPending}
@@ -308,13 +319,14 @@ function ThreadView({
 }
 
 interface AskBoxContentProps {
+  readonly fieldKey: string;
   readonly path: string;
   readonly lines: LineRange;
   readonly model: ModelView;
   readonly pendingQuestion: boolean;
   readonly canSkipPending: boolean;
   readonly pendingWords: string;
-  readonly onShowLine: ShowLineHandler | undefined;
+  readonly onShowLine: CiteTarget | undefined;
   readonly state: UseAskState;
   readonly announceExternally: boolean;
   readonly layout: "companion" | "wide" | undefined;
@@ -323,6 +335,7 @@ interface AskBoxContentProps {
 }
 
 function AskBoxContent({
+  fieldKey,
   path,
   lines,
   model,
@@ -353,7 +366,7 @@ function AskBoxContent({
     streaming,
     skipping,
     today,
-    hasSent,
+    continuesThread,
     announcement,
     ask,
     stop,
@@ -364,12 +377,21 @@ function AskBoxContent({
     consumeRestoreFocus,
   } = state;
 
+  const keepCaret = useKeptCaret(fieldKey);
+  const registerRef = useRef(registerField);
+  registerRef.current = registerField;
   const setFieldNode = useCallback(
     (node: HTMLTextAreaElement | null) => {
       textareaRef.current = node;
-      registerField?.(node);
+      registerRef.current?.(node);
+      const forget = keepCaret(node);
+      return () => {
+        if (typeof forget === "function") forget();
+        textareaRef.current = null;
+        registerRef.current?.(null);
+      };
     },
-    [registerField],
+    [keepCaret],
   );
 
   useEffect(() => {
@@ -443,7 +465,7 @@ function AskBoxContent({
       </div>
 
       <p className="live-meta">
-        {hasSent && (
+        {continuesThread && (
           <>
             <span>Follow-ups send earlier questions and full answers again.</span> ·{" "}
           </>
@@ -457,13 +479,14 @@ function AskBoxContent({
             <ThreadView
               key={thread.id}
               thread={thread}
+              unitTooLarge={model.chars > model.maxContextChars}
               showHeader={threads.length > 1}
               streaming={streaming}
               skipping={skipping}
               canSkipPending={canSkipPending}
               pendingWords={pendingWords}
               onShowLine={onShowLine}
-              onSkipAndAskAgain={(askedText) => void skipPendingAndAskAgain(askedText)}
+              onSkipAndAskAgain={skipPendingAndAskAgain}
             />
           ))}
         </div>
@@ -537,7 +560,10 @@ function AskBoxContent({
         </p>
       )}
 
-      <p className="live-quiet">Kept only until you close or reload this page.</p>
+      <p className="live-quiet">
+        This page shows it until you close or reload. prg forgets it after 30 minutes without a question, or when it
+        stops.
+      </p>
 
       {!announceExternally && (
         <p className="live-sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -546,6 +572,10 @@ function AskBoxContent({
       )}
     </section>
   );
+}
+
+function fieldKeyOf({ unitRef, part }: AskBoxProps): string {
+  return JSON.stringify(["ask", unitRef, hunkId(part)]);
 }
 
 function StandaloneAskBox(props: AskBoxProps) {
@@ -560,6 +590,7 @@ function StandaloneAskBox(props: AskBoxProps) {
   });
   return (
     <AskBoxContent
+      fieldKey={fieldKeyOf(props)}
       path={props.path}
       lines={props.lines}
       model={props.model}
@@ -580,6 +611,7 @@ export function AskBox(props: AskBoxProps) {
   if (props.state) {
     return (
       <AskBoxContent
+        fieldKey={fieldKeyOf(props)}
         path={props.path}
         lines={props.lines}
         model={props.model}

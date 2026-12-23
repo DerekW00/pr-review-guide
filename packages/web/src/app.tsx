@@ -18,6 +18,8 @@ import { isStudy, readHash, STUDY_HASH } from "./location.js";
 import { QueueScreen } from "./queue-screen.js";
 import type { StudyApi } from "./study-api.js";
 import { StudyPage } from "./study-page.js";
+import { lettersArePaused, useTypingGuard } from "./typing-guard.js";
+import { takesLetters } from "./typing-target.js";
 import { UnitScreen } from "./unit-screen.js";
 import { LiveSessionProvider } from "./use-ask.js";
 
@@ -47,18 +49,6 @@ export function useWrapLines(): boolean {
 function onHashChange(changed: () => void): () => void {
   window.addEventListener("hashchange", changed);
   return () => window.removeEventListener("hashchange", changed);
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target instanceof HTMLInputElement && (target.type === "radio" || target.type === "checkbox")) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (target.isContentEditable) return true;
-  const host = target.closest("[contenteditable]");
-  if (!host) return false;
-  const value = host.getAttribute("contenteditable");
-  return value !== null && value.toLowerCase() !== "false";
 }
 
 function KeysDialog({ onClose }: { readonly onClose: () => void }) {
@@ -166,10 +156,12 @@ export function App({
   api,
   study = null,
   live = null,
+  now,
 }: {
   api: Api | null;
   study?: StudyApi | null;
   live?: LiveApi | null;
+  now?: (() => number) | undefined;
 }) {
   const hash = useSyncExternalStore(onHashChange, () => window.location.hash);
   const { unit } = readHash(hash);
@@ -186,6 +178,7 @@ export function App({
   const [status, setStatus] = useState("");
   const keysButtonRef = useRef<HTMLButtonElement>(null);
   const focusBeforeKeys = useRef<HTMLElement | null>(null);
+  useTypingGuard();
 
   const announce = useCallback((text: string) => {
     setStatus("");
@@ -297,7 +290,7 @@ export function App({
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
+      if (takesLetters(event.target) || takesLetters(document.activeElement) || lettersArePaused()) return;
       if (event.key === "?") {
         event.preventDefault();
         toggleKeys();
@@ -391,7 +384,7 @@ export function App({
             <main className={`app-main ${mainKind}`}>
               {unit !== null && unitApi !== null ? (
                 <DraftScope scope={["unit", unit]}>
-                  <UnitScreen key={unit} id={unit} api={unitApi} live={live} />
+                  <UnitScreen key={unit} id={unit} api={unitApi} live={live} now={now} />
                 </DraftScope>
               ) : onStudy && study ? (
                 <StudyPage study={study} onDueChange={applyStudyDue} />

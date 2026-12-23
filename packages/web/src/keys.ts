@@ -6,6 +6,7 @@ export const KEYS = [
   { key: "2", label: "Mark: I have a gap here" },
   { key: "3", label: "Mark: skip" },
   { key: "4", label: "Mark: not applicable" },
+  { key: "u", label: "Take back the last mark" },
   { key: "o", label: "Open or close the card" },
   { key: "a", label: "Ask about this hunk" },
   { key: "?", label: "Show keys" },

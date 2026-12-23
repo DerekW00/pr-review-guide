@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { END_STATE_LABELS, END_STATES, isOpen, type HunkView, type UnitAction, type UnitView } from "@prg/core";
 import { describe, expect, it } from "vitest";
 import type { Api } from "./api.js";
+import { measureRegions, unhurriedClock } from "./layout.fixtures.js";
 import { UnitScreen } from "./unit-screen.js";
 import { stackView, thread, unitView } from "./views.fixtures.js";
 
@@ -52,7 +53,8 @@ const stopButtons = () =>
 
 async function open(view: UnitView, act?: (action: UnitAction) => Promise<UnitView>) {
   const fake = fakeApi(view, act);
-  render(<UnitScreen id={ID} api={fake.api} />);
+  measureRegions();
+  render(<UnitScreen id={ID} api={fake.api} now={unhurriedClock()} />);
   await screen.findByRole("form", { name: "End this unit" });
   const stops = view.layers.some((layer) => layer.stops.length > 0);
   await waitFor(() => expect(fake.actions()).toHaveLength(stops ? 2 : 1));

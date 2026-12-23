@@ -2,20 +2,18 @@ import { showBidi, type UnitView } from "@prg/core";
 import { useId, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { followDockHeight } from "./hunk-geometry.js";
 import { unitHash } from "./location.js";
-import { FailedElsewhere, LastMarkedBar, MarkState } from "./mark-notes.js";
+import { MarkButtons, SkipNote } from "./mark-buttons.js";
+import { FailedElsewhere, LastMarkedBar, MarkState, TakeBack } from "./mark-notes.js";
 import {
-  canSkip,
   fileNameOf,
   formatProgressCounts,
-  lineLabel,
-  MARKS,
   shortRangeLabel,
   type LastMarked,
   type Mark,
   type UnitCounts,
 } from "./marks.js";
 import { hunkId } from "./parts.js";
-import { markPlace, type Place, type PlaceErrors } from "./use-unit-screen.js";
+import { markPlace, type FailedMark, type Place, type PlaceErrors } from "./use-unit-screen.js";
 
 interface UnitDockProps {
   readonly view: UnitView;
@@ -28,15 +26,20 @@ interface UnitDockProps {
   readonly markErrors: PlaceErrors;
   readonly markHint: string | null;
   readonly onDismissMarkError: (place: string) => void;
-  readonly failedElsewhere: readonly Place[];
+  readonly failedElsewhere: readonly FailedMark[];
   readonly onGoToHunk: (hunk: string) => void;
   readonly lastMarked: LastMarked | null;
+  readonly takenBack: string | null;
+  readonly onUndo: () => void;
+  readonly onTakeBack: () => void;
   readonly onMark: (mark: Mark) => void;
   readonly onPrev: () => void;
   readonly onNext: () => void;
   readonly onJumpNextOpen: (event: MouseEvent) => void;
   readonly onGoBack: () => void;
   readonly onJumpToEnd: () => void;
+  readonly unsavedCount: number;
+  readonly onJumpToUnsaved: () => void;
 }
 
 export function UnitDock({
@@ -53,12 +56,17 @@ export function UnitDock({
   failedElsewhere,
   onGoToHunk,
   lastMarked,
+  takenBack,
+  onUndo,
+  onTakeBack,
   onMark,
   onPrev,
   onNext,
   onJumpNextOpen,
   onGoBack,
   onJumpToEnd,
+  unsavedCount,
+  onJumpToUnsaved,
 }: UnitDockProps) {
   const skipNoteId = useId();
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -72,7 +80,6 @@ export function UnitDock({
   if (!activePlace) return null;
   const { hunk } = activePlace;
   const place = markPlace(hunkId(hunk.part));
-  const skipAllowed = canSkip(hunk.status);
   const fullPath = showBidi(hunk.part.path);
   const fileName = showBidi(fileNameOf(hunk.part.path));
   const showEndOffer = counts.unmarked === 0 && counts.total > 0 && view.endState === null;
@@ -81,6 +88,44 @@ export function UnitDock({
   return (
     <div ref={dockRef} className="unit-dock" role="region" aria-label="Current hunk actions">
       <div className="dock-inner">
+        {unsavedCount > 0 && (
+          <div className="back-bar">
+            <span>{unsavedCount === 1 ? "1 text is not saved" : `${unsavedCount} texts are not saved`}</span>
+            <button type="button" className="btn btn-sm" onClick={onJumpToUnsaved}>
+              Go to the text
+            </button>
+          </div>
+        )}
+        {!locked && (
+          <div className="dock-notes">
+            {(lastMarked || takenBack !== null || failedElsewhere.length > 0 || showEndOffer) && (
+              <div className="dock-after-marks">
+                <FailedElsewhere marks={failedElsewhere} onGoTo={onGoToHunk} />
+                <LastMarkedBar
+                  marked={lastMarked}
+                  takenBack={takenBack}
+                  saving={savingMark !== null}
+                  onUndo={onUndo}
+                  onGoBack={onGoBack}
+                />
+                {showEndOffer && (
+                  <button type="button" className="btn btn-sm btn-primary" onClick={onJumpToEnd}>
+                    End this unit
+                  </button>
+                )}
+              </div>
+            )}
+            <TakeBack hunk={hunk} saving={savingMark !== null} onTakeBack={onTakeBack} />
+            <SkipNote id={skipNoteId} hunk={hunk} />
+            <MarkState
+              saving={savingMark === place}
+              error={markErrors.get(place)}
+              hint={markHint}
+              onDismiss={() => onDismissMarkError(place)}
+            />
+          </div>
+        )}
+
         <div className="dock-place">
           <div className="dock-where">
             <span className="dock-file" title={fullPath} aria-label={fullPath}>
@@ -118,55 +163,13 @@ export function UnitDock({
         </div>
 
         {!locked && (
-          <>
-            <div
-              className="dock-marks"
-              role="group"
-              aria-label={showBidi(`Marks for ${hunk.part.path}, ${lineLabel(hunk.oldRange, hunk.newRange)}`)}
-            >
-              {MARKS.map(({ mark, status, label, key }) => {
-                const unavailable = mark === "skip" && !skipAllowed;
-                return (
-                  <button
-                    key={mark}
-                    type="button"
-                    className="mark-btn"
-                    aria-pressed={hunk.status === status}
-                    aria-disabled={savingMark !== null || unavailable || undefined}
-                    aria-describedby={unavailable ? skipNoteId : undefined}
-                    onClick={() => {
-                      if (!unavailable) onMark(mark);
-                    }}
-                  >
-                    <span>{label}</span>
-                    <kbd aria-hidden="true">{key}</kbd>
-                  </button>
-                );
-              })}
-            </div>
-            {!skipAllowed && (
-              <p id={skipNoteId} className="note">
-                Skip is only available before a hunk is marked.
-              </p>
-            )}
-            <MarkState
-              saving={savingMark === place}
-              error={markErrors.get(place)}
-              hint={markHint}
-              onDismiss={() => onDismissMarkError(place)}
-            />
-            {(lastMarked || failedElsewhere.length > 0 || showEndOffer) && (
-              <div className="dock-after-marks">
-                <FailedElsewhere places={failedElsewhere} onGoTo={onGoToHunk} />
-                {lastMarked && <LastMarkedBar marked={lastMarked} onGoBack={onGoBack} />}
-                {showEndOffer && (
-                  <button type="button" className="btn btn-sm btn-primary" onClick={onJumpToEnd}>
-                    End this unit
-                  </button>
-                )}
-              </div>
-            )}
-          </>
+          <MarkButtons
+            className="dock-marks"
+            hunk={hunk}
+            saving={savingMark !== null}
+            skipNoteId={skipNoteId}
+            onMark={onMark}
+          />
         )}
       </div>
     </div>

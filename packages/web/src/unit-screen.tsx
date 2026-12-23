@@ -10,11 +10,18 @@ import { UnitStream } from "./unit-stream.js";
 import { useMediaQuery } from "./use-media-query.js";
 import { useUnitScreen } from "./use-unit-screen.js";
 
-export function UnitScreen({ id, api, live = null }: { id: string; api: Api; live?: LiveApi | null }) {
+interface UnitScreenProps {
+  readonly id: string;
+  readonly api: Api;
+  readonly live?: LiveApi | null;
+  readonly now?: (() => number) | undefined;
+}
+
+export function UnitScreen({ id, api, live = null, now }: UnitScreenProps) {
   const inShell = useInShell();
   const parentAnnounce = useAnnounce();
   const wrapLines = useWrapLines();
-  const state = useUnitScreen(id, api, live);
+  const state = useUnitScreen(id, api, live, now);
   const isDrawerMode = useMediaQuery("(max-width: 1179px)");
   const isNarrow = useMediaQuery("(max-width: 899px)");
   const railId = useId();
@@ -108,6 +115,9 @@ export function UnitScreen({ id, api, live = null }: { id: string; api: Api; liv
                 onGoToHunk={state.jumpToHunk}
                 askButtonRef={state.askButtonRef}
                 lastMarked={state.lastMarked}
+                takenBack={state.takenBack}
+                onUndo={state.undoLastMark}
+                onTakeBack={state.takeBackCurrent}
                 closedCards={state.closedCards}
                 wrapLines={wrapLines}
                 onMark={state.markCurrent}
@@ -118,6 +128,7 @@ export function UnitScreen({ id, api, live = null }: { id: string; api: Api; liv
                 onJumpToEnd={() => state.jumpToEnd()}
                 onCardAction={state.onCardAction}
                 onToggleCardFull={state.toggleCardFull}
+                unsaved={state.unsaved}
               />
             )}
           </div>
@@ -137,12 +148,17 @@ export function UnitScreen({ id, api, live = null }: { id: string; api: Api; liv
               failedElsewhere={state.failedElsewhere}
               onGoToHunk={state.jumpToHunk}
               lastMarked={state.lastMarked}
+              takenBack={state.takenBack}
+              onUndo={state.undoLastMark}
+              onTakeBack={state.takeBackCurrent}
               onMark={state.markCurrent}
               onPrev={state.jumpPrev}
               onNext={state.jumpNext}
               onJumpNextOpen={state.jumpNextOpen}
               onGoBack={state.goBackToLastMarked}
               onJumpToEnd={() => state.jumpToEnd()}
+              unsavedCount={state.unsaved.length}
+              onJumpToUnsaved={state.jumpToUnsaved}
             />
           )}
         </>

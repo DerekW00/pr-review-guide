@@ -1,10 +1,11 @@
 import { areaQuestionText, showBidi, type AreaQuestionView } from "@prg/core";
 import { useEffect, useId, useRef, type FormEvent } from "react";
-import type { OnCard } from "./card-panel.js";
+import { skipWith, type OnCard } from "./card-panel.js";
 import { useDraft } from "./drafts.js";
 import { InlineError } from "./inline-error.js";
 import { SavedWords } from "./saved-words.js";
 import { SkipQuestion } from "./skip-question.js";
+import { useKeptCaret } from "./typing-guard.js";
 
 interface AreaProps {
   readonly unitId?: string;
@@ -29,7 +30,8 @@ export function AreaQuestion({
   const hintId = useId();
   const statusRef = useRef<HTMLParagraphElement | null>(null);
   const prevState = useRef(state);
-  const [{ words }, change] = useDraft("area", unitId, area);
+  const [{ words }, change, draft] = useDraft("area", unitId, area);
+  const fieldRef = useKeptCaret(draft.key);
   const empty = words.trim() === "";
 
   useEffect(() => {
@@ -42,7 +44,7 @@ export function AreaQuestion({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || empty) return;
-    if (await onCard({ action: "answer_area", area, words })) change({ words: "" });
+    if (await onCard({ action: "answer_area", area, words })) draft.clearIf(words);
   }
 
   return (
@@ -53,6 +55,7 @@ export function AreaQuestion({
           <label>
             Your answer
             <textarea
+              ref={fieldRef}
               rows={3}
               maxLength={4000}
               readOnly={saving}
@@ -79,8 +82,7 @@ export function AreaQuestion({
               label="Skip the question"
               words={words}
               busy={busy}
-              onSkip={() => onCard({ action: "skip_area", area })}
-              onSkipped={() => change({ words: "" })}
+              onSkip={(agreed) => skipWith(draft, agreed, { action: "skip_area", area }, onCard)}
             />
             {saving && <span className="saving-note">Saving…</span>}
           </div>

@@ -1,5 +1,5 @@
 import type { ReaderFocus, Region, Span } from "./current-hunk.js";
-import { isField, takesLetters } from "./use-keys.js";
+import { isField, takesLetters } from "./typing-target.js";
 
 export function hasRealRect(rect: DOMRect): boolean {
   return !(rect.width === 0 && rect.height === 0 && rect.top === 0 && rect.bottom === 0);

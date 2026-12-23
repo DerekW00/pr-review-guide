@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api.js";
 import { App } from "./app.js";
 import { areaQuestion, compareCard, glanceCard, withCards } from "./cards.fixtures.js";
+import { measureRegions, setRect, unhurriedClock } from "./layout.fixtures.js";
 import { hunkId } from "./parts.js";
 import { stackView, thread, unitView } from "./views.fixtures.js";
 
@@ -87,7 +88,8 @@ async function open(initial: UnitView, { width = WIDE, slow = false } = {}) {
     recordPage: async () => "",
   };
   window.history.replaceState(null, "", "/#unit=octo%2Fwidgets%237");
-  render(<App api={api} />);
+  measureRegions();
+  render(<App api={api} now={unhurriedClock()} />);
   await screen.findByRole("button", { name: "Show the record page" });
   await idle();
   return {
@@ -122,10 +124,6 @@ const status = () => document.querySelector('[role="status"][aria-live="polite"]
 const button = (name: string) => screen.getByRole("button", { name });
 const companion = () => screen.getByRole("complementary", { name: "Current hunk companion" });
 const AREA = "auth: what is this part for?";
-
-function setRect(element: Element, top: number, bottom: number): void {
-  vi.spyOn(element, "getBoundingClientRect").mockReturnValue(new DOMRect(0, top, 500, bottom - top));
-}
 
 describe("a save belongs to its hunk", () => {
   it("does not pull back a reader who moved on, and marks nothing there", async () => {

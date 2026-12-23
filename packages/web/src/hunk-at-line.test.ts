@@ -11,17 +11,17 @@ const { path } = session.part;
 const line = session.newRange.start;
 
 describe("hunkAtLine", () => {
-  it("finds the hunk that holds the line, in the pull request of the question first", () => {
-    expect(hunkAtLine([session, other], 8, path, "new", line)).toBe(hunkId(other.part));
-    expect(hunkAtLine([session, other], 7, path, "new", line)).toBe(hunkId(session.part));
-    expect(hunkAtLine([session], 8, path, "new", line)).toBe(hunkId(session.part));
+  it("finds the hunk that holds the line, in the pull request that is named", () => {
+    expect(hunkAtLine([session, other], { pr: 8, path, side: "new", line })).toBe(hunkId(other.part));
+    expect(hunkAtLine([session, other], { pr: 7, path, side: "new", line })).toBe(hunkId(session.part));
+    expect(hunkAtLine([session], { pr: 8, path, side: "new", line })).toBeNull();
   });
 
   it("finds nothing for another file, side or line", () => {
     const moved = { ...session, oldRange: { start: 900, count: 2 } };
-    expect(hunkAtLine([moved], 7, "src/none.ts", "new", line)).toBeNull();
-    expect(hunkAtLine([moved], 7, path, "old", line)).toBeNull();
-    expect(hunkAtLine([moved], 7, path, "old", 901)).toBe(hunkId(moved.part));
-    expect(hunkAtLine([moved], 7, path, "old", 902)).toBeNull();
+    expect(hunkAtLine([moved], { pr: 7, path: "src/none.ts", side: "new", line })).toBeNull();
+    expect(hunkAtLine([moved], { pr: 7, path, side: "old", line })).toBeNull();
+    expect(hunkAtLine([moved], { pr: 7, path, side: "old", line: 901 })).toBe(hunkId(moved.part));
+    expect(hunkAtLine([moved], { pr: 7, path, side: "old", line: 902 })).toBeNull();
   });
 });

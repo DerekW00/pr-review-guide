@@ -1,5 +1,6 @@
 import { DEPTHS, END_STATE_LABELS, showBidi, type CardAction, type Depth, type HunkView, type UnitView } from "@prg/core";
 import { AskBox } from "./ask-box.js";
+import { skipWith } from "./card-panel.js";
 import { CardLinks } from "./card-links.js";
 import { CloseForm } from "./close-form.js";
 import { useDraft, type DraftName } from "./drafts.js";
@@ -15,6 +16,7 @@ import { hunkAtLine } from "./marks.js";
 import { hunkId } from "./parts.js";
 import type { HunkSlots } from "./stop-section.js";
 import { ThreadList } from "./thread-list.js";
+import { UnsavedWords } from "./unsaved-words.js";
 import type { UnitScreenState } from "./use-unit-screen.js";
 
 function DepthBars({ depth }: { depth: Depth }) {
@@ -84,13 +86,12 @@ export function UnitStream({
             place: "card",
           }
         : null;
-  const [{ words: pendingWords }, changePending] = useDraft(...(pending?.draft ?? ["no-question", unitId]));
+  const [{ words: pendingWords }, , pendingDraft] = useDraft(...(pending?.draft ?? ["no-question", unitId]));
   const onSkipPending = pending
-    ? async () => {
-        const skipped = await state.onCardAction(pending.skip, pending.place);
-        if (skipped) changePending({ words: "" });
-        return skipped;
-      }
+    ? (agreed: string) =>
+        skipWith(pendingDraft, agreed, pending.skip, (action, stillAgreed) =>
+          state.onCardAction(action, pending.place, stillAgreed),
+        )
     : undefined;
 
   function renderAfterAsk(hunk: HunkView) {
@@ -117,10 +118,12 @@ export function UnitStream({
             layout="wide"
             focusSeq={askState.focusSeq}
             onClose={() => state.closeAsk(hunk.part)}
-            onShowLine={(path, side, line) => {
-              const hunks = state.places.map((each) => each.hunk);
-              const target = hunkAtLine(hunks, hunk.part.pr, path, side, line);
-              if (target !== null) state.jumpToHunk(target);
+            onShowLine={(cite) => {
+              const target = hunkAtLine(
+                state.places.map((each) => each.hunk),
+                cite,
+              );
+              return target === null ? null : () => state.jumpToHunk(target);
             }}
           />
         </div>
@@ -188,7 +191,7 @@ export function UnitStream({
             saving={state.pendingPlace === "card"}
             error={state.error?.place === "card" ? state.error.message : null}
             onDismissError={state.dismissError}
-            onCard={(action) => state.onCardAction(action, "card")}
+            onCard={(action, stillAgreed) => state.onCardAction(action, "card", stillAgreed)}
             fullClosed={view.cards.open ? state.closedCards.has(view.cards.open.card) : false}
             onToggleFull={
               view.cards.open
@@ -346,6 +349,7 @@ export function UnitStream({
       )}
 
       <div className="unit-end">
+        {isNarrow && <UnsavedWords texts={state.unsaved} sectionRef={state.unsavedRef} />}
         {!locked && (
           <>
             <OverrideForm

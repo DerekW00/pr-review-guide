@@ -5,8 +5,8 @@ interface SkipQuestionProps {
   readonly words: string;
   readonly busy: boolean;
   readonly className?: string;
-  readonly onSkip: () => Promise<boolean> | void;
-  readonly onSkipped?: () => void;
+  readonly skipping?: boolean;
+  readonly onSkip: (agreed: string) => Promise<unknown>;
 }
 
 export function SkipQuestion({
@@ -14,11 +14,13 @@ export function SkipQuestion({
   words,
   busy,
   className = "btn btn-ghost skip-question-btn",
+  skipping = false,
   onSkip,
-  onSkipped,
 }: SkipQuestionProps) {
   const promptId = useId();
   const [asking, setAsking] = useState(false);
+  const [sent, setSent] = useState(false);
+  const underway = sent || skipping;
   const keepRef = useRef<HTMLButtonElement | null>(null);
   const skipRef = useRef<HTMLButtonElement | null>(null);
   const backToSkip = useRef(false);
@@ -36,8 +38,13 @@ export function SkipQuestion({
   }, [confirming]);
 
   async function skip() {
-    if (busy) return;
-    if (await onSkip()) onSkipped?.();
+    if (busy || underway) return;
+    setSent(true);
+    try {
+      await onSkip(words);
+    } finally {
+      setSent(false);
+    }
   }
 
   if (!confirming) {
@@ -46,9 +53,9 @@ export function SkipQuestion({
         ref={skipRef}
         type="button"
         className={className}
-        aria-disabled={busy || undefined}
+        aria-disabled={busy || underway || undefined}
         onClick={() => {
-          if (busy) return;
+          if (busy || underway) return;
           if (hasText) setAsking(true);
           else void skip();
         }}
@@ -60,14 +67,16 @@ export function SkipQuestion({
   return (
     <div className="skip-confirm" role="group" aria-labelledby={promptId}>
       <span id={promptId}>Skip and discard your text?</span>
-      <button type="button" className="btn btn-sm" aria-disabled={busy || undefined} onClick={() => void skip()}>
+      <button type="button" className="btn btn-sm" aria-disabled={busy || underway || undefined} onClick={() => void skip()}>
         Skip and discard
       </button>
       <button
         ref={keepRef}
         type="button"
         className="btn btn-sm"
+        aria-disabled={underway || undefined}
         onClick={() => {
+          if (underway) return;
           backToSkip.current = true;
           setAsking(false);
         }}

@@ -11,13 +11,25 @@ import { useEffect, useId, useRef, type FormEvent } from "react";
 import { AnswerForm, PointsForm } from "./answer-forms.js";
 import { CardTextView } from "./card-text.js";
 import { DiffText } from "./diff-text.js";
-import { useDraft } from "./drafts.js";
+import { useDraft, type DraftHandle } from "./drafts.js";
 import { InlineError } from "./inline-error.js";
 import { PathText } from "./path-text.js";
 import { SavedWords } from "./saved-words.js";
 import { SkipQuestion } from "./skip-question.js";
+import { useKeptCaret } from "./typing-guard.js";
 
-export type OnCard = (action: CardAction) => Promise<boolean>;
+export type OnCard = (action: CardAction, stillAgreed?: () => boolean) => Promise<boolean>;
+
+export async function skipWith(
+  draft: DraftHandle,
+  agreed: string,
+  skip: CardAction,
+  onCard: OnCard,
+): Promise<boolean> {
+  const skipped = await onCard(skip, () => draft.read() === agreed);
+  if (skipped) draft.clearIf(agreed);
+  return skipped;
+}
 
 export const DRAFT_LABEL = "Draft: not yet read and approved by you";
 
@@ -142,13 +154,14 @@ function Earlier({
 }
 
 function Guess({ unitId, card, busy, saving, onCard }: StepProps) {
-  const [{ words }, change] = useDraft("guess", unitId, card.card, card.meeting);
+  const [{ words }, change, draft] = useDraft("guess", unitId, card.card, card.meeting);
+  const fieldRef = useKeptCaret(draft.key);
   const empty = words.trim() === "";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy || empty) return;
-    if (await onCard({ action: "guess", card: card.card, words })) change({ words: "" });
+    if (await onCard({ action: "guess", card: card.card, words })) draft.clearIf(words);
   }
 
   return (
@@ -156,6 +169,7 @@ function Guess({ unitId, card, busy, saving, onCard }: StepProps) {
       <label className="field-label">
         Your guess (optional)
         <input
+          ref={fieldRef}
           type="text"
           className="text-input"
           maxLength={500}
@@ -178,14 +192,13 @@ function Guess({ unitId, card, busy, saving, onCard }: StepProps) {
 
 function Answer({ unitId, card, busy, inUnit, onCard }: StepProps) {
   const draft = ["answer", unitId, card.card, card.meeting] as const;
-  const [{ words }, change] = useDraft(...draft);
+  const [{ words }, , handle] = useDraft(...draft);
   const skip = (
     <SkipQuestion
       label={inUnit ? "Skip the question" : "Skip"}
       words={words}
       busy={busy}
-      onSkip={() => onCard({ action: "skip_card", card: card.card })}
-      onSkipped={() => change({ words: "" })}
+      onSkip={(agreed) => skipWith(handle, agreed, { action: "skip_card", card: card.card }, onCard)}
     />
   );
 

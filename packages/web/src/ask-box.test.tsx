@@ -604,7 +604,7 @@ describe("AskBox", () => {
     expect(targetRule).toContain("white-space: nowrap;");
     expect(targetRule).toContain("text-overflow: ellipsis;");
 
-    expect(screen.getByText("Kept only until you close or reload this page.")).toBeTruthy();
+    expect(screen.getByText("This page shows it until you close or reload. prg forgets it after 30 minutes without a question, or when it stops.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
 
@@ -730,7 +730,7 @@ describe("AskBox", () => {
 
   it("renders backticks as code text, inline cite chips calling onShowLine, and deduplicated cited lines below the paragraph", async () => {
     const user = userEvent.setup();
-    const onShowLine = vi.fn();
+    const shown: unknown[] = [];
     const citeA = { pr: 7, path: "src/adapter.ts", side: "new" as const, line: 16, text: "+const ttl = 30;" };
     const citeB = { pr: 7, path: "src/session.ts", side: "old" as const, line: 12, text: "-const ttl = 60;" };
     const { fetcher } = immediateFetch([
@@ -758,7 +758,7 @@ describe("AskBox", () => {
         model={MODEL}
         api={api}
         pendingQuestion={false}
-        onShowLine={onShowLine}
+        onShowLine={(cite) => () => shown.push(cite)}
       />,
     );
 
@@ -775,10 +775,10 @@ describe("AskBox", () => {
     expect(screen.getAllByText("-const ttl = 60;")).toHaveLength(1);
 
     await user.click(chips[0]!);
-    expect(onShowLine).toHaveBeenCalledWith("src/adapter.ts", "new", 16);
+    expect(shown).toEqual([citeA]);
 
     await user.click(screen.getByRole("button", { name: "session.ts:12" }));
-    expect(onShowLine).toHaveBeenCalledWith("src/session.ts", "old", 12);
+    expect(shown).toEqual([citeA, citeB]);
   });
 
   it("does not move focus or scroll when sent arrives while focus is outside the question field", async () => {

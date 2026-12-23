@@ -28,7 +28,7 @@ function Harness({ handlers, enabled = true, dialogOpen = false }: { handlers: K
 
 describe("KEYS", () => {
   it("lists every required key with a short verdict-free label", () => {
-    expect(KEYS.map((entry) => entry.key)).toEqual(["j", "k", "n", "1", "2", "3", "4", "o", "a", "?"]);
+    expect(KEYS.map((entry) => entry.key)).toEqual(["j", "k", "n", "1", "2", "3", "4", "u", "o", "a", "?"]);
     for (const entry of KEYS) {
       expect(entry.label.trim().length).toBeGreaterThan(0);
       expect(entry.label).not.toMatch(/approved|safe|LGTM|passed|learned|score|%/i);
@@ -46,7 +46,7 @@ describe("useKeys", () => {
     for (const { key } of KEYS) {
       fireEvent.keyDown(document.body, { key, shiftKey: key === "?" });
     }
-    expect(called).toEqual(["j", "k", "n", "1", "2", "3", "4", "o", "a", "?"]);
+    expect(called).toEqual(["j", "k", "n", "1", "2", "3", "4", "u", "o", "a", "?"]);
   });
 
   it("ignores keys inside input, textarea, select and contenteditable", () => {

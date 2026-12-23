@@ -1,6 +1,7 @@
 import { showBidi, type HunkView, type PartKey, type StopView } from "@prg/core";
 import { useId, useState, type ReactNode } from "react";
 import { DiffText } from "./diff-text.js";
+import { isFirstClick } from "./mark-buttons.js";
 import {
   hunkCountLabel,
   hunkGroupLabel,
@@ -182,7 +183,9 @@ function FileMarks({
                   className="btn btn-sm mark-btn-equal"
                   disabled={unmarked.length === 0}
                   aria-disabled={savingMark !== null || undefined}
-                  onClick={() => onMarkFile(fileKey, unmarked, mark)}
+                  onClick={(event) => {
+                    if (isFirstClick(event)) onMarkFile(fileKey, unmarked, mark);
+                  }}
                 >
                   {label}
                 </button>

@@ -1,6 +1,7 @@
 import { showBidi, type CardPoint } from "@prg/core";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useDraft, type DraftName } from "./drafts.js";
+import { useKeptCaret } from "./typing-guard.js";
 
 interface AnswerFormProps {
   readonly draft: DraftName;
@@ -12,7 +13,8 @@ interface AnswerFormProps {
 
 export function AnswerForm({ draft, question, busy, onSave, skip }: AnswerFormProps) {
   const hintId = useId();
-  const [{ words }, change] = useDraft(...draft);
+  const [{ words }, change, handle] = useDraft(...draft);
+  const fieldRef = useKeptCaret(handle.key);
   const [saving, setSaving] = useState(false);
   const locked = busy || saving;
   const empty = words.trim() === "";
@@ -22,7 +24,7 @@ export function AnswerForm({ draft, question, busy, onSave, skip }: AnswerFormPr
     if (locked || empty) return;
     setSaving(true);
     try {
-      if (await onSave(words)) change({ words: "" });
+      if (await onSave(words)) handle.clearIf(words);
     } finally {
       setSaving(false);
     }
@@ -33,6 +35,7 @@ export function AnswerForm({ draft, question, busy, onSave, skip }: AnswerFormPr
       <label>
         {showBidi(question)}
         <textarea
+          ref={fieldRef}
           rows={4}
           maxLength={4000}
           readOnly={locked}

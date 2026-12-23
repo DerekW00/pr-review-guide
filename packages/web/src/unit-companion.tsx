@@ -1,22 +1,22 @@
-import { showBidi, type CardAction, type UnitView } from "@prg/core";
+import { showBidi, type UnitView } from "@prg/core";
 import { useId, type MouseEvent, type RefObject } from "react";
 import { hasNotes, HunkNotes, notesOf } from "./hunk-notes.js";
 import type { LiveApi } from "./live-stream.js";
 import { unitHash } from "./location.js";
-import { FailedElsewhere, LastMarkedBar, MarkState } from "./mark-notes.js";
+import { MarkButtons, SkipNote } from "./mark-buttons.js";
+import { FailedElsewhere, LastMarkedBar, MarkState, TakeBack } from "./mark-notes.js";
 import {
-  canSkip,
   fileNameOf,
   formatProgressCounts,
   lineLabel,
-  MARKS,
   type LastMarked,
   type Mark,
   type UnitCounts,
 } from "./marks.js";
 import { hunkId } from "./parts.js";
+import { UnsavedWords, type UnsavedText } from "./unsaved-words.js";
 import type { UnitAsks } from "./use-ask.js";
-import { markPlace, type ActionError, type Place, type PlaceErrors } from "./use-unit-screen.js";
+import { markPlace, type ActionError, type FailedMark, type Place, type PlaceErrors, type UnitScreenState } from "./use-unit-screen.js";
 
 interface UnitCompanionProps {
   readonly unitId: string;
@@ -37,10 +37,13 @@ interface UnitCompanionProps {
   readonly markErrors: PlaceErrors;
   readonly markHint: string | null;
   readonly onDismissMarkError: (place: string) => void;
-  readonly failedElsewhere: readonly Place[];
+  readonly failedElsewhere: readonly FailedMark[];
   readonly onGoToHunk: (hunk: string) => void;
   readonly askButtonRef: RefObject<HTMLButtonElement | null>;
   readonly lastMarked: LastMarked | null;
+  readonly takenBack: string | null;
+  readonly onUndo: () => void;
+  readonly onTakeBack: () => void;
   readonly closedCards: ReadonlySet<string>;
   readonly wrapLines: boolean;
   readonly onMark: (mark: Mark) => void;
@@ -49,7 +52,8 @@ interface UnitCompanionProps {
   readonly onJumpNextOpen: (event: MouseEvent) => void;
   readonly onGoBack: () => void;
   readonly onJumpToEnd: () => void;
-  readonly onCardAction: (action: CardAction, place?: string) => Promise<boolean>;
+  readonly onCardAction: UnitScreenState["onCardAction"];
+  readonly unsaved: readonly UnsavedText[];
   readonly onToggleCardFull: (cardId: string) => void;
 }
 
@@ -76,6 +80,9 @@ export function UnitCompanion({
   onGoToHunk,
   askButtonRef,
   lastMarked,
+  takenBack,
+  onUndo,
+  onTakeBack,
   closedCards,
   wrapLines,
   onMark,
@@ -86,6 +93,7 @@ export function UnitCompanion({
   onJumpToEnd,
   onCardAction,
   onToggleCardFull,
+  unsaved,
 }: UnitCompanionProps) {
   const skipNoteId = useId();
   const hunk = activePlace?.hunk;
@@ -95,19 +103,20 @@ export function UnitCompanion({
     return (
       <aside className="companion" aria-label="Current hunk companion">
         <div className="companion-body">
+          <UnsavedWords texts={unsaved} />
           <p className="note">No hunks in this unit.</p>
         </div>
       </aside>
     );
   }
 
-  const skipAllowed = canSkip(hunk.status);
   const notes = notesOf(view, hunk, shown);
   const showNotes = hasNotes(notes);
   const fullPath = showBidi(hunk.part.path);
   const fileName = showBidi(fileNameOf(hunk.part.path));
   const showAsk = view.model !== undefined && live !== null && shown;
   const place = markPlace(hunkId(hunk.part));
+  const progressText = `${activeIndex + 1} of ${placesCount} · ${formatProgressCounts(counts)}`;
   const showEndOffer = counts.unmarked === 0 && counts.total > 0 && view.endState === null;
 
   return (
@@ -118,9 +127,7 @@ export function UnitCompanion({
             <div className="companion-file" title={fullPath} aria-label={fullPath}>
               {fileName}
             </div>
-            <div className="companion-pos nums">
-              {`${lineLabel(hunk.oldRange, hunk.newRange)} · ${activeIndex + 1} of ${placesCount} · ${formatProgressCounts(counts)}`}
-            </div>
+            <div className="companion-pos nums">{lineLabel(hunk.oldRange, hunk.newRange)}</div>
           </div>
           <div className="companion-nav">
             <button
@@ -142,47 +149,22 @@ export function UnitCompanion({
               Next <kbd aria-hidden="true">j</kbd>
             </button>
           </div>
+          <div className="companion-pos companion-progress nums" title={progressText}>
+            {progressText}
+          </div>
         </div>
-
-        {isDrawerMode && counts.unmarked > 0 && (
-          <a href={unitHash(view.id)} className="btn btn-sm companion-next" onClick={onJumpNextOpen}>
-            Next with no mark <kbd aria-hidden="true">n</kbd>
-          </a>
-        )}
 
         {!locked && (
           <div className="companion-marks-pinned">
-            <div
+            <MarkButtons
               className="mark-stack"
-              role="group"
-              aria-label={showBidi(`Marks for ${hunk.part.path}, ${lineLabel(hunk.oldRange, hunk.newRange)}`)}
-            >
-              {MARKS.map(({ mark, status, label, key }) => {
-                const unavailable = mark === "skip" && !skipAllowed;
-                const pressed = hunk.status === status;
-                return (
-                  <button
-                    key={mark}
-                    type="button"
-                    className="mark-btn"
-                    aria-pressed={pressed}
-                    aria-disabled={savingMark !== null || unavailable || undefined}
-                    aria-describedby={unavailable ? skipNoteId : undefined}
-                    onClick={() => {
-                      if (!unavailable) onMark(mark);
-                    }}
-                  >
-                    <span>{label}</span>
-                    <kbd aria-hidden="true">{key}</kbd>
-                  </button>
-                );
-              })}
-            </div>
-            {!skipAllowed && (
-              <p id={skipNoteId} className="note">
-                Skip is only available before a hunk is marked.
-              </p>
-            )}
+              hunk={hunk}
+              saving={savingMark !== null}
+              skipNoteId={skipNoteId}
+              onMark={onMark}
+            />
+            <SkipNote id={skipNoteId} hunk={hunk} />
+            <TakeBack hunk={hunk} saving={savingMark !== null} onTakeBack={onTakeBack} />
             <MarkState
               saving={savingMark === place}
               error={markErrors.get(place)}
@@ -190,10 +172,16 @@ export function UnitCompanion({
               onDismiss={() => onDismissMarkError(place)}
             />
 
-            {(lastMarked || failedElsewhere.length > 0 || showEndOffer) && (
+            {(lastMarked || takenBack !== null || failedElsewhere.length > 0 || showEndOffer) && (
               <div className="companion-after-marks">
-                <FailedElsewhere places={failedElsewhere} onGoTo={onGoToHunk} />
-                {lastMarked && <LastMarkedBar marked={lastMarked} onGoBack={onGoBack} />}
+                <FailedElsewhere marks={failedElsewhere} onGoTo={onGoToHunk} />
+                <LastMarkedBar
+                  marked={lastMarked}
+                  takenBack={takenBack}
+                  saving={savingMark !== null}
+                  onUndo={onUndo}
+                  onGoBack={onGoBack}
+                />
                 {showEndOffer && (
                   <div className="end-offer">
                     <p>Every hunk has a mark.</p>
@@ -206,10 +194,17 @@ export function UnitCompanion({
             )}
           </div>
         )}
+
+        {isDrawerMode && counts.unmarked > 0 && (
+          <a href={unitHash(view.id)} className="btn btn-sm companion-next" onClick={onJumpNextOpen}>
+            Next with no mark <kbd aria-hidden="true">n</kbd>
+          </a>
+        )}
       </div>
 
-      {(showNotes || showAsk) && (
+      {(showNotes || showAsk || unsaved.length > 0) && (
         <div className="companion-body">
+          <UnsavedWords texts={unsaved} />
           {showNotes && (
             <HunkNotes
               unitId={unitId}
