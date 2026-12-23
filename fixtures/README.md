@@ -13,6 +13,8 @@
 
 `stack-bottom-auth.json` is both the auth change and the lower layer of the two-PR stack: `stack-top.json` has its head branch as base branch.
 
+`meetings/prs/` holds two open pull requests in the invented repository `octo/widgets`. They are not GitHub data: both were written for this project, and each adds a `catch` that does nothing.
+
 `threads/` holds review comments in the shape of the GitHub REST API, one file for the PR fixture of the same name. They are not GitHub data: the logins and the comments are invented.
 
 `cards/` holds four teaching cards in the card file format. They are test data written for this project, not the cards the tool ships, and their status fields are set for the tests.

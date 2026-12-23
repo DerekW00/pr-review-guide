@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { UnitAction, type PrRef } from "@prg/core";
+import { CardAction, UnitAction, type PrRef } from "@prg/core";
 import { z } from "zod";
 import { parseRef } from "./args.js";
 import { describeFailure, UserError } from "./errors.js";
@@ -21,6 +21,7 @@ const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 };
 
 const actionRequest = z.strictObject({ ref: z.string(), action: UnitAction });
+const cardRequest = z.strictObject({ ref: z.string(), action: CardAction });
 
 export interface RunningServer {
   readonly origin: string;
@@ -76,7 +77,10 @@ async function readBody(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString();
 }
 
-async function readActionRequest(request: IncomingMessage) {
+async function readActionRequest<Action>(
+  request: IncomingMessage,
+  shape: z.ZodType<{ ref: string; action: Action }>,
+) {
   const [mediaType = ""] = (request.headers["content-type"] ?? "").split(";");
   if (mediaType.trim().toLowerCase() !== "application/json") throw new Refusal(415, "Send application/json");
   const source = await readBody(request);
@@ -86,7 +90,7 @@ async function readActionRequest(request: IncomingMessage) {
   } catch {
     throw new Refusal(400, "Bad request");
   }
-  const parsed = actionRequest.safeParse(value);
+  const parsed = shape.safeParse(value);
   if (!parsed.success) throw new Refusal(400, "Bad request");
   return { ref: refFrom(parsed.data.ref), action: parsed.data.action };
 }
@@ -111,8 +115,15 @@ const ROUTES: Readonly<Record<string, Route>> = {
   "/api/unit/actions": {
     method: "POST",
     answer: async (workbench, _query, request) => {
-      const { ref, action } = await readActionRequest(request);
+      const { ref, action } = await readActionRequest(request, actionRequest);
       return json(await workbench.act(ref, action));
+    },
+  },
+  "/api/unit/cards": {
+    method: "POST",
+    answer: async (workbench, _query, request) => {
+      const { ref, action } = await readActionRequest(request, cardRequest);
+      return json(await workbench.cardAct(ref, action));
     },
   },
 };

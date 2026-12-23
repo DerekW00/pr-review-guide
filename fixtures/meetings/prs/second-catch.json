@@ -1,0 +1,25 @@
+{
+  "ref": {
+    "owner": "octo",
+    "repo": "widgets",
+    "number": 22
+  },
+  "title": "Forget the device on sign-out",
+  "headOwner": "octo",
+  "headBranch": "add-logout-cleanup",
+  "baseBranch": "main",
+  "headSha": "2222222222222222222222222222222222222222",
+  "state": "open",
+  "createdAt": "2026-12-21T09:00:00Z",
+  "mergedAt": null,
+  "files": [
+    {
+      "path": "src/auth/logout.ts",
+      "previousPath": null,
+      "status": "modified",
+      "patch": "@@ -1,2 +1,7 @@\n export const AUDIT_CHANNEL = \"audit\";\n \n+export async function forgetDevice(deviceId: string): Promise<string> {\n+  const key = `device:${deviceId}`;\n+  await deviceStore.remove(key).catch(() => {});\n+  return key;\n+}",
+      "additions": 5,
+      "deletions": 0
+    }
+  ]
+}

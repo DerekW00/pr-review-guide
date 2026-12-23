@@ -130,6 +130,7 @@ const API: readonly (readonly [string, string])[] = [
   ["GET", unitPath(HONO)],
   ["GET", unitPath(HONO, "/api/record-page")],
   ["POST", "/api/unit/actions"],
+  ["POST", "/api/unit/cards"],
 ];
 
 describe("startServer", () => {

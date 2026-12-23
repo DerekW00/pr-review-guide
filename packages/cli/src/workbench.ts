@@ -1,14 +1,21 @@
 import {
+  cardsView,
   checkClose,
   deriveState,
   effectiveOverride,
+  isCardEvent,
   layersOf,
+  matchedEvents,
+  offerEvents,
   plainLine,
   planDay,
   END_STATE_LABELS,
   refKey,
   renderRecordPage,
+  stepEvents,
   unitTimeBand,
+  type CardAction,
+  type CardSituation,
   type PartKey,
   type PrRef,
   type QueueItem,
@@ -17,6 +24,7 @@ import {
   type UnitAction,
   type UnitView,
 } from "@prg/core";
+import { CARDS_DIR } from "./card-store.js";
 import { localIso } from "./clock.js";
 import { UserError } from "./errors.js";
 import { GhError, listMyPrs, loadHeadSha, loadPr, loadThreads, type Runner } from "./gh.js";
@@ -24,21 +32,25 @@ import { loadPrs, triageUnits, type TriagedUnit } from "./load-units.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
 import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
+import { createCardDesk } from "./unit-cards.js";
 import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
 
 const QUEUE_PRS = 100;
 const PART_CHANGED = "This part changed on GitHub. Reload the page.";
+const STEP_REFUSED = "This card cannot take that step now. Reload the page.";
 
 export interface WorkbenchOptions {
   readonly run: Runner;
   readonly configDir: string;
   readonly now: () => Date;
+  readonly cardsDir?: string;
 }
 
 export interface Workbench {
   queue(): Promise<QueueView>;
   unit(ref: PrRef): Promise<UnitView>;
   act(ref: PrRef, action: UnitAction): Promise<UnitView>;
+  cardAct(ref: PrRef, action: CardAction): Promise<UnitView>;
   recordPage(ref: PrRef): Promise<string>;
 }
 
@@ -96,6 +108,44 @@ function samePart(a: PartKey, b: PartKey): boolean {
 
 function samePrs(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every((pr) => b.includes(pr));
+}
+
+function withCards(view: UnitView, situation: CardSituation | null): UnitView {
+  return situation ? { ...view, cards: cardsView(situation) } : view;
+}
+
+function cardPart(situation: CardSituation, action: CardAction): PartKey | undefined {
+  const { area, open, links } = situation.selection;
+  const shown =
+    "area" in action
+      ? area?.area === action.area
+        ? area.part
+        : undefined
+      : (open?.match.card === action.card ? open : links.find((link) => link.match.card === action.card))?.match.part;
+  if (shown) return shown;
+  const last = situation.own
+    .filter(isCardEvent)
+    .findLast((event) =>
+      "area" in action ? "area" in event && event.area === action.area : "card" in event && event.card === action.card,
+    );
+  return last && { pr: last.pr, path: last.path, contentHash: last.contentHash, occurrence: last.occurrence };
+}
+
+function cardEvents(
+  action: UnitAction,
+  view: UnitView,
+  situation: CardSituation,
+  at: string,
+): RecordEvent[] {
+  if (action.action === "opened") return matchedEvents(situation, at);
+  if (action.action !== "shown") return [];
+  const layer = view.layers.find((each) => each.ref.number === action.pr);
+  const stop = layer?.stops.find((each) => each.id === action.stopId);
+  return offerEvents(
+    situation,
+    (stop?.hunks ?? []).map((hunk) => hunk.part),
+    at,
+  );
 }
 
 function newEvents(
@@ -158,7 +208,13 @@ function newEvents(
   }
 }
 
-export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Workbench {
+export function createWorkbench({
+  run,
+  configDir,
+  now,
+  cardsDir = CARDS_DIR,
+}: WorkbenchOptions): Workbench {
+  const desk = createCardDesk({ run, configDir, cardsDir, now });
   const held = new Map<string, LoadedUnit>();
   let lastAct: Promise<unknown> = Promise.resolve();
 
@@ -199,13 +255,24 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
     return held.get(refKey(ref)) ?? load(ref);
   }
 
-  async function pushedSince({ triaged }: LoadedUnit, action: UnitAction): Promise<boolean> {
-    if (action.action !== "mark" && action.action !== "close") return false;
-    const checked = layersOf(triaged.unit).filter(
-      (pr) => action.action === "close" || pr.ref.number === action.part.pr,
-    );
+  async function movedSince({ triaged }: LoadedUnit, wanted: (pr: number) => boolean): Promise<boolean> {
+    const checked = layersOf(triaged.unit).filter((pr) => wanted(pr.ref.number));
     const heads = await Promise.all(checked.map((pr) => loadHeadSha(run, pr.ref)));
     return checked.some((pr, index) => heads[index] !== pr.headSha);
+  }
+
+  async function pushedSince(loaded: LoadedUnit, action: UnitAction): Promise<boolean> {
+    if (action.action !== "mark" && action.action !== "close") return false;
+    return movedSince(loaded, (pr) => action.action === "close" || pr === action.part.pr);
+  }
+
+  function situationOf({ triaged, threads }: LoadedUnit, history: readonly RecordEvent[], dir: string) {
+    return desk.at(triaged, buildUnitView(triaged, threads, history).depth, dir);
+  }
+
+  async function viewOf(loaded: LoadedUnit, history: readonly RecordEvent[], dir: string): Promise<UnitView> {
+    const view = buildUnitView(loaded.triaged, loaded.threads, history);
+    return withCards(view, await desk.at(loaded.triaged, view.depth, dir));
   }
 
   async function apply(ref: PrRef, action: UnitAction): Promise<UnitView> {
@@ -215,13 +282,45 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
     const { triaged, threads } = loaded;
     const { path, unit, history } = recordOf(await readRecords(dir), dir, triaged);
     const view = buildUnitView(triaged, threads, history);
-    const added = newEvents(action, triaged, unit, view, unitEvents(triaged, history), localIso(now()));
+    const at = localIso(now());
+    const added = newEvents(action, triaged, unit, view, unitEvents(triaged, history), at);
+    if (action.action === "opened" || action.action === "shown") {
+      const situation = await desk.at(triaged, view.depth, dir);
+      if (situation) added.push(...cardEvents(action, view, situation, at));
+    }
     hold(loaded);
-    if (added.length === 0) return view;
+    if (added.length === 0) return viewOf(loaded, history, dir);
     await appendEvents(path, added);
     const after = [...history, ...added];
     if (action.action === "close") await writeRecordPage(path, renderRecordPage(after));
-    return buildUnitView(triaged, threads, after);
+    return viewOf(loaded, after, dir);
+  }
+
+  async function applyCard(ref: PrRef, action: CardAction): Promise<UnitView> {
+    const dir = await recordDirOf(ref);
+    let loaded = await current(ref);
+    let record = recordOf(await readRecords(dir), dir, loaded.triaged);
+    let situation = await situationOf(loaded, record.history, dir);
+    const part = situation ? cardPart(situation, action) : undefined;
+    if (part && (await movedSince(loaded, (pr) => pr === part.pr))) {
+      loaded = await load(ref);
+      record = recordOf(await readRecords(dir), dir, loaded.triaged);
+      situation = await situationOf(loaded, record.history, dir);
+    }
+    hold(loaded);
+    if (part && !currentParts(loaded.triaged).some((each) => samePart(each, part))) {
+      throw new UserError(PART_CHANGED);
+    }
+    const step = situation ? stepEvents(situation, action, localIso(now())) : null;
+    if (!step?.ok) throw new UserError(STEP_REFUSED);
+    if (step.events.length > 0) await appendEvents(record.path, step.events);
+    return viewOf(loaded, [...record.history, ...step.events], dir);
+  }
+
+  function inTurn<T>(turn: () => Promise<T>): Promise<T> {
+    const result = lastAct.then(turn, turn);
+    lastAct = result;
+    return result;
   }
 
   return {
@@ -254,15 +353,15 @@ export function createWorkbench({ run, configDir, now }: WorkbenchOptions): Work
       const dir = await recordDirOf(ref);
       const loaded = await load(ref);
       hold(loaded);
-      const { triaged, threads } = loaded;
-      return buildUnitView(triaged, threads, recordOf(await readRecords(dir), dir, triaged).history);
+      return viewOf(loaded, recordOf(await readRecords(dir), dir, loaded.triaged).history, dir);
     },
 
     act(ref, action) {
-      const turn = () => apply(ref, action);
-      const result = lastAct.then(turn, turn);
-      lastAct = result;
-      return result;
+      return inTurn(() => apply(ref, action));
+    },
+
+    cardAct(ref, action) {
+      return inTurn(() => applyCard(ref, action));
     },
 
     async recordPage(ref) {
