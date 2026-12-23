@@ -18,6 +18,7 @@ export const selfMarked = { ...base, ...part, type: "self_marked", result: "expl
 export const gap = { ...selfMarked, result: "gap" };
 export const skipped = { ...base, ...part, type: "skipped" };
 export const notApplicable = { ...base, ...part, type: "not_applicable" };
+export const questionAsked = { ...base, ...part, type: "question_asked", scope: "file", turn: 2 };
 export const closed = { ...base, type: "unit_closed", endState: "can_explain", prs: [7], parts: [keyOf(part)] };
 
 export const overridden = { ...base, type: "depth_overridden", depth: "Skim", reason: "generated file" };
@@ -99,6 +100,7 @@ export const allEvents = [
   selfMarked,
   skipped,
   notApplicable,
+  questionAsked,
   overridden,
   closed,
 ];

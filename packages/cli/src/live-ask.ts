@@ -1,0 +1,131 @@
+import {
+  anchorHunk,
+  ASK_SYSTEM,
+  askContext,
+  askText,
+  citeFilter,
+  renderModelSource,
+  type AskFrame,
+  type AskRequest,
+  type PrRef,
+} from "@prg/core";
+import { askNotes } from "./ask-notes.js";
+import { askedTurns, createAskThreads, type AskThread } from "./ask-threads.js";
+import type { DeskParts } from "./model-desk.js";
+import { apiSource, type ModelTurn } from "./model-client.js";
+import { ModelFailure, ModelRefusal } from "./model-failure.js";
+import { usageToday } from "./model-usage.js";
+import type { ModelDesk } from "./server.js";
+import { PART_CHANGED, type ModelUnit } from "./workbench.js";
+
+const MAX_TOKENS = 8000;
+const TAKEN_BACK = "another model took over here, and the unfinished part above is not part of the answer";
+
+function aboutOf({ version }: ModelUnit, { part, scope }: AskRequest): string {
+  const { pr, path, contentHash, occurrence } = part;
+  return JSON.stringify([version, pr, path, contentHash, occurrence, scope]);
+}
+
+export function createLiveAsk({ workbench, configDir, now, live, blockKey }: DeskParts): ModelDesk["ask"] {
+  const threads = createAskThreads(now);
+
+  function threadFor(unit: ModelUnit, gateOpen: boolean, request: AskRequest, maxChars: number): AskThread {
+    const about = aboutOf(unit, request);
+    if (request.thread !== null) {
+      const thread = threads.find(request.thread, about);
+      const { scope, chars } = thread.context;
+      if ((scope === "unit" && !gateOpen) || chars > maxChars) throw new ModelFailure("thread_ended");
+      return thread;
+    }
+    const context = askContext(unit.source, request.part, request.scope, gateOpen, maxChars);
+    if (!context) throw new ModelFailure("too_large");
+    return { about, context, text: renderModelSource(unit.source, context, blockKey(unit.source)), turns: [] };
+  }
+
+  return async function* ask(ref: PrRef, request: AskRequest, signal: AbortSignal): AsyncGenerator<AskFrame> {
+    const settings = await live.check(ref);
+    const { id: model, askEffort: effort, dailyTokens, maxContextChars } = settings.model;
+    const unit = await workbench.modelUnit(ref);
+    if (!anchorHunk(unit.source, request.part)) throw new ModelRefusal("moved", PART_CHANGED);
+    if (signal.aborted) return;
+    const { thread, scope, turn, notes } = await unit.asked(request.part, (moment) => {
+      const thread = threadFor(unit, moment.gateOpen, request, maxContextChars);
+      return { thread, scope: thread.context.scope, turn: askedTurns(thread) + 1, notes: askNotes(moment) };
+    });
+    const { sent, listedOnly, chars } = thread.context;
+    const asked: ModelTurn = { role: "user", text: askText(notes, request.question) };
+    const source = apiSource(settings, unit.ref, thread.text, configDir);
+
+    const id = request.thread ?? threads.create();
+    const turns = [...thread.turns, asked];
+    let filter = citeFilter(sent);
+    let shown = false;
+    let latest = thread;
+    let kept = request.thread !== null;
+    try {
+      const events = live.call(
+        {
+          kind: "ask",
+          system: ASK_SYSTEM,
+          source,
+          turns,
+          effort,
+          maxTokens: MAX_TOKENS,
+          json: null,
+          confirm: unit.confirm,
+        },
+        signal,
+      );
+      for await (const event of events) {
+        switch (event.type) {
+          case "start":
+            kept = true;
+            yield {
+              type: "sent",
+              thread: id,
+              turn,
+              scope,
+              hunks: sent.length,
+              listedOnly: listedOnly.length,
+              chars,
+              model,
+              effort,
+              ...(event.host === null ? {} : { host: event.host }),
+            };
+            break;
+          case "text":
+            for (const frame of filter.push(event.text)) {
+              shown = true;
+              yield frame;
+            }
+            break;
+          case "restart":
+            filter = citeFilter(sent);
+            if (shown) yield { type: "removed", reason: TAKEN_BACK };
+            shown = false;
+            break;
+          case "end": {
+            yield* filter.end();
+            const { stop, usage } = event;
+            if (stop !== "end_turn" && stop !== "max_tokens") {
+              const failure = new ModelFailure(stop === "refusal" ? "model_refused" : "api_error");
+              yield { type: "error", usage, ...failure.view() };
+              return;
+            }
+            const today = await usageToday(configDir, dailyTokens, now());
+            if (signal.aborted) return;
+            if (stop === "end_turn") {
+              latest = { ...thread, turns: [...turns, { role: "assistant", replay: event.replay }] };
+            }
+            yield { type: "done", end: stop === "end_turn" ? "complete" : "cut_off", model: event.model, usage, today };
+          }
+        }
+      }
+    } catch (error) {
+      yield* filter.end();
+      throw error;
+    } finally {
+      if (kept) threads.hold(id, latest);
+    }
+  };
+}

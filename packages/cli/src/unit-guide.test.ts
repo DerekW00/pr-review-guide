@@ -49,7 +49,7 @@ let served: Runner;
 
 const run: Runner = async (args) => served(args);
 
-function settings(route: "agent" | null = "agent"): void {
+function settings(route: "agent" | "api" | null = "agent"): void {
   const repos = ["better-auth/better-auth", "honojs/hono"];
   writeFileSync(
     join(configDir, "settings.json"),
@@ -124,6 +124,14 @@ describe("guide in the unit view", () => {
     expect("guide" in (await workbench().unit(TOP))).toBe(false);
     breakStored();
     expect("guide" in (await workbench().unit(TOP))).toBe(false);
+  });
+
+  it("shows a stored guide with the api route as with the agent route", async () => {
+    await bringIn();
+    const withAgent = (await workbench().unit(TOP)).guide;
+    settings("api");
+    expect((await workbench().unit(TOP)).guide).toEqual(withAgent);
+    expect(withAgent).toBeDefined();
   });
 
   it("keeps the text of a Deep unit on the server until a mark", async () => {

@@ -54,6 +54,7 @@ describe("fixturesRunner", () => {
       await expect(loadPr(run, pr.ref)).resolves.toEqual({
         pr: { ...pr, state: "open", mergedAt: null },
         partial: false,
+        repository: `${pr.ref.owner}/${pr.ref.repo}`,
       });
     }
   });

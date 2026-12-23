@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UserError } from "./errors.js";
 import {
+  ApiRouteOff,
   modelRouteFor,
   modelRouteOff,
   noRecordLocation,
@@ -33,6 +34,26 @@ describe("readSettings", () => {
       dailyMinutes: 60,
       recordDirs: {},
       modelRoute: {},
+      model: {
+        id: "claude-opus-5-6",
+        askEffort: "low",
+        guideEffort: "medium",
+        dailyTokens: 1_000_000,
+        maxContextChars: 240_000,
+        fallback: "default",
+      },
+    });
+  });
+
+  it("keeps the defaults of the model fields that are not set", async () => {
+    write('{"model":{"id":"claude-opus-5-5","dailyTokens":0}}');
+    expect((await readSettings(configDir)).model).toEqual({
+      id: "claude-opus-5-5",
+      askEffort: "low",
+      guideEffort: "medium",
+      dailyTokens: 0,
+      maxContextChars: 240_000,
+      fallback: "default",
     });
   });
 
@@ -44,7 +65,13 @@ describe("readSettings", () => {
     ['{"recordDirs":{"octo/widgets":"records"}}', "recordDirs.octo/widgets"],
     ['{"recordDirs":{"widgets":"/records"}}', "recordDirs.widgets"],
     ['{"modelRoute":{"widgets":"agent"}}', "modelRoute"],
-    ['{"modelRoute":{"octo/widgets":"api"}}', "modelRoute"],
+    ['{"modelRoute":{"octo/widgets":"API"}}', "modelRoute"],
+    ['{"modelRoute":{"octo/widgets":"on"}}', "modelRoute"],
+    ['{"model":{"id":"gpt-5"}}', "model.id"],
+    ['{"model":{"askEffort":"most"}}', "model.askEffort"],
+    ['{"model":{"dailyTokens":-1}}', "model.dailyTokens"],
+    ['{"model":{"maxContextChars":100}}', "model.maxContextChars"],
+    ['{"model":{"fallback":"claude-opus-5"}}', "model.fallback"],
     ["{dailyMinutes", "not JSON"],
   ])("refuses %s on one line", async (source, named) => {
     write(source);
@@ -53,6 +80,43 @@ describe("readSettings", () => {
     const { message } = error as UserError;
     expect(message).toContain(named);
     expect(message).not.toContain("\n");
+  });
+
+  it.each([
+    ['{"model":{"apiKey":"sk-ant-CANARY"}}', "apiKey"],
+    ['{"apiKey":"sk-ant-CANARY"}', "apiKey"],
+    ['{"model":{"id":"sk-ant-CANARY"}}', "model.id"],
+    ['{"modelRoute":{"octo/widgets":"sk-ant-CANARY"}}', "modelRoute"],
+  ])("refuses a key in %s and does not repeat it", async (source, named) => {
+    write(source);
+    const error: unknown = await readSettings(configDir).catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(UserError);
+    expect((error as UserError).message).toContain(named);
+    expect((error as UserError).message).not.toContain("CANARY");
+  });
+});
+
+describe("a repeated key in modelRoute", () => {
+  it.each([
+    '{"modelRoute":{"octo/widgets":"off","octo/widgets":"api"}}',
+    '{"modelRoute":{"octo/widgets":"off","octo\\/widget\\u0073":"api"}}',
+    '{"modelRoute":{"octo/widgets":"off"},"modelRoute":{"octo/widgets":"api"}}',
+    '{"modelRoute":{"octo/widgets":"off"},"model\\u0052oute":{}}',
+    '{"study":{"items":3},"modelRoute" : { "a/b" : "off" ,\n "octo/widgets":"off", "a/b":"off" }}',
+  ])("is refused in %s", async (source) => {
+    write(source);
+    await expect(readSettings(configDir)).rejects.toMatchObject({
+      name: "UserError",
+      message: expect.stringMatching(/modelRoute: the key "[^"]+" is there more than once/) as string,
+    });
+  });
+
+  it.each([
+    '{"modelRoute":{"modelRoute/off":"off","octo/widgets":"api"},"recordDirs":{"octo/widgets":"~/a"}}',
+    '{"modelRoute":{"octo/widgets":"api"},"recordDirs":{"a/b":"/{\\"x/y\\":1,\\"x/y\\":2}","c/d":"/["}}',
+  ])("is not seen in %s", async (source) => {
+    write(source);
+    expect(modelRouteFor(await readSettings(configDir), ref)).toBe("api");
   });
 });
 
@@ -82,6 +146,13 @@ describe("model route", () => {
     ['{"modelRoute":{"Octo/Widgets":"agent"}}', "agent"],
     ['{"modelRoute":{"Octo/Widgets":"agent","octo/widgets":"off"}}', "off"],
     ['{"modelRoute":{"Octo/Widgets":"off","octo/widgets":"agent"}}', "off"],
+    ['{"modelRoute":{"octo/gears":"api"}}', "off"],
+    ['{"modelRoute":{"OCTO/widgets":"api"}}', "api"],
+    ['{"modelRoute":{"Octo/Widgets":"api","octo/widgets":"api"}}', "api"],
+    ['{"modelRoute":{"Octo/Widgets":"api","octo/widgets":"agent"}}', "agent"],
+    ['{"modelRoute":{"Octo/Widgets":"agent","octo/widgets":"api"}}', "agent"],
+    ['{"modelRoute":{"Octo/Widgets":"api","octo/widgets":"off"}}', "off"],
+    ['{"modelRoute":{"Octo/Widgets":"off","octo/widgets":"api","OCTO/WIDGETS":"agent"}}', "off"],
   ])("reads %s as %s", async (source, route) => {
     write(source);
     expect(modelRouteFor(await readSettings(configDir), ref)).toBe(route);
@@ -92,6 +163,14 @@ describe("model route", () => {
     expect(error).toBeInstanceOf(UserError);
     expect(error.message).toBe(
       `the model route is off for octo/widgets. To use it, set "modelRoute": {"octo/widgets": "agent"} in ${join(configDir, "settings.json")}`,
+    );
+  });
+
+  it("names the value for the API when that is what was wanted", () => {
+    const error = new ApiRouteOff(configDir, ref);
+    expect(error).toBeInstanceOf(UserError);
+    expect(error.message).toBe(
+      `calls to the Claude API are off for octo/widgets. To allow them, set "modelRoute": {"octo/widgets": "api"} in ${join(configDir, "settings.json")}`,
     );
   });
 });

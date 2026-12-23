@@ -1,0 +1,188 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  Guide,
+  RecordEvent,
+  type AskFrame,
+  type AskScope,
+  type GuideFrame,
+  type HunkView,
+  type ModelError,
+  type PartKey,
+  type PrInfo,
+  type PrRef,
+  type UnitAction,
+  type UnitView,
+} from "@prg/core";
+import { startFakeApi, useKey, type FakeApi } from "./fake-api.fixtures.js";
+import { servePrs, type FixturePr } from "./fixtures-runner.js";
+import type { Runner } from "./gh.js";
+import { openServer } from "./open.js";
+import { TOKEN_HEADER, type RunningServer } from "./server.js";
+import { createWorkbench } from "./workbench.js";
+
+const fixtures = new URL("../../../fixtures/", import.meta.url);
+
+export const DEEP = "better-auth/better-auth#13095";
+export const DEEP_UNIT = "better-auth/better-auth#13094";
+export const SKIM = "honojs/hono#5527";
+export const STORED = "better-auth__better-auth__13094.json";
+
+export interface Answered<Frame = AskFrame> {
+  readonly status: number;
+  readonly body: string;
+  readonly frames: readonly Frame[];
+  readonly error: ModelError | null;
+}
+
+export interface Asked {
+  readonly ref?: string;
+  readonly thread?: string | null;
+  readonly scope?: AskScope;
+  readonly question?: string;
+}
+
+export interface LiveWorld {
+  readonly api: FakeApi;
+  readonly configDir: string;
+  readonly records: string;
+  clock: Date;
+  prs: readonly FixturePr[];
+  beforeRead: (path: string) => void | Promise<void>;
+  settings(route?: string, model?: object): void;
+  unit(ref?: string): Promise<UnitView>;
+  act(action: UnitAction, ref?: string): Promise<UnitView>;
+  cards(action: object, ref?: string): Promise<UnitView>;
+  post(path: "ask" | "guide", body: object, signal?: AbortSignal): Promise<Response>;
+  ask(part: PartKey, asked?: Asked): Promise<Answered>;
+  guide(regenerate?: boolean, ref?: string): Promise<Answered<GuideFrame>>;
+  events(): RecordEvent[];
+  kept(): string;
+  close(): Promise<void>;
+}
+
+export function hunksOf(view: UnitView): HunkView[] {
+  return view.layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
+}
+
+export function partOf(view: UnitView, path: string, index = 0): PartKey {
+  const found = hunksOf(view)
+    .filter((hunk) => hunk.part.path.endsWith(path))
+    .sort((a, b) => a.newRange.start - b.newRange.start)[index];
+  if (!found) throw new Error(`no hunk of ${path}`);
+  return found.part;
+}
+
+export function changed(world: LiveWorld, number: number, change: Partial<FixturePr>): void {
+  world.prs = world.prs.map((pr) => (pr.ref.number === number ? { ...pr, ...change } : pr));
+}
+
+export function writtenGuide(): Guide {
+  return Guide.parse(JSON.parse(readFileSync(new URL(`guides/${STORED}`, fixtures), "utf8")));
+}
+
+export function wireOf({ stops, context, question, raiseDepth }: Guide): string {
+  return JSON.stringify({ stops, context, question, raiseDepth: raiseDepth ?? null });
+}
+
+export function refOf(text: string): PrRef {
+  const [, owner = "", repo = "", number] = /^(.+)\/(.+)#(\d+)$/.exec(text) ?? [];
+  return { owner, repo, number: Number(number) };
+}
+
+function readFixtures(): FixturePr[] {
+  return readdirSync(new URL("prs/", fixtures)).map((name) => {
+    const pr = JSON.parse(readFileSync(new URL(`prs/${name}`, fixtures), "utf8")) as PrInfo;
+    return { ...pr, state: "open", mergedAt: null, comments: [] };
+  });
+}
+
+async function readAnswer<Frame extends AskFrame | GuideFrame>(response: Response): Promise<Answered<Frame>> {
+  const body = await response.text();
+  if (response.status !== 200) {
+    return { status: response.status, body, frames: [], error: JSON.parse(body) as ModelError };
+  }
+  const frames = body.trimEnd().split("\n").map((line) => JSON.parse(line) as Frame);
+  const last = frames.at(-1);
+  return { status: 200, body, frames, error: last?.type === "error" ? last : null };
+}
+
+export async function startWorld(): Promise<LiveWorld> {
+  const root = mkdtempSync(join(tmpdir(), "prg-desk-"));
+  const configDir = join(root, "config");
+  const records = join(root, "records");
+  const webDir = join(root, "web");
+  for (const dir of [configDir, webDir]) mkdirSync(dir);
+  writeFileSync(join(webDir, "index.html"), "<!doctype html>");
+  const api = await startFakeApi();
+  useKey(api.origin, configDir);
+
+  const run: Runner = async (args) => {
+    await world.beforeRead(args[3] ?? "");
+    return servePrs(world.prs)(args);
+  };
+  const now = () => world.clock;
+  let server: RunningServer;
+
+  async function send(path: string, body?: object, signal?: AbortSignal): Promise<Response> {
+    return fetch(new URL(path, server.origin), {
+      method: body ? "POST" : "GET",
+      headers: { [TOKEN_HEADER]: server.token, ...(body ? { "content-type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+      ...(signal ? { signal } : {}),
+    });
+  }
+
+  async function view(sent: Promise<Response>): Promise<UnitView> {
+    const response = await sent;
+    if (response.status !== 200) throw new Error(await response.text());
+    return (await response.json()) as UnitView;
+  }
+
+  const world: LiveWorld = {
+    api,
+    configDir,
+    records,
+    clock: new Date(2026, 11, 23, 10),
+    prs: readFixtures(),
+    beforeRead: () => undefined,
+    settings(route = "api", model = {}) {
+      const repos = ["better-auth/better-auth", "honojs/hono"];
+      const each = (value: string) => Object.fromEntries(repos.map((repo) => [repo, value]));
+      writeFileSync(
+        join(configDir, "settings.json"),
+        JSON.stringify({ recordDirs: each(records), modelRoute: each(route), model }),
+      );
+    },
+    unit: (ref = DEEP) => view(send(`/api/unit?ref=${encodeURIComponent(ref)}`)),
+    act: (action, ref = DEEP) => view(send("/api/unit/actions", { ref, action })),
+    cards: (action, ref = DEEP) => view(send("/api/unit/cards", { ref, action })),
+    post: (path, body, signal) => send(`/api/model/${path}`, body, signal),
+    ask: async (part, { ref = DEEP, thread = null, scope = "hunk", question = "What does it do?" } = {}) =>
+      readAnswer(await send("/api/model/ask", { ref, thread, part, scope, question })),
+    guide: async (regenerate = false, ref = DEEP) => readAnswer(await send("/api/model/guide", { ref, regenerate })),
+    events() {
+      if (!existsSync(records)) return [];
+      return readdirSync(records)
+        .filter((name) => name.endsWith(".jsonl"))
+        .flatMap((name) => readFileSync(join(records, name), "utf8").trimEnd().split("\n"))
+        .map((line) => RecordEvent.parse(JSON.parse(line)));
+    },
+    kept: () =>
+      readdirSync(root, { recursive: true, encoding: "utf8" })
+        .map((name) => join(root, name))
+        .filter((path) => statSync(path).isFile())
+        .map((path) => readFileSync(path, "utf8"))
+        .join("\n"),
+    async close() {
+      await server.close();
+      await api.close();
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+  world.settings();
+  const workbench = createWorkbench({ run, configDir, now });
+  ({ server } = await openServer({ workbench, webDir, configDir, ref: null, now }));
+  return world;
+}

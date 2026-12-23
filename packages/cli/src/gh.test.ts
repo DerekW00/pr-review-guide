@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GhError, ghRunner, listMyPrs, loadHeadSha, loadPr, loadThreads, type Runner } from "./gh.js";
+import { GhError, ghRunner, listMyPrs, loadStanding, loadPr, loadThreads, type Runner } from "./gh.js";
 
 vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
 
@@ -37,7 +37,7 @@ function pull(overrides: object = {}) {
     changed_files: 1,
     title: "Add the feature",
     head: { ref: "feature", sha: "abc123", repo: { owner: { login: "octocat" } } },
-    base: { ref: "main" },
+    base: { ref: "main", repo: { full_name: "octocat/hello-world" } },
     ...overrides,
   };
 }
@@ -101,7 +101,7 @@ describe("call shapes", () => {
     await listMyPrs(run, 100, "all");
     await loadPr(run, ref);
     await loadThreads(run, ref);
-    await loadHeadSha(run, ref);
+    await loadStanding(run, ref);
     expect(calls.length).toBeGreaterThan(5);
     for (const args of calls) {
       expect(args).toEqual(["api", "--method", "GET", expect.stringMatching(/^(repos\/|search\/issues\?)/)]);
@@ -206,10 +206,10 @@ describe("errors", () => {
   });
 });
 
-describe("loadHeadSha", () => {
+describe("loadStanding", () => {
   it("gives the head SHA with one read", async () => {
     const { run, calls } = fakeGh({});
-    await expect(loadHeadSha(run, ref)).resolves.toBe("abc123");
+    await expect(loadStanding(run, ref)).resolves.toMatchObject({ headSha: "abc123", repository: "octocat/hello-world" });
     expect(calls.map((args) => args[3])).toEqual(["repos/octocat/hello-world/pulls/7"]);
   });
 });
@@ -283,6 +283,7 @@ describe("loadPr", () => {
     });
     await expect(loadPr(run, ref)).resolves.toEqual({
       partial: false,
+      repository: "octocat/hello-world",
       pr: {
         ref,
         title: "Add the feature",

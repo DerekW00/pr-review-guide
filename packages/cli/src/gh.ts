@@ -158,7 +158,7 @@ const pullSchema = z.object({
     sha: z.string(),
     repo: z.object({ owner: z.object({ login: z.string() }) }).nullable(),
   }),
-  base: z.object({ ref: z.string() }),
+  base: z.object({ ref: z.string(), repo: z.object({ full_name: z.string().optional() }).optional() }),
 });
 
 const filesSchema = z.array(
@@ -259,9 +259,24 @@ async function getAllPages<T>(run: Runner, path: string, schema: z.ZodType<T[]>)
   }
 }
 
-export async function loadHeadSha(run: Runner, ref: PrRef): Promise<string> {
-  const pull = await get(run, pullPath(ref), pullSchema);
-  return pull.head.sha;
+export interface PrStanding {
+  readonly repository: string | null;
+  readonly headSha: string;
+  readonly baseBranch: string;
+  readonly state: PrState;
+}
+
+function standingOf({ base, head, state, merged_at }: z.infer<typeof pullSchema>): PrStanding {
+  return {
+    repository: base.repo?.full_name ?? null,
+    headSha: head.sha,
+    baseBranch: base.ref,
+    state: merged_at === null ? state : "merged",
+  };
+}
+
+export async function loadStanding(run: Runner, ref: PrRef): Promise<PrStanding> {
+  return standingOf(await get(run, pullPath(ref), pullSchema));
 }
 
 const COMMIT_SHA = /^[0-9a-f]{7,64}$/;
@@ -352,20 +367,26 @@ export async function loadThreads(run: Runner, ref: PrRef): Promise<ReviewThread
   return toThreads(await getAllPages(run, `${pullPath(ref)}/comments`, commentsSchema));
 }
 
-export async function loadPr(run: Runner, ref: PrRef): Promise<{ pr: PrInfo; partial: boolean }> {
+export interface LoadedPr {
+  readonly pr: PrInfo;
+  readonly partial: boolean;
+  readonly repository: string | null;
+}
+
+export async function loadPr(run: Runner, ref: PrRef): Promise<LoadedPr> {
   const base = pullPath(ref);
   const pull = await get(run, base, pullSchema);
   const files = await getAllPages(run, `${base}/files`, filesSchema);
 
-  const state: PrState = pull.merged_at === null ? pull.state : "merged";
+  const { repository, headSha, baseBranch, state } = standingOf(pull);
   return {
     pr: {
       ref,
       title: pull.title,
       headOwner: pull.head.repo?.owner.login ?? null,
       headBranch: pull.head.ref,
-      baseBranch: pull.base.ref,
-      headSha: pull.head.sha,
+      baseBranch,
+      headSha,
       state,
       createdAt: pull.created_at,
       mergedAt: pull.merged_at,
@@ -375,5 +396,6 @@ export async function loadPr(run: Runner, ref: PrRef): Promise<{ pr: PrInfo; par
       pull.changed_files > files.length ||
       pull.changed_files > PAGE_SIZE ||
       files.some(isTruncated),
+    repository,
   };
 }

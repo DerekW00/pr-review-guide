@@ -1,10 +1,24 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
+import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { CardAction, StudyAction, UnitAction, type PrRef } from "@prg/core";
+import {
+  AskRequest,
+  CardAction,
+  LiveGuideRequest,
+  StudyAction,
+  UnitAction,
+  type AskFrame,
+  type ErrorFrame,
+  type GuideFrame,
+  type ModelError,
+  type ModelErrorCode,
+  type PrRef,
+} from "@prg/core";
 import { z } from "zod";
 import { parseRef } from "./args.js";
 import { describeFailure, UserError } from "./errors.js";
 import { GhError } from "./gh.js";
+import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import type { StaticFiles } from "./static-files.js";
 import type { StudyDesk } from "./study-desk.js";
 import type { Workbench } from "./workbench.js";
@@ -12,6 +26,8 @@ import type { Workbench } from "./workbench.js";
 export const TOKEN_HEADER = "x-prg-token";
 
 const BODY_LIMIT = 64 * 1024;
+const MODEL_ROUTES = "/api/model/";
+const STACK_FRAME = /^ +at .*:\d+:\d+\)?$/;
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Content-Security-Policy":
@@ -31,15 +47,34 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+export interface ModelDesk {
+  ask(ref: PrRef, request: AskRequest, signal: AbortSignal): AsyncIterable<AskFrame>;
+  guide(ref: PrRef, request: LiveGuideRequest, signal: AbortSignal): AsyncIterable<GuideFrame>;
+}
+
 interface Answer {
   readonly status: number;
   readonly type: string;
   readonly body: string | Buffer;
 }
 
+interface FrameAnswer {
+  readonly frames: AsyncIterable<AskFrame | GuideFrame>;
+}
+
+interface Refused {
+  readonly error: string;
+  readonly code?: ModelErrorCode;
+}
+
+interface Desks {
+  readonly study: StudyDesk | undefined;
+  readonly model: ModelDesk | undefined;
+}
+
 interface Context {
   readonly workbench: Workbench;
-  readonly study: StudyDesk | undefined;
+  readonly desks: Desks;
   readonly files: StaticFiles;
   readonly origin: string;
   readonly token: Buffer;
@@ -51,8 +86,9 @@ interface Route {
     workbench: Workbench,
     query: URLSearchParams,
     request: IncomingMessage,
-    study: StudyDesk | undefined,
-  ): Promise<Answer>;
+    desks: Desks,
+    signal: AbortSignal,
+  ): Promise<Answer | FrameAnswer>;
 }
 
 class Refusal extends Error {
@@ -108,9 +144,9 @@ async function readActionRequest<Action>(
   return { ref: refFrom(ref), action };
 }
 
-function deskOf(study: StudyDesk | undefined): StudyDesk {
-  if (!study) throw new Refusal(404, "Not found");
-  return study;
+function deskOf<Desk>(desk: Desk | undefined): Desk {
+  if (!desk) throw new Refusal(404, "Not found");
+  return desk;
 }
 
 const ROUTES: Readonly<Record<string, Route>> = {
@@ -146,14 +182,30 @@ const ROUTES: Readonly<Record<string, Route>> = {
   },
   "/api/study": {
     method: "GET",
-    answer: async (_workbench, _query, _request, study) => json(await deskOf(study).view()),
+    answer: async (_workbench, _query, _request, { study }) => json(await deskOf(study).view()),
   },
   "/api/study/actions": {
     method: "POST",
-    answer: async (_workbench, _query, request, study) => {
+    answer: async (_workbench, _query, request, { study }) => {
       const desk = deskOf(study);
       const { action } = await readJson(request, studyRequest);
       return json(await desk.act(action));
+    },
+  },
+  "/api/model/ask": {
+    method: "POST",
+    answer: async (_workbench, _query, request, { model }, signal) => {
+      const desk = deskOf(model);
+      const asked = await readJson(request, AskRequest);
+      return { frames: desk.ask(refFrom(asked.ref), asked, signal) };
+    },
+  },
+  "/api/model/guide": {
+    method: "POST",
+    answer: async (_workbench, _query, request, { model }, signal) => {
+      const desk = deskOf(model);
+      const asked = await readJson(request, LiveGuideRequest);
+      return { frames: desk.guide(refFrom(asked.ref), asked, signal) };
     },
   },
 };
@@ -166,9 +218,10 @@ function holdsToken(request: IncomingMessage, token: Buffer): boolean {
 }
 
 async function answer(
-  { workbench, study, files, origin, token }: Context,
+  { workbench, desks, files, origin, token }: Context,
   request: IncomingMessage,
-): Promise<Answer> {
+  signal: AbortSignal,
+): Promise<Answer | FrameAnswer> {
   const { host, origin: from } = request.headers;
   if (host !== new URL(origin).host || (from !== undefined && from !== origin)) {
     throw new Refusal(403, "Forbidden");
@@ -186,20 +239,75 @@ async function answer(
   const route = Object.hasOwn(ROUTES, path) ? ROUTES[path] : undefined;
   if (!route) throw new Refusal(404, "Not found");
   if (request.method !== route.method) throw new Refusal(405, "Method not allowed");
-  return route.answer(workbench, new URLSearchParams(mark < 0 ? "" : target.slice(mark)), request, study);
+  const query = new URLSearchParams(mark < 0 ? "" : target.slice(mark));
+  return route.answer(workbench, query, request, desks, signal);
 }
 
-function failure(error: unknown): Answer {
-  if (error instanceof Refusal) return json({ error: error.message }, error.status);
-  if (error instanceof UserError) return json({ error: error.message }, 409);
-  if (error instanceof GhError) return json({ error: describeFailure(error) }, 502);
-  console.error(error);
-  return json({ error: "Unexpected error" }, 500);
+function framesOnly(error: unknown): string {
+  if (!(error instanceof Error)) return typeof error;
+  const { stack = "", message } = error;
+  const said = stack.indexOf(message);
+  const frames = (said < 0 ? stack : stack.slice(said + message.length)).split("\n");
+  return [error.constructor.name, ...frames.filter((line) => STACK_FRAME.test(line))].join("\n");
+}
+
+function refused(error: unknown, shown: (error: unknown) => unknown = (each) => each): readonly [status: number, body: Refused] {
+  if (error instanceof Refusal) return [error.status, { error: error.message }];
+  if (error instanceof ModelFailure) return [error.status, error.view()];
+  if (error instanceof ModelRefusal) return [409, error.view()];
+  if (error instanceof UserError) return [409, { error: error.message }];
+  if (error instanceof GhError) return [502, { error: describeFailure(error) ?? "gh request failed" }];
+  console.error(shown(error));
+  return [500, { error: "Unexpected error" }];
+}
+
+function modelRefused(error: unknown): readonly [status: number, body: ModelError] {
+  const [status, body] = refused(error, framesOnly);
+  return [status, { code: "api_error", ...body }];
+}
+
+function errorFrame(error: unknown): ErrorFrame {
+  const [, body] = modelRefused(error);
+  return { type: "error", usage: null, ...body };
+}
+
+function write(response: ServerResponse, { status, type, body }: Answer): void {
+  response.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type }).end(body);
+}
+
+async function writeFrames(response: ServerResponse, { frames }: FrameAnswer, signal: AbortSignal) {
+  const send = (frame: AskFrame | GuideFrame) => response.write(`${JSON.stringify(frame)}\n`);
+  try {
+    for await (const frame of frames) {
+      if (signal.aborted) break;
+      if (!response.headersSent) {
+        response.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": "application/x-ndjson; charset=utf-8" });
+      }
+      if (!send(frame)) await once(response, "drain", { signal });
+    }
+    if (!response.headersSent && !signal.aborted) throw new Error("an answer without a frame");
+  } catch (error) {
+    if (signal.aborted) return;
+    if (!response.headersSent) {
+      const [status, body] = modelRefused(error);
+      return write(response, json(body, status));
+    }
+    send(errorFrame(error));
+  }
+  response.end();
 }
 
 async function respond(context: Context, request: IncomingMessage, response: ServerResponse) {
-  const { status, type, body } = await answer(context, request).catch(failure);
-  response.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type }).end(body);
+  const closed = new AbortController();
+  response.once("close", () => closed.abort());
+  try {
+    const answered = await answer(context, request, closed.signal);
+    if ("frames" in answered) await writeFrames(response, answered, closed.signal);
+    else write(response, answered);
+  } catch (error) {
+    const [status, body] = request.url?.startsWith(MODEL_ROUTES) ? refused(error, framesOnly) : refused(error);
+    write(response, json(body, status));
+  }
 }
 
 function portInUse(port: number): string {
@@ -211,6 +319,7 @@ export async function startServer(
   files: StaticFiles,
   study?: StudyDesk,
   port = 0,
+  model?: ModelDesk,
 ): Promise<RunningServer> {
   const token = randomBytes(32).toString("base64url");
   const server = createServer();
@@ -223,7 +332,7 @@ export async function startServer(
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the server has no port");
   const origin = `http://${address.address}:${address.port}`;
-  const context = { workbench, study, files, origin, token: Buffer.from(token) };
+  const context = { workbench, desks: { study, model }, files, origin, token: Buffer.from(token) };
   server.on("request", (request, response) => void respond(context, request, response));
   return {
     origin,

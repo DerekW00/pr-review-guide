@@ -8,6 +8,7 @@ export interface FixturePr extends PrInfo {
   readonly comments: readonly object[];
   readonly reportedFiles?: number;
   readonly isPrivate?: boolean;
+  readonly fullName?: string;
 }
 
 const PULL_PATH = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/files|\/comments)?$/;
@@ -45,7 +46,11 @@ function pullAnswer(pr: FixturePr) {
       sha: pr.headSha,
       repo: pr.headOwner === null ? null : { owner: { login: pr.headOwner } },
     },
-    base: { ref: pr.baseBranch, sha: FIXTURE_BASE_SHA, repo: { private: pr.isPrivate ?? false } },
+    base: {
+      ref: pr.baseBranch,
+      sha: FIXTURE_BASE_SHA,
+      repo: { private: pr.isPrivate ?? false, full_name: pr.fullName ?? `${pr.ref.owner}/${pr.ref.repo}` },
+    },
   };
 }
 

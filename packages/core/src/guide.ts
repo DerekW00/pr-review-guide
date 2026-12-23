@@ -28,6 +28,13 @@ export type Guide = z.infer<typeof Guide>;
 export const StoredCite = z.strictObject({ part: PartKey, line: positive });
 export type StoredCite = z.infer<typeof StoredCite>;
 
+export const GuideOrigin = z.strictObject({
+  route: z.enum(["agent", "api"]),
+  model: text.nullable(),
+  at: z.iso.datetime({ offset: true }),
+});
+export type GuideOrigin = z.infer<typeof GuideOrigin>;
+
 export const StoredGuide = z.strictObject({
   unit: text,
   commits,
@@ -35,6 +42,7 @@ export const StoredGuide = z.strictObject({
   context: z.array(z.strictObject({ text, cite: StoredCite.nullable() })),
   question: text,
   raiseDepth: z.strictObject({ depth, reason: text, cite: StoredCite }).nullable(),
+  origin: GuideOrigin.optional(),
 });
 export type StoredGuide = z.infer<typeof StoredGuide>;
 

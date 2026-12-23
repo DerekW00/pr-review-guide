@@ -11,6 +11,7 @@ import {
   type UnitView,
 } from "@prg/core";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { askNotes } from "./ask-notes.js";
 import { servePrs, type FixturePr } from "./fixtures-runner.js";
 import type { Runner } from "./gh.js";
 import { appendEvents, recordPath } from "./record-store.js";
@@ -193,10 +194,17 @@ describe("cards on the unit", () => {
   it("sets the earlier change beside the new one in meeting 2", async () => {
     const workbench = bench();
     await meetOnce(workbench);
+    const { full } = (await workbench.unit(FIRST)).cards!.open!;
     const earlierText = hunksOf(await workbench.unit(FIRST))[0]?.text;
 
     const shown = await open(workbench, SECOND);
     expect(shown.cards?.open).toMatchObject({ meeting: 2, view: "compare", asks: true, points: null });
+    const { part } = hunksOf(shown)[0]!;
+    const unit = await workbench.modelUnit(SECOND);
+    const asked = await unit.asked(part, (moment) => ({ scope: "hunk", turn: 1, notes: askNotes(moment) }));
+    const notes = asked.notes.join("\n");
+    expect(notes).toContain(`"${shown.cards?.open?.question}"`);
+    for (const { text } of full!.points) expect(notes).not.toContain(text);
     expect(shown.cards?.open?.earlier).toMatchObject({
       state: "shown",
       pr: 21,

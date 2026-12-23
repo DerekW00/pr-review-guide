@@ -1,5 +1,5 @@
 import { hunkLines } from "./guide-source.js";
-import type { StoredCite, StoredGuide, StoredGuideRead } from "./guide.js";
+import type { GuideOrigin, StoredCite, StoredGuide, StoredGuideRead } from "./guide.js";
 import { partStatus, reviewEvents, type PartKey, type RecordEvent } from "./record.js";
 import { DEPTHS, maxDepth, type Depth } from "./types.js";
 import type { HunkView, UnitView } from "./views.js";
@@ -50,6 +50,7 @@ export type GuideView =
       readonly context: readonly { readonly text: string; readonly cite: CiteView | null }[];
       readonly question: string;
       readonly raised: { readonly depth: Depth; readonly reason: string; readonly cite: CiteView } | null;
+      readonly origin?: GuideOrigin;
     };
 
 type OpenGuide = Extract<GuideView, { state: "open" }>;
@@ -105,6 +106,7 @@ function openGuide(view: UnitView, hunks: ReadonlyMap<string, HunkView>, stored:
     context: stored.context.map(({ text, cite }) => ({ text, cite: cite && cited(cite) })),
     question: stored.question,
     raised: higher ? { depth: raiseDepth.depth, reason: raiseDepth.reason, cite: cited(raiseDepth.cite) } : null,
+    ...(stored.origin && { origin: stored.origin }),
   };
 }
 

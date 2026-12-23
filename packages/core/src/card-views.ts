@@ -64,6 +64,10 @@ export interface AreaQuestionView {
   readonly words: string | null;
 }
 
+export function areaQuestionText(area: string): string {
+  return `${area}: what is this part for?`;
+}
+
 export interface CardsView {
   readonly area: AreaQuestionView | null;
   readonly open: OpenCardView | null;

@@ -49,6 +49,7 @@ async function execute(command: Command): Promise<Outcome> {
         study: createStudyDesk({ ...options, ...(cases === undefined ? {} : { casesFile: cases }) }),
         webDir,
         configDir,
+        now: options.now,
         ...(command.name === "open" ? { ref: command.ref } : { ref: null, screen: "study" }),
       });
       return { exitCode: 0, text: url, note: "Press Ctrl-C to stop." };

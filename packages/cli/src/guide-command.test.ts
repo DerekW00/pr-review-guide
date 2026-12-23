@@ -97,6 +97,38 @@ describe("model route", () => {
   });
 });
 
+describe("a repository that has another name now", () => {
+  const renamed = (fullName: string, numbers: readonly number[]) =>
+    servePrs(prs.map((pr) => (numbers.includes(pr.ref.number) ? { ...pr, fullName } : pr)));
+
+  it.each([
+    ["the whole stack", [13094, 13095]],
+    ["the other pull request of the stack only", [13094]],
+  ])("is refused for %s, with the name whose route decides", async (_, numbers) => {
+    served = renamed("work/tool", numbers);
+    for (const refused of [exportGuide(workbench(), TOP), bringIn(fixtureGuide)]) {
+      const message = await refusal(refused);
+      expect(message).toContain("better-auth/better-auth is now work/tool on GitHub");
+      expect(message).toContain('"modelRoute"');
+    }
+    expect(stored()).toEqual([]);
+  });
+
+  it("is the same repository when only the case differs", async () => {
+    served = renamed("Better-Auth/better-auth", [13094, 13095]);
+    await expect(exportGuide(workbench(), TOP)).resolves.toContain(UNIT);
+  });
+
+  it("is refused when GitHub gives no name", async () => {
+    const named = servePrs(prs);
+    served = async (args) => {
+      const { stdout, ...rest } = await named(args);
+      return { ...rest, stdout: stdout.replaceAll('"full_name"', '"other"') };
+    };
+    expect(await refusal(exportGuide(workbench(), TOP))).toContain("GitHub did not name the repository");
+  });
+});
+
 describe("guide export", () => {
   it("prints the hunks of the whole unit and needs no record location", async () => {
     agentRoute(false);

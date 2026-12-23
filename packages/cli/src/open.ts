@@ -1,5 +1,6 @@
 import type { PrRef } from "@prg/core";
 import { UserError } from "./errors.js";
+import { createModelDesk } from "./model-desk.js";
 import { startServer, type RunningServer } from "./server.js";
 import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
 import { readStaticFiles } from "./static-files.js";
@@ -18,6 +19,7 @@ export async function openServer({
   ref,
   study,
   screen,
+  now = () => new Date(),
 }: {
   workbench: Workbench;
   webDir: string;
@@ -25,6 +27,7 @@ export async function openServer({
   ref: PrRef | null;
   study?: StudyDesk;
   screen?: "study";
+  now?: () => Date;
 }): Promise<{ url: string; server: RunningServer }> {
   const files = await readStaticFiles(webDir);
   if (!files.has("/")) throw new UserError("The page is not built. Run: pnpm build");
@@ -32,6 +35,6 @@ export async function openServer({
   if (ref && recordDirFor(settings, ref) === null) {
     throw noRecordLocation(configDir, ref);
   }
-  const server = await startServer(workbench, files, study, settings.port);
+  const server = await startServer(workbench, files, study, settings.port, createModelDesk({ workbench, configDir, now }));
   return { url: pageUrl(server, ref, screen), server };
 }

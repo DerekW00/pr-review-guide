@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { AskScope } from "./model.js";
 import {
   checkClose,
   deriveState,
@@ -12,7 +13,7 @@ import {
 import * as fixtures from "./record.fixtures.js";
 import { END_STATES } from "./types.js";
 
-const { answered, base, closed, gap, keyOf, notApplicable, part, selfMarked, shown, skipped } = fixtures;
+const { answered, base, closed, gap, keyOf, notApplicable, part, questionAsked, selfMarked, shown, skipped } = fixtures;
 const changed = { ...part, contentHash: "fedcba9876543210" };
 
 function parsed(events: object[]) {
@@ -60,9 +61,21 @@ describe("RecordEvent", () => {
     const keys = RecordEvent.options
       .flatMap((option): object[] => ("shape" in option ? [option.shape] : option.options.map((each) => each.shape)))
       .flatMap((shape) => Object.keys(shape));
-    for (const forbidden of ["patch", "code", "diff", "lines"]) {
+    for (const forbidden of ["patch", "code", "diff", "lines", "question", "answer", "text"]) {
       expect(keys).not.toContain(forbidden);
     }
+  });
+
+  it.each(AskScope.options)("records a question asked with the scope %s", (scope) => {
+    expect(RecordEvent.safeParse({ ...questionAsked, scope }).success).toBe(true);
+  });
+
+  it.each([
+    ["the words of the question", { question: "why?" }],
+    ["an unknown scope", { scope: "repo" }],
+    ["turn 0", { turn: 0 }],
+  ])("refuses a question event with %s", (_, extra) => {
+    expect(RecordEvent.safeParse({ ...questionAsked, ...extra }).success).toBe(false);
   });
 
   it("uses exactly the four end states", () => {
@@ -75,6 +88,17 @@ describe("deriveState", () => {
     const [layer] = derive([shown, event], part).layers;
     expect(layer?.explained).toMatchObject([part]);
     expect(layer?.open).toEqual([]);
+  });
+
+  it("does not change on a question, whatever came before it", () => {
+    const histories = [[], [shown], [selfMarked], [gap], [skipped], [notApplicable], [shown, selfMarked, closed]];
+    for (const history of histories) {
+      for (const current of [[part], [changed]]) {
+        expect(derive([...history, questionAsked], ...current)).toEqual(derive(history, ...current));
+      }
+      const [key] = keys([part]);
+      expect(partStatus(parsed([...history, questionAsked]), key!)).toBe(partStatus(parsed(history), key!));
+    }
   });
 
   it("reopens an explained part that is gone, keeping where it was explained", () => {

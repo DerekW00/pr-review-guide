@@ -47,6 +47,13 @@ function partEvent<const Type extends string>(type: Type) {
 
 const Skipped = partEvent("skipped");
 
+const QuestionAsked = z.strictObject({
+  type: z.literal("question_asked"),
+  ...partFields,
+  scope: z.enum(["hunk", "file", "unit"]),
+  turn: z.int().positive(),
+});
+
 export const CARD_EVENT_TYPES = [
   "card_matched",
   "card_shown",
@@ -131,6 +138,7 @@ export const RecordEvent = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("self_marked"), ...partFields, result: z.enum(["explained", "gap"]) }),
   Skipped,
   partEvent("not_applicable"),
+  QuestionAsked,
   z.strictObject({
     type: z.literal("depth_overridden"),
     ...unitFields,
@@ -149,6 +157,7 @@ export const RecordEvent = z.discriminatedUnion("type", [
 export type RecordEvent = z.infer<typeof RecordEvent>;
 
 export type CardEvent = Extract<RecordEvent, { type: (typeof CARD_EVENT_TYPES)[number] }>;
+export type QuestionAsked = z.infer<typeof QuestionAsked>;
 export type CardMeeting = CardShown["meeting"];
 export type CardShownView = CardShown["view"];
 export type CardWhy = CardShown["why"];
@@ -156,7 +165,7 @@ export type EarlierRef = z.infer<typeof EarlierRef>;
 export type EarlierMissing = NonNullable<Extract<CardEvent, { type: "prompt_answered" }>["earlierMissing"]>;
 
 type CardShown = Extract<CardEvent, { type: "card_shown" }>;
-type PartEvent = Extract<Exclude<RecordEvent, CardEvent>, { contentHash: ContentHash }>;
+type PartEvent = Extract<Exclude<RecordEvent, CardEvent | QuestionAsked>, { contentHash: ContentHash }>;
 
 const cardEventTypes: ReadonlySet<string> = new Set(CARD_EVENT_TYPES);
 
@@ -229,7 +238,7 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
   let closedWith = new Set<string>();
 
   for (const event of events) {
-    if (isCardEvent(event)) continue;
+    if (isCardEvent(event) || event.type === "question_asked") continue;
     if (event.type === "unit_closed") {
       closedAs = event.endState;
       closedWith = new Set(event.parts.map(keyText));
@@ -289,7 +298,8 @@ export function partStatus(events: readonly RecordEvent[], part: PartKey): PartS
   const wanted = keyText(part);
   let status: PartStatus = "open";
   for (const event of events) {
-    if (isCardEvent(event) || !("contentHash" in event) || keyText(event) !== wanted) continue;
+    if (isCardEvent(event) || event.type === "question_asked") continue;
+    if (!("contentHash" in event) || keyText(event) !== wanted) continue;
     if (event.type === "not_applicable") status = "not_applicable";
     else if (decides(event)) status = explains(event) ? "explained" : "gap";
     else if (event.type === "skipped" && status === "open") status = "skipped";

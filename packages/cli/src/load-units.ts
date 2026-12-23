@@ -13,21 +13,17 @@ import {
   type Triage,
   type Unit,
 } from "@prg/core";
-import { GhError, loadPr, type Runner } from "./gh.js";
+import { GhError, loadPr, type LoadedPr, type Runner } from "./gh.js";
 import type { PackLoader } from "./rule-packs.js";
 
 export const PARTLY_READ = "partly read";
 const READS_AT_ONCE = 6;
 
-export interface LoadedPr {
-  readonly pr: PrInfo;
-  readonly partial: boolean;
-}
-
 export interface TriagedLayer {
   readonly pr: PrInfo;
   readonly triage: Triage;
   readonly pack: RulePack;
+  readonly repository: string | null;
 }
 
 export interface TriagedUnit {
@@ -69,13 +65,14 @@ export async function triageUnits(
   loaded: readonly LoadedPr[],
   packFor: PackLoader,
 ): Promise<TriagedUnit[]> {
-  const partial = new Map(loaded.map((each) => [each.pr, each.partial]));
+  const byPr = new Map(loaded.map((each) => [each.pr, each]));
   const units: TriagedUnit[] = [];
-  for (const unit of groupUnits([...partial.keys()])) {
+  for (const unit of groupUnits([...byPr.keys()])) {
     const layers: TriagedLayer[] = [];
     for (const pr of layersOf(unit)) {
       const pack = await packFor(pr.ref);
-      layers.push({ pr, triage: triagePr(pr, partial.get(pr) ?? false, pack), pack });
+      const { partial = false, repository = null } = byPr.get(pr) ?? {};
+      layers.push({ pr, triage: triagePr(pr, partial, pack), pack, repository });
     }
     const depth = unitDepth(layers.map((layer) => layer.triage));
     units.push({ id: unitId(unit), unit, layers, depth });

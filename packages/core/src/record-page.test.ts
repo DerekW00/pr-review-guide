@@ -6,7 +6,7 @@ import { RecordEvent } from "./record.js";
 import { plainLine } from "./text.js";
 import { END_STATES } from "./types.js";
 
-const { base, closed, gap, overridden, selfMarked, shown, skipped } = fixtures;
+const { base, closed, gap, overridden, questionAsked, selfMarked, shown, skipped } = fixtures;
 
 function page(...events: object[]): string {
   return renderRecordPage(events.map((event) => RecordEvent.parse(event)));
@@ -71,6 +71,16 @@ describe("renderRecordPage", () => {
     expect(partLines(text)).toEqual([
       "- #7 ``` a``b<b>\uFFFDc` ``` lines 10-13: shown, no mark on 2026-12-22 at commit aaa111",
     ]);
+  });
+
+  it("lists a question apart from the marks, and has no section without one", () => {
+    const text = page(questionAsked);
+    expect(text).toContain(
+      "## Questions\n\n- Asked a model about #7 `src/retry.ts` lines 10-13 (scope file, turn 2) on 2026-12-22 at commit aaa111\n",
+    );
+    expect(text).not.toContain("no mark");
+    expect(page(selfMarked, questionAsked)).toContain(partLines(page(selfMarked))[0]);
+    expect(page(shown)).not.toContain("## Questions");
   });
 
   it("escapes the override reason", () => {

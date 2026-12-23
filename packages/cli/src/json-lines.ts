@@ -19,11 +19,25 @@ export async function readJsonLines<T>(path: string, what: string, parse: (value
   });
 }
 
-export async function appendJsonLines(path: string, values: readonly unknown[]): Promise<void> {
+const writing = new Map<string, Promise<void>>();
+
+export async function appendJsonLines(path: string, values: readonly unknown[], mode?: number): Promise<void> {
+  const append = () => appendOnce(path, values, mode);
+  const appended = (writing.get(path) ?? Promise.resolve()).then(append, append);
+  writing.set(path, appended);
+  try {
+    await appended;
+  } finally {
+    if (writing.get(path) === appended) writing.delete(path);
+  }
+}
+
+async function appendOnce(path: string, values: readonly unknown[], mode: number | undefined): Promise<void> {
   const lines = values.map((value) => `${JSON.stringify(value)}\n`).join("");
   await mkdir(dirname(path), { recursive: true });
-  const file = await open(path, "a+");
+  const file = await open(path, "a+", mode);
   try {
+    if (mode !== undefined) await file.chmod(mode);
     const { size } = await file.stat();
     const last = Buffer.from("\n");
     if (size > 0) await file.read(last, 0, 1, size - 1);

@@ -1,9 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { plainLine, type PrRef } from "@prg/core";
+import { Effort, plainLine, type PrRef } from "@prg/core";
 import { z } from "zod";
 import { isMissingFile, UserError } from "./errors.js";
+import { ModelRefusal } from "./model-failure.js";
+import { repeatedKeyIn } from "./repeated-key.js";
 import { studyFields } from "./study-settings.js";
 import { teachingFields } from "./teaching-settings.js";
 
@@ -19,7 +21,20 @@ const settingsShape = z.strictObject({
     )
     .default({}),
   ...teachingFields,
-  modelRoute: z.record(repoName, z.enum(["off", "agent"])).default({}),
+  modelRoute: z.record(repoName, z.enum(["off", "agent", "api"])).default({}),
+  model: z
+    .strictObject({
+      id: z
+        .string()
+        .regex(/^claude-[a-z0-9-]+$/)
+        .default("claude-opus-5-6"),
+      askEffort: Effort.default("low"),
+      guideEffort: Effort.default("medium"),
+      dailyTokens: z.int().min(0).max(50_000_000).default(1_000_000),
+      maxContextChars: z.int().min(20_000).max(2_000_000).default(240_000),
+      fallback: z.enum(["default", "off"]).default("default"),
+    })
+    .prefault({}),
   ...studyFields,
 });
 
@@ -44,6 +59,12 @@ export async function readSettings(configDir: string): Promise<Settings> {
     json = JSON.parse(source);
   } catch {
     throw new UserError(`settings file ${path} is not JSON`);
+  }
+  const repeated = repeatedKeyIn("modelRoute", source);
+  if (repeated !== null) {
+    throw new UserError(
+      plainLine(`settings file ${path} is not valid: modelRoute: the key "${repeated}" is there more than once`),
+    );
   }
   const result = settingsShape.safeParse(json);
   if (result.success) return result.data;
@@ -73,11 +94,44 @@ export function modelRouteFor({ modelRoute }: Settings, { owner, repo }: PrRef):
   const routes = Object.entries(modelRoute)
     .filter(([name]) => name.toLowerCase() === wanted)
     .map(([, route]) => route);
-  return routes.length > 0 && !routes.includes("off") ? "agent" : "off";
+  const [first = "off"] = routes;
+  if (routes.includes("off")) return "off";
+  return routes.every((route) => route === first) ? first : "agent";
 }
 
 export function modelRouteOff(configDir: string, { owner, repo }: PrRef): UserError {
   return new UserError(
     `the model route is off for ${owner}/${repo}. To use it, set "modelRoute": {"${owner}/${repo}": "agent"} in ${settingsPath(configDir)}`,
+  );
+}
+
+export class ApiRouteOff extends ModelRefusal {
+  constructor(configDir: string, { owner, repo }: PrRef) {
+    super(
+      "route_off",
+      `calls to the Claude API are off for ${owner}/${repo}. To allow them, set "modelRoute": {"${owner}/${repo}": "api"} in ${settingsPath(configDir)}`,
+    );
+  }
+}
+
+export async function apiSettings(configDir: string, ref: PrRef): Promise<Settings> {
+  const settings = await readSettings(configDir);
+  if (modelRouteFor(settings, ref) !== "api") throw new ApiRouteOff(configDir, ref);
+  return settings;
+}
+
+export function namesRepository({ owner, repo }: PrRef, repository: string | null): boolean {
+  return repository?.toLowerCase() === `${owner}/${repo}`.toLowerCase();
+}
+
+export function otherRepository(configDir: string, { owner, repo, number }: PrRef, repository: string | null): UserError {
+  const asked = `${owner}/${repo}`;
+  return new ModelRefusal(
+    "route_off",
+    repository === null
+      ? `GitHub did not name the repository of ${asked}#${number}, so the tool cannot tell which "modelRoute" decides.`
+      : plainLine(
+          `${asked} is now ${repository} on GitHub, and the route of ${repository} decides. Set it under "modelRoute" in ${settingsPath(configDir)}, then open ${repository}#${number}.`,
+        ),
   );
 }

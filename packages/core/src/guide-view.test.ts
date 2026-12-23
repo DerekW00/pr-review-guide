@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { modelTextOpen, withGuide } from "./guide-view.js";
-import type { StoredGuide } from "./guide.js";
+import { StoredGuide } from "./guide.js";
 import { RecordEvent, type PartKey } from "./record.js";
 import * as fixtures from "./record.fixtures.js";
 import type { Depth } from "./types.js";
@@ -50,6 +50,7 @@ describe("modelTextOpen", () => {
   it.each([
     ["unit_opened", fixtures.allEvents[0]!],
     ["stop_shown", fixtures.shown],
+    ["question_asked", fixtures.questionAsked],
     ["depth_overridden", fixtures.overridden],
     ["a mark on a part that is gone", { ...fixtures.selfMarked, ...gone }],
   ])("keeps a Deep unit closed after %s", (_, event) => {
@@ -109,6 +110,22 @@ describe("withGuide", () => {
       state: "open",
       stops: [{ cite: { pr: 7, path: present.path, side: "new", line: 10, text: "+new" } }],
     });
+  });
+
+  it("tells where an open guide came from, and nothing while it is closed", () => {
+    const origin = { route: "api", model: "claude-opus-5-6", at: "2026-12-23T10:00:00Z" } as const;
+    expect(withGuide(unit, { ...stored, origin }, []).guide).toMatchObject({ state: "open", origin });
+    expect(withGuide(unit, stored, []).guide).not.toHaveProperty("origin");
+    const deep: UnitView = { ...unit, depth: "Deep", ruleDepth: "Deep" };
+    const asked = [RecordEvent.parse(fixtures.questionAsked)];
+    expect(withGuide(deep, { ...stored, origin }, asked).guide).toEqual({ state: "closed" });
+  });
+
+  it("reads a stored guide with and without an origin", () => {
+    const origin = { route: "agent", model: null, at: "2026-12-23T10:00:00+01:00" };
+    expect(StoredGuide.parse(stored)).toEqual(stored);
+    expect(StoredGuide.parse({ ...stored, origin })).toEqual({ ...stored, origin });
+    expect(StoredGuide.safeParse({ ...stored, origin: { ...origin, route: "off" } }).success).toBe(false);
   });
 
   it.each<[string, Partial<StoredGuide>]>([

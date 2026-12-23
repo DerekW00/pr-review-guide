@@ -10,6 +10,11 @@ describe("wordingProblems", () => {
     ["Approved.", VERDICT],
     ["LGTM", VERDICT],
     ["safe  to\nmerge", VERDICT],
+    ["This is _approved_.", VERDICT],
+    ["__LGTM__", VERDICT],
+    ["app**rove**d", VERDICT],
+    ["`safe` * to ~merge~", VERDICT],
+    ["**70**% risk", PERCENTAGE],
     ["70% risk", PERCENTAGE],
     ["70 percent", PERCENTAGE],
     ["The author wanted speed", AUTHOR],
@@ -20,7 +25,7 @@ describe("wordingProblems", () => {
     expect(wordingProblems(text)).toEqual([message]);
   });
 
-  it.each(["This call is thread-safe", "The author field is new", "Reads the key before it signs"])(
+  it.each(["This call is thread-safe", "The author field is new", "Reads the key before it signs", "Sets is_approved"])(
     "gives none for %j",
     (text) => {
       expect(wordingProblems(text)).toEqual([]);

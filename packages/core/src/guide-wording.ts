@@ -11,7 +11,17 @@ const REFUSED: readonly (readonly [string, readonly RegExp[]])[] = [
   ],
 ];
 
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ");
+}
+
+export function plainWords(text: string): string {
+  return oneLine(text.replace(/[*_`~]/g, ""));
+}
+
 export function wordingProblems(text: string): string[] {
-  const line = text.replace(/\s+/g, " ");
-  return REFUSED.filter(([, patterns]) => patterns.some((pattern) => pattern.test(line))).map(([message]) => message);
+  const lines = [oneLine(text), plainWords(text)];
+  return REFUSED.filter(([, patterns]) => patterns.some((pattern) => lines.some((line) => pattern.test(line)))).map(
+    ([message]) => message,
+  );
 }

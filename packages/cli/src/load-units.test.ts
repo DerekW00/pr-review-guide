@@ -81,7 +81,7 @@ describe("triagePr", () => {
 describe("triageUnits", () => {
   it("gives one unit for a stack, bottom layer first, at the deepest depth", async () => {
     const packFor = packLoader(await readBasePack(), join(tmpdir(), "prg-no-config"));
-    const loaded = ["stack-top", "stack-bottom-auth"].map((name) => ({ pr: fixture(name), partial: false }));
+    const loaded = ["stack-top", "stack-bottom-auth"].map((name) => ({ pr: fixture(name), partial: false, repository: "better-auth/better-auth" }));
     const units = await triageUnits(loaded, packFor);
     expect(units).toHaveLength(1);
     expect(units[0]).toMatchObject({ id: "better-auth/better-auth#13094", depth: "Deep" });

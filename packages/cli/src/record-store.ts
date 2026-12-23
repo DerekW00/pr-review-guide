@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { RecordEvent, refKey, type PrRef } from "@prg/core";
 import { isMissingFile, UserError } from "./errors.js";
 import { appendJsonLines, readJsonLines } from "./json-lines.js";
+import { USAGE_FILE } from "./model-usage.js";
 
 export interface RecordFile {
   readonly path: string;
@@ -25,7 +26,7 @@ export async function readRecords(dir: string): Promise<RecordFile[]> {
     throw new UserError(`cannot read record folder ${dir}`);
   }
   const records: RecordFile[] = [];
-  for (const name of names.filter((each) => each.endsWith(".jsonl")).sort()) {
+  for (const name of names.filter((each) => each.endsWith(".jsonl") && each !== USAGE_FILE).sort()) {
     const record = await readRecord(join(dir, name));
     if (record) records.push(record);
   }

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   cardsView,
   checkClose,
@@ -6,27 +7,35 @@ import {
   isCardEvent,
   layersOf,
   matchedEvents,
+  modelSourceChars,
+  modelTextOpen,
   offerEvents,
   plainLine,
   planDay,
   END_STATE_LABELS,
+  groupUnits,
   guideSource,
   refKey,
   renderRecordPage,
   stepEvents,
   unitTimeBand,
   withGuide,
+  type AskScope,
   type CardAction,
   type CardSituation,
+  type CardsView,
   type GuideSource,
   type GuideStopView,
+  type GuideView,
   type HunkView,
   type LayerView,
+  type ModelView,
   type PartKey,
   type PrRef,
   type QueueItem,
   type QueueView,
   type RecordEvent,
+  type StoredGuide,
   type StoredGuideRead,
   type UnitAction,
   type UnitView,
@@ -34,17 +43,28 @@ import {
 import { CARDS_DIR } from "./card-store.js";
 import { localIso } from "./clock.js";
 import { UserError } from "./errors.js";
-import { GhError, listMyPrs, loadHeadSha, loadPr, loadThreads, type Runner } from "./gh.js";
-import { readGuide } from "./guide-store.js";
-import { loadPrs, triageUnits, type TriagedUnit } from "./load-units.js";
+import { GhError, listMyPrs, loadPr, loadStanding, loadThreads, type PrStanding, type Runner } from "./gh.js";
+import { readGuide, writeGuide } from "./guide-store.js";
+import { loadPrs, triageUnits, type TriagedLayer, type TriagedUnit } from "./load-units.js";
+import { modelHost } from "./model-client.js";
+import { ModelFailure, ModelRefusal } from "./model-failure.js";
+import { usageToday } from "./model-usage.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
-import { modelRouteFor, modelRouteOff, noRecordLocation, readSettings, recordDirFor } from "./settings.js";
+import {
+  modelRouteFor,
+  modelRouteOff,
+  namesRepository,
+  noRecordLocation,
+  otherRepository,
+  readSettings,
+  recordDirFor,
+} from "./settings.js";
 import { createCardDesk } from "./unit-cards.js";
 import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
 
 const QUEUE_PRS = 100;
-const PART_CHANGED = "This part changed on GitHub. Reload the page.";
+export const PART_CHANGED = "This part changed on GitHub. Reload the page.";
 const ALREADY_MARKED = "One of these hunks already has a mark, so none was changed. Reload the page.";
 const STEP_REFUSED = "This card cannot take that step now. Reload the page.";
 const NO_MODEL_ORDER = "The model order is not available. Reload the page.";
@@ -56,6 +76,26 @@ export interface WorkbenchOptions {
   readonly cardsDir?: string;
 }
 
+export interface AskMoment {
+  readonly gateOpen: boolean;
+  readonly cards: CardsView | null;
+}
+
+export interface AskedTurn {
+  readonly scope: AskScope;
+  readonly turn: number;
+}
+
+export interface ModelUnit {
+  readonly ref: PrRef;
+  readonly version: string;
+  readonly source: GuideSource;
+  readonly guide: GuideView | undefined;
+  confirm(): Promise<void>;
+  asked<T extends AskedTurn>(part: PartKey, prepare: (moment: AskMoment) => T): Promise<T>;
+  storeGuide(guide: StoredGuide, signal: AbortSignal): Promise<void>;
+}
+
 export interface Workbench {
   queue(): Promise<QueueView>;
   unit(ref: PrRef): Promise<UnitView>;
@@ -63,11 +103,18 @@ export interface Workbench {
   cardAct(ref: PrRef, action: CardAction): Promise<UnitView>;
   recordPage(ref: PrRef): Promise<string>;
   guideSource(ref: PrRef): Promise<GuideSource>;
+  modelUnit(ref: PrRef): Promise<ModelUnit>;
 }
 
 interface LoadedUnit {
   readonly triaged: TriagedUnit;
   readonly threads: readonly LayerThreads[];
+  readonly listed: ReadonlySet<string>;
+}
+
+interface ModelSide {
+  readonly guide: StoredGuideRead;
+  readonly model: ModelView | null;
 }
 
 type RecordReader = (dir: string) => Promise<readonly RecordFile[]>;
@@ -83,6 +130,15 @@ function recordReader(): RecordReader {
 
 function refsOf({ unit }: TriagedUnit): PrRef[] {
   return layersOf(unit).map((pr) => pr.ref);
+}
+
+function standingOf({ pr, repository }: TriagedLayer): PrStanding {
+  const { headSha, baseBranch, state } = pr;
+  return { repository, headSha, baseBranch, state };
+}
+
+function versionOf({ id, layers }: TriagedUnit): string {
+  return JSON.stringify([id, layers.map((layer) => [layer.pr.ref.number, standingOf(layer)])]);
 }
 
 function recordOf(records: readonly RecordFile[], dir: string, triaged: TriagedUnit) {
@@ -111,6 +167,18 @@ function candidate(
     createdAt: prs.map((pr) => pr.createdAt).reduce((oldest, each) => (each < oldest ? each : oldest)),
     prs: prs.map(({ ref, title }) => ({ ref, title })),
   };
+}
+
+function hunksOf(view: UnitView): HunkView[] {
+  return view.layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
+}
+
+function sourceOf({ id, depth, layers }: TriagedUnit): GuideSource {
+  return guideSource(
+    id,
+    depth,
+    layers.map(({ pr, triage }) => ({ pr, hits: triage.hits, notChecked: triage.notChecked })),
+  );
 }
 
 function samePart(a: PartKey, b: PartKey): boolean {
@@ -203,6 +271,8 @@ function newEvents(
   const prs = view.layers.map((layer) => layer.ref.number);
   const commit = view.layers.at(-1)?.commit ?? "";
   switch (action.action) {
+    case "refresh":
+      return [];
     case "opened": {
       const opened = events.some(
         (event) => event.type === "unit_opened" && event.commit === commit && samePrs(event.prs, prs),
@@ -240,8 +310,7 @@ function newEvents(
       const parts = currentParts(triaged);
       const check = checkClose(events, parts, action.endState);
       if (!check.ok) {
-        const hunks = view.layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
-        const open = hunks
+        const open = hunksOf(view)
           .filter((hunk) => check.open.some((part) => samePart(part, hunk.part)))
           .map((hunk) => plainLine(`${hunk.part.path}:${hunk.newRange.start}`));
         throw new UserError(
@@ -278,16 +347,46 @@ export function createWorkbench({
     }
   }
 
-  async function storedGuide(ref: PrRef, unit: string): Promise<StoredGuideRead> {
-    return modelRouteFor(await readSettings(configDir), ref) === "agent" ? readGuide(configDir, unit) : null;
+  async function modelSide(ref: PrRef, triaged: TriagedUnit): Promise<ModelSide> {
+    const settings = await readSettings(configDir);
+    const route = modelRouteFor(settings, ref);
+    if (route === "off") return { guide: null, model: null };
+    const guide = await readGuide(configDir, triaged.id);
+    const source = sourceOf(triaged);
+    const named = triaged.layers.every(({ pr, repository }) => namesRepository(pr.ref, repository));
+    if (route !== "api" || !named || source.hunks.length === 0) return { guide, model: null };
+    const { id, askEffort, guideEffort, maxContextChars, dailyTokens } = settings.model;
+    const host = await modelHost();
+    return {
+      guide,
+      model: {
+        model: id,
+        askEffort,
+        guideEffort,
+        hunks: source.hunks.length,
+        chars: modelSourceChars(source, "all"),
+        maxContextChars,
+        today: await usageToday(configDir, dailyTokens, now()),
+        ...(host === null ? {} : { host }),
+      },
+    };
   }
 
   function guidedView(
     { triaged, threads }: LoadedUnit,
-    stored: StoredGuideRead,
+    { guide, model }: ModelSide,
     history: readonly RecordEvent[],
   ): UnitView {
-    return withGuide(buildUnitView(triaged, threads, history), stored, unitEvents(triaged, history));
+    const view = withGuide(buildUnitView(triaged, threads, history), guide, unitEvents(triaged, history));
+    return model ? { ...view, model } : view;
+  }
+
+  function sentSource({ triaged }: LoadedUnit): GuideSource {
+    const other = triaged.layers.find(({ pr, repository }) => !namesRepository(pr.ref, repository));
+    if (other) throw otherRepository(configDir, other.pr.ref, other.repository);
+    const source = sourceOf(triaged);
+    if (source.hunks.length === 0) throw new UserError(`${triaged.id} has no hunk to guide`);
+    return source;
   }
 
   function hold(loaded: LoadedUnit): void {
@@ -305,7 +404,8 @@ export function createWorkbench({
     const fresh = await Promise.all(members.map((member) => loadPr(run, member)));
     const triaged = (await triageUnits(fresh, packFor)).find(holdsRef);
     if (!triaged) throw new Error(`no unit holds ${wanted}`);
-    return { triaged, threads: await Promise.all(refsOf(triaged).map(threadsOf)) };
+    const threads = await Promise.all(refsOf(triaged).map(threadsOf));
+    return { triaged, threads, listed: new Set(refs.map(refKey)) };
   }
 
   async function current(ref: PrRef): Promise<LoadedUnit> {
@@ -313,9 +413,45 @@ export function createWorkbench({
   }
 
   async function movedSince({ triaged }: LoadedUnit, wanted: (pr: number) => boolean): Promise<boolean> {
-    const checked = layersOf(triaged.unit).filter((pr) => wanted(pr.ref.number));
-    const heads = await Promise.all(checked.map((pr) => loadHeadSha(run, pr.ref)));
-    return checked.some((pr, index) => heads[index] !== pr.headSha);
+    const checked = triaged.layers.filter(({ pr }) => wanted(pr.ref.number));
+    const now = await Promise.all(checked.map(({ pr }) => loadStanding(run, pr.ref)));
+    return checked.some(
+      ({ pr, repository }, index) => now[index]?.headSha !== pr.headSha || now[index]?.repository !== repository,
+    );
+  }
+
+  async function joined({ triaged, listed }: LoadedUnit): Promise<boolean> {
+    const members = layersOf(triaged.unit);
+    const [bottom] = members;
+    if (!bottom) return false;
+    const inRepo = (ref: PrRef) => refKey({ ...ref, number: 0 }) === refKey({ ...bottom.ref, number: 0 });
+    const { refs } = await listMyPrs(run, QUEUE_PRS, "open");
+    const added = refs.filter((ref) => inRepo(ref) && !listed.has(refKey(ref)));
+    if (added.length === 0) return false;
+    const { loaded } = await loadPrs(run, added);
+    const units = groupUnits([...members, ...loaded.map(({ pr }) => pr)]);
+    return !units.some((unit) => isDeepStrictEqual(layersOf(unit), members));
+  }
+
+  async function stands(loaded: LoadedUnit): Promise<boolean> {
+    const { layers } = loaded.triaged;
+    const [grown, ...now] = await Promise.all([
+      joined(loaded),
+      ...layers.map(({ pr }) => loadStanding(run, pr.ref)),
+    ]);
+    return !grown && isDeepStrictEqual(now, layers.map(standingOf));
+  }
+
+  async function confirm(loaded: LoadedUnit): Promise<void> {
+    if (!(await stands(loaded))) throw new ModelFailure("moved");
+  }
+
+  async function standing(ref: PrRef, tries: readonly ((ref: PrRef) => Promise<LoadedUnit>)[]): Promise<LoadedUnit> {
+    for (const read of tries) {
+      const loaded = await read(ref);
+      if (await stands(loaded)) return loaded;
+    }
+    throw new ModelRefusal("moved", new ModelFailure("moved").view().error);
   }
 
   async function pushedSince(loaded: LoadedUnit, action: UnitAction): Promise<boolean> {
@@ -337,11 +473,11 @@ export function createWorkbench({
 
   async function viewOf(
     loaded: LoadedUnit,
-    stored: StoredGuideRead,
+    side: ModelSide,
     history: readonly RecordEvent[],
     dir: string,
   ): Promise<UnitView> {
-    const view = guidedView(loaded, stored, history);
+    const view = guidedView(loaded, side, history);
     return withCards(view, await desk.at(loaded.triaged, view.depth, dir));
   }
 
@@ -351,8 +487,8 @@ export function createWorkbench({
     if (await pushedSince(loaded, action)) loaded = await load(ref);
     const { triaged } = loaded;
     const { path, unit, history } = recordOf(await readRecords(dir), dir, triaged);
-    const stored = await storedGuide(ref, triaged.id);
-    const view = guidedView(loaded, stored, history);
+    const side = await modelSide(ref, triaged);
+    const view = guidedView(loaded, side, history);
     const at = localIso(now());
     const added = newEvents(action, triaged, unit, view, unitEvents(triaged, history), at);
     const parts = partsShown(action, view);
@@ -362,11 +498,11 @@ export function createWorkbench({
       else if (situation) added.push(...offerEvents(situation, parts, at));
     }
     hold(loaded);
-    if (added.length === 0) return viewOf(loaded, stored, history, dir);
+    if (added.length === 0) return viewOf(loaded, side, history, dir);
     await appendEvents(path, added);
     const after = [...history, ...added];
     if (action.action === "close") await writeRecordPage(path, renderRecordPage(after));
-    return viewOf(loaded, stored, after, dir);
+    return viewOf(loaded, side, after, dir);
   }
 
   async function applyCard(ref: PrRef, action: CardAction): Promise<UnitView> {
@@ -386,9 +522,9 @@ export function createWorkbench({
     }
     const step = situation ? stepEvents(situation, action, localIso(now())) : null;
     if (!step?.ok) throw new UserError(STEP_REFUSED);
+    const side = await modelSide(ref, loaded.triaged);
     if (step.events.length > 0) await appendEvents(record.path, step.events);
-    const stored = await storedGuide(ref, loaded.triaged.id);
-    return viewOf(loaded, stored, [...record.history, ...step.events], dir);
+    return viewOf(loaded, side, [...record.history, ...step.events], dir);
   }
 
   function inTurn<T>(turn: () => Promise<T>): Promise<T> {
@@ -429,7 +565,7 @@ export function createWorkbench({
       hold(loaded);
       const { triaged } = loaded;
       const { history } = recordOf(await readRecords(dir), dir, triaged);
-      return viewOf(loaded, await storedGuide(ref, triaged.id), history, dir);
+      return viewOf(loaded, await modelSide(ref, triaged), history, dir);
     },
 
     act(ref, action) {
@@ -448,11 +584,46 @@ export function createWorkbench({
 
     async guideSource(ref) {
       if (modelRouteFor(await readSettings(configDir), ref) === "off") throw modelRouteOff(configDir, ref);
-      const { triaged } = await load(ref);
-      const layers = triaged.layers.map(({ pr, triage }) => ({ pr, hits: triage.hits, notChecked: triage.notChecked }));
-      const source = guideSource(triaged.id, triaged.depth, layers);
-      if (source.hunks.length === 0) throw new UserError(`${triaged.id} has no hunk to guide`);
-      return source;
+      return sentSource(await standing(ref, [load, load]));
+    },
+
+    async modelUnit(ref) {
+      const dir = await recordDirOf(ref);
+      const loaded = await standing(ref, [current, load, load]);
+      hold(loaded);
+      const { triaged, threads } = loaded;
+      const source = sentSource(loaded);
+      const { history } = recordOf(await readRecords(dir), dir, triaged);
+      return {
+        ref: refsOf(triaged)[0] ?? ref,
+        version: versionOf(triaged),
+        source,
+        guide: guidedView(loaded, await modelSide(ref, triaged), history).guide,
+        confirm: () => confirm(loaded),
+        asked: (part, prepare) =>
+          inTurn(async () => {
+            const { path, unit, history } = recordOf(await readRecords(dir), dir, triaged);
+            const view = buildUnitView(triaged, threads, history);
+            const { depth, ruleDepth } = view;
+            const events = unitEvents(triaged, history);
+            const situation = await desk.at(triaged, depth, dir);
+            const turn = prepare({
+              gateOpen: modelTextOpen({ depth, ruleDepth, events, parts: currentParts(triaged) }),
+              cards: situation && cardsView(situation),
+            });
+            const { layer, hunk } = hunkAt(view, part);
+            const place = { ...hunk.part, commit: layer.commit, range: hunk.newRange };
+            await appendEvents(path, [
+              { type: "question_asked", at: localIso(now()), unit, ...place, scope: turn.scope, turn: turn.turn },
+            ]);
+            return turn;
+          }),
+        storeGuide: (guide, signal) =>
+          inTurn(async () => {
+            await confirm(loaded);
+            await writeGuide(configDir, guide, signal);
+          }),
+      };
     },
   };
 }

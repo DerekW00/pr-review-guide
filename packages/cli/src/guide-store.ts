@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { StoredGuide, type StoredGuideRead } from "@prg/core";
 import { parseRef } from "./args.js";
@@ -20,11 +20,12 @@ export async function readGuide(configDir: string, unit: string): Promise<Stored
   }
 }
 
-export async function writeGuide(configDir: string, guide: StoredGuide): Promise<void> {
+export async function writeGuide(configDir: string, guide: StoredGuide, signal?: AbortSignal): Promise<void> {
   const path = guidePath(configDir, guide.unit);
   const content = `${JSON.stringify(StoredGuide.parse(guide), null, 2)}\n`;
   const draft = `${path}.${process.pid}.tmp`;
   await mkdir(dirname(path), { recursive: true });
   await writeFile(draft, content);
-  await rename(draft, path);
+  if (signal?.aborted) await rm(draft);
+  else await rename(draft, path);
 }

@@ -1,3 +1,4 @@
+import type { ModelView } from "./model.js";
 import type { CardsView } from "./card-views.js";
 import type { DayCandidate } from "./day.js";
 import type { GuideView } from "./guide-view.js";
@@ -64,4 +65,5 @@ export interface UnitView {
   readonly endState: EndState | null;
   readonly cards?: CardsView;
   readonly guide?: GuideView;
+  readonly model?: ModelView;
 }

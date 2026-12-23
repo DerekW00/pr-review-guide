@@ -83,6 +83,19 @@ This route is off. You turn it on for each repository with `modelRoute`. Then yo
 
 The import checks that the guide places each change once and that each cited line exists. The page labels this text "Written by a model". On a Deep or Critical unit, the guide stays closed until you answer or skip a written prompt, or mark a part. A guide can raise a depth with a cited line. It cannot lower one.
 
+## Live questions and live guide (optional)
+
+With the route `api`, the tool calls the Claude API itself. You can ask a question about a hunk, its file or the whole unit, and the answer comes while the model writes it. You can also let the tool write the guide. This route is off.
+
+1. Turn it on for one repository: set `"modelRoute": { "<owner>/<repo>": "api" }`. See "Settings".
+2. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`, and start `prg` again. The tool never reads or stores the key.
+
+- What is sent: the changed code of the hunk, the file or the unit that you ask about, the file paths, commit ids and line numbers, the rule hits, and your question. The paths and line ranges of the other hunks go too. So do the earlier turns of the same thread, and the text of a question that the tool has asked you and that is still open. A guide sends the whole unit. The first line of an answer says how much was sent.
+- On a Deep or Critical unit, a question covers at most one file until you answer or skip a written prompt, or mark a part.
+- The model gives no verdict. The tool removes a sentence that holds one, and it marks a cited line that was not sent.
+- What is kept: the record gets one event for each question, with the place, the scope and the turn. It holds no question and no answer. A thread is only in the memory of `prg`. It ends after 8 answers, after 30 minutes without a question, when the pull request changes, or when you stop `prg`. A guide that passes the check is stored in the config folder, like an imported one.
+- Daily limit: `model.dailyTokens` counts all tokens that the API reports. One question and one guide can run at the same time. The tool does not cut a running call, so one call can pass the limit. If a question and a guide start together, they can pass it by one more call.
+
 ## Settings
 
 The settings file is `~/.config/prg/settings.json`. It is optional, but the tool needs `recordDirs` to open a unit.
@@ -98,16 +111,40 @@ The settings file is `~/.config/prg/settings.json`. It is optional, but the tool
 }
 ```
 
+To let the tool call the Claude API for one repository:
+
+```json
+{
+  "recordDirs": { "better-auth/better-auth": "~/pr-records/better-auth" },
+  "modelRoute": { "better-auth/better-auth": "api" },
+  "model": { "id": "claude-opus-5-6", "askEffort": "low", "guideEffort": "medium", "dailyTokens": 200000 }
+}
+```
+
 - `preset` is `ship` (no teaching), `learn` (default) or `study` (more prompts).
 - Six cards are active from the start. `activeCards` adds others.
 - `port` sets a fixed port for the local page. Use it when you reach the page through an SSH tunnel. Without it, the system picks a free port.
-- The tool refuses a key that it does not know.
+- `modelRoute` has one value for each repository. The default is `off`.
+  - `off`: no model text.
+  - `agent`: you can export a unit and import a guide that your own agent wrote. The tool makes no call.
+  - `api`: the same as `agent`, and the tool may send changed code of this repository to the Claude API.
+  - The case of the name does not matter. If two entries name the same repository, one `off` turns it off. If they differ in another way, the value is `agent`. The tool refuses a settings file that has exactly the same key twice in `modelRoute`.
+  - If GitHub has renamed or moved the repository, the entry of the old name does not count. The tool tells you the new name.
+- `model` is only for the `api` route. All its fields are optional.
+  - `id`: the model. The default is `claude-opus-5-6`. This model needs 30-day data retention. If your organization has zero data retention, use `claude-opus-5-5`.
+  - `askEffort` (default `low`) and `guideEffort` (default `medium`): `low`, `medium`, `high`, `xhigh` or `max`.
+  - `dailyTokens`: the limit for one local day, default 1,000,000. The tool checks it before each call. `0` blocks all calls.
+  - `maxContextChars`: the most characters of code in one call, default 240,000.
+  - `fallback`: with `default`, the API can use another model when this one declines. `off` stops that.
+- The settings file holds no API key, and the tool refuses one there. The Anthropic SDK finds the key itself: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. The SDK also follows its other variables, for example `ANTHROPIC_BASE_URL`, which changes where the code goes. The tool shows the host when it is not `api.anthropic.com`, and it refuses `http` except on this machine.
+- The tool refuses a setting that it does not know.
 - You can add private rules in `~/.config/prg/rules/<owner>__<repo>.json`.
 
 ## Where your data is
 
 - Records: in the folder that `recordDirs` names. Each unit has an event file and a Markdown page.
 - Study log, stored guides and private rules: in the config folder.
+- `model-usage.jsonl` in the config folder: the time and the token counts of each API call, and nothing else.
 
 The tool stores no code text. A record holds file paths, commit ids, hashes, line numbers, card ids and your own words. The tool reads code from GitHub again when it shows it.
 
@@ -117,7 +154,9 @@ The output of `guide export` does contain code. So can the file that your agent 
 
 - The tool reads from GitHub through `gh`, with GET requests only.
 - The local page listens on `127.0.0.1` and needs a token.
-- The tool calls no model. `guide export` runs only when you run it or ask your agent to run it. If an agent reads the output, the agent sends it to its model provider. Check your employer's rules before you use this on work code.
+- The tool calls a model only for a repository that you set to `api`, and only when you ask a question or ask for a guide. Then the changed code, the file paths, the rule hits and your questions go to the Claude API, or to the host that the Anthropic SDK is set to.
+- With `off` and `agent`, the tool calls no model. `guide export` runs only when you run it or ask your agent to run it. If an agent reads the output, the agent sends it to its model provider.
+- Check your employer's rules before you use `agent` or `api` on work code.
 
 ## State of the project
 

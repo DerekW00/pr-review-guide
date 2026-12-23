@@ -73,24 +73,32 @@ export function guideSource(
   };
 }
 
-export function renderGuideExport({ unit, commits, depth, hits, notChecked, hunks }: GuideSource): string {
-  const document = {
+export function hunkPlace({ id, pr, hunk: { path, oldRange, newRange } }: GuideHunk) {
+  return { id, pr, path, oldRange, newRange };
+}
+
+export function exportHunk(each: GuideHunk) {
+  return { ...hunkPlace(each), lines: each.lines.map(({ line, text }) => ({ line, text })) };
+}
+
+export function exportSource({ unit, commits, depth, hits, notChecked, hunks }: GuideSource) {
+  return {
     unit,
     commits: commits.map(({ pr, commit }) => ({ pr, commit })),
     depth,
     hits: hits.map(({ pr, area, label, path, line, side, reason }) => ({ pr, area, label, path, line, side, reason })),
     notChecked: notChecked.map(({ pr, text }) => ({ pr, text })),
-    hunks: hunks.map(({ id, pr, hunk: { path, oldRange, newRange }, lines }) => ({
-      id,
-      pr,
-      path,
-      oldRange,
-      newRange,
-      lines: lines.map(({ line, text }) => ({ line, text })),
-    })),
+    hunks: hunks.map(exportHunk),
   };
-  return showBidi(JSON.stringify(document, null, 2)).replace(
-    /[\u007f-\u009f]/g,
+}
+
+export function safeJson(document: object, indent?: number): string {
+  return showBidi(JSON.stringify(document, null, indent)).replace(
+    /[\u007f-\u009f\u2028\u2029]/g,
     (control) => `\\u${control.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
+}
+
+export function renderGuideExport(source: GuideSource): string {
+  return safeJson(exportSource(source), 2);
 }

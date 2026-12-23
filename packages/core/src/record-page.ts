@@ -1,8 +1,8 @@
 import { END_STATE_LABELS } from "./labels.js";
-import { isCardEvent, type CardEvent, type RecordEvent } from "./record.js";
+import { isCardEvent, type CardEvent, type QuestionAsked, type RecordEvent } from "./record.js";
 import { plainLine } from "./text.js";
 
-type PartEvent = Extract<Exclude<RecordEvent, CardEvent>, { contentHash: string }>;
+type PartEvent = Extract<Exclude<RecordEvent, CardEvent | QuestionAsked>, { contentHash: string }>;
 
 function escaped(text: string): string {
   return plainLine(text).replace(/[\\`*_{}[\]()<>#+\-.!|~&]/g, "\\$&");
@@ -36,6 +36,10 @@ function markWord(event: PartEvent): string | null {
   }
 }
 
+function linesText({ start, count }: PartEvent["range"]): string {
+  return `lines ${start}-${start + Math.max(count - 1, 0)}`;
+}
+
 function partLine(events: readonly [PartEvent, ...PartEvent[]]): string {
   const marked = events.filter((event) => markWord(event) !== null);
   const latest = marked.at(-1) ?? events.at(-1) ?? events[0];
@@ -46,8 +50,12 @@ function partLine(events: readonly [PartEvent, ...PartEvent[]]): string {
         .filter((entry, index, all) => entry !== all[index - 1])
         .join("; ")
     : `shown, no mark ${when(latest)}`;
-  const end = range.start + Math.max(range.count - 1, 0);
-  return `- #${pr} ${codeSpan(path)} lines ${range.start}-${end}: ${history}`;
+  return `- #${pr} ${codeSpan(path)} ${linesText(range)}: ${history}`;
+}
+
+function questionLine(event: QuestionAsked): string {
+  const { pr, path, range, scope, turn } = event;
+  return `- Asked a model about #${pr} ${codeSpan(path)} ${linesText(range)} (scope ${scope}, turn ${turn}) ${when(event)}`;
 }
 
 function promptSubject(event: Extract<CardEvent, { prompt: "area" | "card" }>): string {
@@ -87,7 +95,7 @@ function cardLine(event: CardEvent): string {
   }
 }
 
-function unitLine(event: Exclude<RecordEvent, PartEvent | CardEvent>): string {
+function unitLine(event: Exclude<RecordEvent, PartEvent | CardEvent | QuestionAsked>): string {
   switch (event.type) {
     case "unit_opened":
       return `- Opened ${when(event)}`;
@@ -103,13 +111,22 @@ function cardSection(events: readonly CardEvent[]): string[] {
   return ["## Cards", "", ...events.map(cardLine), ""];
 }
 
+function questionSection(events: readonly QuestionAsked[]): string[] {
+  return events.length === 0 ? [] : ["## Questions", "", ...events.map(questionLine), ""];
+}
+
 export function renderRecordPage(events: readonly RecordEvent[]): string {
   const history: string[] = [];
   const parts = new Map<string, [PartEvent, ...PartEvent[]]>();
   const cards: CardEvent[] = [];
+  const questions: QuestionAsked[] = [];
   for (const event of events) {
     if (isCardEvent(event)) {
       cards.push(event);
+      continue;
+    }
+    if (event.type === "question_asked") {
+      questions.push(event);
       continue;
     }
     if (!("contentHash" in event)) {
@@ -133,6 +150,7 @@ export function renderRecordPage(events: readonly RecordEvent[]): string {
     "",
     ...[...parts.values()].map(partLine),
     "",
+    ...questionSection(questions),
     ...cardSection(cards),
   ].join("\n");
 }
