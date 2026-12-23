@@ -157,6 +157,7 @@ pre {
   background: var(--background);
 }
 
+main > a,
 main > button {
   align-self: flex-start;
 }
