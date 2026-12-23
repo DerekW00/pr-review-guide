@@ -1,9 +1,12 @@
 import { execFile } from "node:child_process";
 import {
+  hunkTexts,
+  parseFile,
   parseSections,
   type ChangedFile,
   type FileStatus,
   type HitSide,
+  type HunkKey,
   type PrInfo,
   type PrRef,
   type PrState,
@@ -259,6 +262,42 @@ async function getAllPages<T>(run: Runner, path: string, schema: z.ZodType<T[]>)
 export async function loadHeadSha(run: Runner, ref: PrRef): Promise<string> {
   const pull = await get(run, pullPath(ref), pullSchema);
   return pull.head.sha;
+}
+
+const COMMIT_SHA = /^[0-9a-f]{7,64}$/;
+const NO_SUCH_COMMIT = /HTTP (?:404|422)/;
+
+const baseShaSchema = z.object({ base: z.object({ sha: z.string() }) });
+const compareSchema = z.object({ files: filesSchema });
+
+function textOfHunk(file: ChangedFile, part: HunkKey): string | undefined {
+  const index = parseFile(file).findIndex(
+    (hunk) =>
+      hunk.path === part.path &&
+      hunk.contentHash === part.contentHash &&
+      hunk.occurrence === part.occurrence,
+  );
+  return hunkTexts(file)[index];
+}
+
+export async function loadHunkAt(
+  run: Runner,
+  ref: PrRef,
+  commit: string,
+  part: HunkKey,
+): Promise<string | null> {
+  if (!COMMIT_SHA.test(commit)) return null;
+  try {
+    const { base } = await get(run, pullPath(ref), baseShaSchema);
+    const path = `repos/${ref.owner}/${ref.repo}/compare/${base.sha}...${commit}`;
+    const { files } = await get(run, path, compareSchema);
+    return files.map((file) => textOfHunk(toChangedFile(file), part)).find((text) => text !== undefined) ?? null;
+  } catch (error) {
+    if (error instanceof GhError && error.kind === "other" && NO_SUCH_COMMIT.test(error.message)) {
+      return null;
+    }
+    throw error;
+  }
 }
 
 export async function loadThreads(run: Runner, ref: PrRef): Promise<ReviewThread[]> {
