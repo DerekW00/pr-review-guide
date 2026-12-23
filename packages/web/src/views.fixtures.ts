@@ -1,4 +1,4 @@
-import type { ContentHash, QueueView, UnitView } from "@prg/core";
+import type { ContentHash, HunkView, LayerView, QueueView, ReviewThread, UnitView } from "@prg/core";
 
 export const queueView: QueueView = {
   dailyMinutes: 60,
@@ -62,5 +62,93 @@ export const unitView: UnitView = {
     },
   ],
   openHunks: 1,
+  endState: null,
+};
+
+function hunk(pr: number, path: string, hash: string, text: string, threads: readonly ReviewThread[] = []): HunkView {
+  return {
+    part: { pr, path, contentHash: hash as ContentHash, occurrence: 0 },
+    oldRange: { start: 12, count: 1 },
+    newRange: { start: 12, count: 1 },
+    text,
+    status: "open",
+    threads,
+  };
+}
+
+export function thread(path: string, author: string, body: string): ReviewThread {
+  return {
+    path,
+    line: 12,
+    side: "new",
+    outdated: false,
+    comments: [{ author, body, createdAt: "2026-12-21T10:00:00Z" }],
+  };
+}
+
+const bottomLayer: LayerView = {
+  ref: { owner: "octo", repo: "widgets", number: 7 },
+  title: "Rotate session keys",
+  commit: "0123456789abcdef0123456789abcdef01234567",
+  depth: "Critical",
+  timeBand: { lowMinutes: 20, highMinutes: 45 },
+  hits: [
+    { area: "auth", label: "Confirmed", path: "src/session.ts", line: 12, side: "new", ruleId: "a", reason: "session lifetime" },
+    { area: "money", label: "Likely", path: "src/price.ts", line: 3, side: "old", ruleId: "b", reason: "price removed" },
+    { area: "ci", label: "Possible", path: ".github/ci.yml", line: 0, side: "file", ruleId: "c", reason: "workflow file" },
+  ],
+  logicLines: 61,
+  sizeDecides: false,
+  notChecked: [
+    "img/logo.png: no patch text from GitHub (binary, too large, or a rename with no change)",
+    "review threads: could not be read from GitHub",
+  ],
+  stops: [
+    {
+      id: "auth",
+      title: "auth",
+      hunks: [
+        hunk(7, "src/session.ts", "1111111111111111", "@@ -12 +12 @@\n-const ttl = 60;\n+const ttl = 30;", [
+          thread("src/session.ts", "mona", "Why shorter?"),
+        ]),
+      ],
+    },
+    {
+      id: "not-placed",
+      title: "Not placed by a rule",
+      hunks: [hunk(7, "src/util.ts", "2222222222222222", "@@ -12 +12 @@\n-old\n+new")],
+    },
+  ],
+  otherThreads: [thread("src/elsewhere.ts", "hubot", "Unrelated note")],
+};
+
+const topLayer: LayerView = {
+  ref: { owner: "octo", repo: "widgets", number: 8 },
+  title: "Use the new keys",
+  commit: "fedcba9876543210fedcba9876543210fedcba98",
+  depth: "Skim",
+  timeBand: { lowMinutes: 1, highMinutes: 3 },
+  hits: [],
+  logicLines: 4,
+  sizeDecides: true,
+  notChecked: [],
+  stops: [
+    {
+      id: "not-placed",
+      title: "Not placed by a rule",
+      hunks: [hunk(8, "src/use.ts", "3333333333333333", "@@ -12 +12 @@\n-a\n+b")],
+    },
+  ],
+  otherThreads: [],
+};
+
+export const stackView: UnitView = {
+  id: "octo/widgets#7",
+  depth: "Critical",
+  ruleDepth: "Critical",
+  override: null,
+  timeBand: { lowMinutes: 21, highMinutes: 48 },
+  layers: [bottomLayer, topLayer],
+  openHunks: 3,
   endState: null,
 };

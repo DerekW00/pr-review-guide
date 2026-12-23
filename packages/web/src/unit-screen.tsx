@@ -1,0 +1,130 @@
+import type { UnitAction, UnitView } from "@prg/core";
+import { useEffect, useState } from "react";
+import type { Api } from "./api.js";
+import { CloseForm } from "./close-form.js";
+import { LayerSection, stopKey } from "./layer-section.js";
+import { OverrideForm } from "./override-form.js";
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function firstStop({ layers }: UnitView) {
+  const layer = layers.find((each) => each.stops.length > 0);
+  const stop = layer?.stops[0];
+  return layer && stop ? { pr: layer.ref.number, stopId: stop.id } : null;
+}
+
+export function UnitScreen({ id, api }: { id: string; api: Api }) {
+  const [view, setView] = useState<UnitView | null>(null);
+  const [openStops, setOpenStops] = useState<ReadonlySet<string>>(new Set<string>());
+  const [running, setRunning] = useState(0);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [recordPage, setRecordPage] = useState<string | null>(null);
+
+  async function call(work: () => Promise<void>): Promise<boolean> {
+    setRunning((count) => count + 1);
+    try {
+      await work();
+      return true;
+    } catch (error) {
+      setFailure(messageOf(error));
+      return false;
+    } finally {
+      setRunning((count) => count - 1);
+    }
+  }
+
+  function act(action: UnitAction): Promise<boolean> {
+    setFailure(null);
+    setRecordPage(null);
+    return call(async () => setView(await api.act(id, action)));
+  }
+
+  useEffect(() => {
+    let shown = true;
+    async function load() {
+      const loaded = await api.unit(id);
+      if (!shown) return;
+      const first = firstStop(loaded);
+      setView(loaded);
+      setOpenStops(new Set(first ? [stopKey(first.pr, first.stopId)] : []));
+      const opened = await api.act(id, { action: "opened" });
+      if (!shown) return;
+      setView(opened);
+      if (!first) return;
+      const seen = await api.act(id, { action: "shown", ...first });
+      if (shown) setView(seen);
+    }
+    void call(load);
+    return () => {
+      shown = false;
+    };
+  }, [api, id]);
+
+  function toggle(pr: number, stopId: string) {
+    const key = stopKey(pr, stopId);
+    const next = new Set(openStops);
+    const opening = !next.delete(key);
+    if (opening) next.add(key);
+    setOpenStops(next);
+    if (opening) void act({ action: "shown", pr, stopId });
+  }
+
+  const busy = running > 0;
+
+  return (
+    <>
+      <a href="#">Queue</a>
+      <h1>{view?.id ?? id}</h1>
+      {failure !== null && (
+        <p role="alert" className="failure">
+          {failure}
+        </p>
+      )}
+      {view === null ? (
+        failure === null && <p>Loading…</p>
+      ) : (
+        <>
+          <p>
+            {view.depth} · {view.timeBand.lowMinutes} to {view.timeBand.highMinutes} min
+          </p>
+          {view.override && (
+            <p>
+              Rules say {view.ruleDepth}. {view.override.reason}
+            </p>
+          )}
+          {view.layers.map((layer) => (
+            <LayerSection
+              key={layer.ref.number}
+              layer={layer}
+              openStops={openStops}
+              busy={busy}
+              onToggle={toggle}
+              onMark={(part, mark) => void act({ action: "mark", part, mark })}
+            />
+          ))}
+          <OverrideForm busy={busy} onOverride={(depth, reason) => act({ action: "override", depth, reason })} />
+          <CloseForm
+            busy={busy}
+            openHunks={view.openHunks}
+            layers={view.layers}
+            endState={view.endState}
+            onClose={(endState) => act({ action: "close", endState })}
+          />
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setFailure(null);
+              void call(async () => setRecordPage(await api.recordPage(id)));
+            }}
+          >
+            Show the record page
+          </button>
+          {recordPage !== null && <pre className="record">{recordPage}</pre>}
+        </>
+      )}
+    </>
+  );
+}

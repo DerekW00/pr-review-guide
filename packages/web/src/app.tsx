@@ -3,6 +3,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Api } from "./api.js";
 import { readHash } from "./location.js";
 import { QueueScreen } from "./queue-screen.js";
+import { UnitScreen } from "./unit-screen.js";
 
 function onHashChange(changed: () => void): () => void {
   window.addEventListener("hashchange", changed);
@@ -40,14 +41,7 @@ export function App({ api }: { api: Api | null }) {
   }
   return (
     <main>
-      {unit === null ? (
-        <QueuePage api={api} />
-      ) : (
-        <>
-          <a href="#">Queue</a>
-          <h1>{unit}</h1>
-        </>
-      )}
+      {unit === null ? <QueuePage api={api} /> : <UnitScreen key={unit} id={unit} api={api} />}
     </main>
   );
 }

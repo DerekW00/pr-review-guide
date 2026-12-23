@@ -30,6 +30,8 @@ const MIN_BAND: Readonly<Record<Depth, TimeBand>> = {
   Critical: { lowMinutes: 20, highMinutes: 45 },
 };
 
+export const NO_PATCH_NOTE = "no patch text from GitHub (binary, too large, or a rename with no change)";
+
 const TEST_PATH =
   /(^|\/)(tests?|__tests__|e2e|fixtures?|mocks?)\/|\.(test|spec)\.[a-z]+$|_test\.(go|py)$|(^|\/)test_[^/]*\.py$/i;
 const GENERATED_PATH =
@@ -77,6 +79,6 @@ export function triage(
   const depth = hits.map((hit) => hitDepth(hit, areaDepths)).reduce(maxDepth, depthOfSize(lines));
   const notChecked = files
     .filter((f) => f.patch === null)
-    .map((f) => `${f.path}: no patch text from GitHub (binary, too large, or a rename with no change)`);
+    .map((f) => `${f.path}: ${NO_PATCH_NOTE}`);
   return { depth, timeBand: timeBand(depth, lines), hits, notChecked };
 }
