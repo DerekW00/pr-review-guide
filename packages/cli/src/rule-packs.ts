@@ -7,6 +7,7 @@ import { isMissingFile, UserError } from "./errors.js";
 export type PackLoader = (ref: PrRef) => Promise<RulePack>;
 
 const DEFAULT_RULES = new URL("../../../rules/default.json", import.meta.url);
+const CARD_RULES = new URL("../../../rules/cards.json", import.meta.url);
 
 const packShape = z.object({ rules: z.array(z.unknown()) });
 const ruleShape = z.object({ id: z.string() });
@@ -52,21 +53,36 @@ export async function readBasePack(path?: string): Promise<RulePack> {
   return pack;
 }
 
+export async function readCardPack(): Promise<RulePack> {
+  const what = "the card rules file";
+  const pack = await readPack(CARD_RULES, what);
+  if (!pack) throw new UserError(`cannot read ${what}`);
+  return pack;
+}
+
 function mergePacks(base: RulePack, over: RulePack): RulePack {
   const rules = new Map([...base.rules, ...over.rules].map((rule) => [rule.id, rule]));
   return { areaDepths: { ...base.areaDepths, ...over.areaDepths }, rules: [...rules.values()] };
 }
 
-export function packLoader(base: RulePack, configDir: string): PackLoader {
+export function packLoader(
+  base: RulePack,
+  configDir: string,
+  { folder, what } = { folder: "rules", what: "a private rules file" },
+): PackLoader {
   const loaded = new Map<string, RulePack>();
   return async ({ owner, repo }) => {
     const name = `${owner}__${repo}.json`;
     let pack = loaded.get(name);
     if (!pack) {
-      const own = await readPack(join(configDir, "rules", name), "a private rules file");
+      const own = await readPack(join(configDir, folder, name), what);
       pack = own ? mergePacks(base, own) : base;
       loaded.set(name, pack);
     }
     return pack;
   };
+}
+
+export function cardPackLoader(base: RulePack, configDir: string): PackLoader {
+  return packLoader(base, configDir, { folder: "card-rules", what: "a private card rules file" });
 }

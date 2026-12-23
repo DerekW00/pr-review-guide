@@ -4,6 +4,7 @@ import { isAbsolute, join } from "node:path";
 import { plainLine, type PrRef } from "@prg/core";
 import { z } from "zod";
 import { isMissingFile, UserError } from "./errors.js";
+import { teachingFields } from "./teaching-settings.js";
 
 const settingsShape = z.strictObject({
   dailyMinutes: z.int().min(1).max(1440).default(60),
@@ -13,6 +14,7 @@ const settingsShape = z.strictObject({
       z.string().refine((dir) => dir.startsWith("~/") || isAbsolute(dir), "not an absolute or ~/ path"),
     )
     .default({}),
+  ...teachingFields,
 });
 
 export type Settings = Readonly<z.infer<typeof settingsShape>>;

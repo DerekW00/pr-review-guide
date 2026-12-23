@@ -1,8 +1,7 @@
-import { resolve } from "node:path";
 import { END_STATES, type EndState, type RecordEvent } from "@prg/core";
+import { readAllRecords } from "./all-records.js";
 import { localIso } from "./clock.js";
-import { readRecords } from "./record-store.js";
-import { expandHome, readSettings } from "./settings.js";
+import { readSettings } from "./settings.js";
 
 type Closed = Extract<RecordEvent, { type: "unit_closed" }>;
 
@@ -12,11 +11,10 @@ function day(at: string): string {
 
 export async function runToday(opts: { configDir: string; now: Date }): Promise<string> {
   const settings = await readSettings(opts.configDir);
-  const dirs = new Set(Object.values(settings.recordDirs).map((dir) => resolve(expandHome(dir))));
   const date = day(localIso(opts.now));
   const closes: Closed[] = [];
-  for (const dir of dirs) {
-    for (const { events } of await readRecords(dir)) {
+  for (const { records } of await readAllRecords(settings)) {
+    for (const { events } of records) {
       for (const event of events) {
         if (event.type === "unit_closed" && day(event.at) === date) closes.push(event);
       }
