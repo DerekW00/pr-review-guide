@@ -110,7 +110,17 @@ function changedLines(): string[] {
   );
 }
 
+function leakedLines(record: string, lines: string[]): string[] {
+  return lines.filter((line) => record.includes(line) || record.includes(JSON.stringify(line).slice(1, -1)));
+}
+
 describe("the built tool on fixtures", () => {
+  it("finds a changed line that a JSON record holds with escapes", () => {
+    const line = String.raw`const path = "a\b";`;
+    expect(leakedLines(`${JSON.stringify({ note: line })}\n`, [line])).toEqual([line]);
+    expect(leakedLines(`- ${line}\n`, [line])).toEqual([line]);
+  });
+
   it("serves the page, records a read and close of a stack, and leaves gh alone", async () => {
     expect(url.href).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#token=/);
 
@@ -152,7 +162,7 @@ describe("the built tool on fixtures", () => {
     expect(lines.length).toBeGreaterThan(0);
     for (const name of names) {
       const record = readFileSync(join(records, name), "utf8");
-      expect(lines.filter((line) => record.includes(line))).toEqual([]);
+      expect(leakedLines(record, lines)).toEqual([]);
       expect(record).not.toMatch(/\bapprov\w*|\bLGTM\b|\bsafe\b/i);
       expect(record).not.toMatch(/\d\s*%/);
     }
