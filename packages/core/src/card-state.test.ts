@@ -188,6 +188,14 @@ describe("foldCards", () => {
     expect(state(...events)).toEqual({ ...met, skippedOn: "2027-01-05", skipsInRow: 1 });
   });
 
+  it("does not snooze when a complete self mark without a prompt stands between two skips", () => {
+    const later = { at: localTime("2027-01-08"), unit: "octo/widgets#11", pr: 11 };
+    const complete = state(opened, skippedCard(second), markedCard(third), skippedCard(later, 3));
+    expect(complete).toMatchObject({ stage: 2, skipsInRow: 1, snoozedUntil: null });
+    const missing = state(opened, skippedCard(second), markedCard(third, 2, { a: true, b: false }), skippedCard(later));
+    expect(missing).toMatchObject({ stage: 1, skipsInRow: 0, snoozedUntil: "2027-01-22" });
+  });
+
   it("counts local calendar days", () => {
     const meetingOne = shownCard({ at: "2026-12-29T23:50:00-08:00" });
     expect(state(meetingOne)?.dueOn).toBe("2027-01-01");

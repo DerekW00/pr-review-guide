@@ -106,7 +106,7 @@ function marked(
     return { ...state, stage: 1, lastUnit, dueOn: addDays(day, gapDays[0]) };
   }
   const stage = event.meeting === 2 ? 2 : 3;
-  return { ...state, stage, lastUnit, dueOn: stage === 3 ? null : addDays(day, gapDays[1]) };
+  return { ...state, stage, lastUnit, skipsInRow: 0, dueOn: stage === 3 ? null : addDays(day, gapDays[1]) };
 }
 
 function skipped(state: CardState, day: string): CardState {
