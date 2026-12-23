@@ -1,13 +1,14 @@
 import { WAYS_OUT, type QueueItem, type QueueView } from "@prg/core";
 import { unitHash } from "./location.js";
 
-function UnitEntry({ item: { id, depth, timeBand, prs, fits } }: { item: QueueItem }) {
+function UnitEntry({ item: { id, depth, timeBand, prs, fits, overridden } }: { item: QueueItem }) {
   return (
     <li>
       <a href={unitHash(id)}>{id}</a>
       <p className="title">{prs[0]?.title}</p>
       <p>
-        {depth} · {timeBand.lowMinutes} to {timeBand.highMinutes} min · {fits ? "fits" : "does not fit"}
+        {depth}
+        {overridden && " (changed by you)"} · {timeBand.lowMinutes} to {timeBand.highMinutes} min · {fits ? "fits" : "does not fit"}
         {prs.length > 1 && ` · stack of ${prs.length}`}
       </p>
       {!fits && <p>Ways out: {WAYS_OUT.join(", ")}</p>}

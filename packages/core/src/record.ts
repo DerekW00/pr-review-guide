@@ -3,6 +3,7 @@ import {
   DEPTHS,
   END_STATES,
   type ContentHash,
+  type Depth,
   type EndState,
   type LineRange,
 } from "./types.js";
@@ -54,6 +55,7 @@ export const RecordEvent = z.discriminatedUnion("type", [
     type: z.literal("depth_overridden"),
     ...unitFields,
     depth: z.enum(DEPTHS),
+    from: z.enum(DEPTHS).optional(),
     reason: overrideReason,
   }),
   z.strictObject({
@@ -157,6 +159,12 @@ export function deriveState(events: readonly RecordEvent[], current: readonly Pa
       return event?.type === "self_marked" && event.result === "gap";
     });
   return { layers, endState: changed || (closedAs === "can_explain" && unexplained) ? null : closedAs };
+}
+
+export function effectiveOverride(events: readonly RecordEvent[], ruleDepth: Depth) {
+  const latest = events.findLast((event) => event.type === "depth_overridden");
+  if (!latest) return undefined;
+  return DEPTHS.indexOf(ruleDepth) > DEPTHS.indexOf(latest.from ?? latest.depth) ? undefined : latest;
 }
 
 export type PartStatus = "open" | "explained" | "gap" | "skipped" | "not_applicable";

@@ -286,8 +286,9 @@ describe("act", () => {
     const bench = workbench();
     const view = await bench.act(TOP, { action: "override", depth: "Skim", reason: "read before" });
     expect(view).toMatchObject({ depth: "Skim", ruleDepth: "Deep", override: { depth: "Skim", reason: "read before" } });
+    expect(events()).toMatchObject([{ type: "depth_overridden", depth: "Skim", from: "Deep" }]);
     const { items } = await bench.queue();
-    expect(items.find((item) => item.id === UNIT)?.depth).toBe("Skim");
+    expect(items.find((item) => item.id === UNIT)).toMatchObject({ depth: "Skim", overridden: true });
   });
 
   it("refuses a part that is gone", async () => {

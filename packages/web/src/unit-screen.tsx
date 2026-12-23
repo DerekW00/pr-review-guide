@@ -87,7 +87,8 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
       ) : (
         <>
           <p>
-            {view.depth} · {view.timeBand.lowMinutes} to {view.timeBand.highMinutes} min
+            {view.depth}
+            {view.override && " (changed by you)"} · {view.timeBand.lowMinutes} to {view.timeBand.highMinutes} min
           </p>
           {view.override && (
             <p>

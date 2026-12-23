@@ -1,6 +1,7 @@
 import {
   checkClose,
   deriveState,
+  effectiveOverride,
   layersOf,
   plainLine,
   planDay,
@@ -23,7 +24,7 @@ import { loadPrs, triageUnits, type TriagedUnit } from "./load-units.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
 import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
-import { buildUnitView, currentParts, latestOverride, unitEvents, type LayerThreads } from "./unit-view.js";
+import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
 
 const QUEUE_PRS = 100;
 const PART_CHANGED = "This part changed on GitHub. Reload the page.";
@@ -78,9 +79,11 @@ function candidate(
   events: readonly RecordEvent[],
 ): Omit<QueueItem, "fits"> {
   const prs = layersOf(unit);
+  const override = effectiveOverride(events, depth);
   return {
     id,
-    depth: latestOverride(events)?.depth ?? depth,
+    depth: override?.depth ?? depth,
+    overridden: override !== undefined,
     timeBand: unitTimeBand(layers.map((layer) => layer.triage)),
     createdAt: prs.map((pr) => pr.createdAt).reduce((oldest, each) => (each < oldest ? each : oldest)),
     prs: prs.map(({ ref, title }) => ({ ref, title })),
@@ -135,7 +138,9 @@ function newEvents(
       return [{ type: "self_marked", ...fields, result: action.mark }];
     }
     case "override":
-      return [{ type: "depth_overridden", at, unit, commit, depth: action.depth, reason: action.reason }];
+      return [
+        { type: "depth_overridden", at, unit, commit, depth: action.depth, from: view.ruleDepth, reason: action.reason },
+      ];
     case "close": {
       const parts = currentParts(triaged);
       const check = checkClose(events, parts, action.endState);

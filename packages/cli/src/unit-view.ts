@@ -2,6 +2,7 @@ import {
   changedLogicLines,
   defaultStops,
   deriveState,
+  effectiveOverride,
   eventsForPrs,
   hitDepth,
   hunkTexts,
@@ -41,10 +42,6 @@ export function unitEvents({ unit }: TriagedUnit, history: readonly RecordEvent[
     history,
     layersOf(unit).map((pr) => pr.ref.number),
   );
-}
-
-export function latestOverride(events: readonly RecordEvent[]) {
-  return events.findLast((event) => event.type === "depth_overridden");
 }
 
 function keyText({ path, contentHash, occurrence }: HunkKey): string {
@@ -105,7 +102,7 @@ export function buildUnitView(
   const { id, layers, depth } = triaged;
   const events = unitEvents(triaged, history);
   const current = currentParts(triaged);
-  const override = latestOverride(events);
+  const override = effectiveOverride(events, depth);
   return {
     id,
     depth: override?.depth ?? depth,

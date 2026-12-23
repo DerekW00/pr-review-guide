@@ -10,6 +10,7 @@ function item(number: number, fits: boolean, titles: readonly string[] = ["Add a
     createdAt: "2026-12-01T00:00:00Z",
     prs: titles.map((title, index) => ({ ref: { owner: "octo", repo: "widgets", number: number + index }, title })),
     fits,
+    overridden: false,
   };
 }
 
@@ -28,6 +29,11 @@ describe("renderQueue", () => {
     expect(lines[0]).toMatch(/^Critical +29 to 58 min +fits +octo\/widgets#7 +Add a widget$/);
     expect(lines[1]).toMatch(/^Critical +29 to 58 min +does not fit +octo\/widgets#9 +stack of 2 +Bottom$/);
     for (const way of WAYS_OUT) expect(lines[2]).toContain(way);
+  });
+
+  it("says which depth the owner changed", () => {
+    const [line] = render({ items: [{ ...item(7, true), overridden: true }] });
+    expect(line).toMatch(/^Critical +29 to 58 min +fits +octo\/widgets#7 +changed by you +Add a widget$/);
   });
 
   it("says how many PRs could not be read", () => {

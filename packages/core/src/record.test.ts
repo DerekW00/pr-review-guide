@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkClose,
   deriveState,
+  effectiveOverride,
   eventsForPrs,
   openParts,
   PartKey,
@@ -198,6 +199,29 @@ describe("deriveState", () => {
   it("withdraws can_explain when a gap is marked after the close", () => {
     expect(derive([answered, closed, gap], part).endState).toBeNull();
     expect(derive([answered, closed, gap, selfMarked], part).endState).toBe("can_explain");
+  });
+});
+
+describe("effectiveOverride", () => {
+  const overridden = { ...base, type: "depth_overridden", depth: "Skim", from: "Deep", reason: "read before" };
+
+  it.each([
+    ["Standard", "Skim"],
+    ["Deep", "Skim"],
+    ["Critical", undefined],
+  ] as const)("with the rules at %s gives %s", (ruleDepth, depth) => {
+    expect(effectiveOverride(parsed([overridden]), ruleDepth)?.depth).toBe(depth);
+  });
+
+  it("does not fall back to an earlier override", () => {
+    const events = parsed([{ ...overridden, from: "Critical" }, overridden]);
+    expect(effectiveOverride(events, "Critical")).toBeUndefined();
+  });
+
+  it("compares an override stored without the rules' depth with its own depth", () => {
+    const old = parsed([{ ...overridden, from: undefined, depth: "Deep" }]);
+    expect(effectiveOverride(old, "Deep")?.depth).toBe("Deep");
+    expect(effectiveOverride(old, "Critical")).toBeUndefined();
   });
 });
 

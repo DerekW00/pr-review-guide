@@ -10,6 +10,7 @@ export const queueView: QueueView = {
       createdAt: "2026-12-20T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 7 }, title: "Rotate session keys" }],
       fits: true,
+      overridden: false,
     },
     {
       id: "octo/widgets#9",
@@ -18,6 +19,7 @@ export const queueView: QueueView = {
       createdAt: "2026-12-21T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 9 }, title: "Add retry to the sync job" }],
       fits: false,
+      overridden: false,
     },
   ],
   closedUnits: 0,

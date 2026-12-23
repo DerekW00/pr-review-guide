@@ -32,6 +32,14 @@ describe("QueueScreen", () => {
     expect(first?.textContent).toContain("20 to 40 min");
   });
 
+  it("marks only an overridden depth as changed by the owner", () => {
+    const items = queueView.items.map((item, index) => ({ ...item, overridden: index === 0 }));
+    render(<QueueScreen view={{ ...queueView, items }} />);
+    const [changed, ruled] = screen.getAllByRole("listitem");
+    expect(changed?.textContent).toContain("Deep (changed by you)");
+    expect(ruled?.textContent).not.toContain("changed by you");
+  });
+
   it("shows the ways out only for a unit that does not fit", () => {
     render(<QueueScreen view={queueView} />);
     const [fits, over] = screen.getAllByRole("listitem");

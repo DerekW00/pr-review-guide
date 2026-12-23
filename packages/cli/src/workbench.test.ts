@@ -68,7 +68,7 @@ function closeStack(endState: EndState) {
 }
 
 function override(depth: string, at = "2026-12-22T10:00:00Z") {
-  return { type: "depth_overridden", depth, reason: "read before", at };
+  return { type: "depth_overridden", depth, from: "Critical", reason: "read before", at };
 }
 
 function ids({ items }: QueueView) {
@@ -107,7 +107,15 @@ describe("queue", () => {
     await record(HONO, override("Skim"));
     const view = await queue();
     expect(ids(view)).toEqual([AUTH, TRIGGER, CLI, DOCS, HONO]);
-    expect(view.items.at(-1)?.depth).toBe("Skim");
+    expect(view.items.at(-1)).toMatchObject({ depth: "Skim", overridden: true });
+    expect(view.items.slice(0, -1).map(({ overridden }) => overridden)).toEqual([false, false, false, false]);
+  });
+
+  it("drops an override when the rules now give a higher depth", async () => {
+    settings();
+    await record(HONO, { ...override("Skim"), from: "Deep" });
+    const view = await queue();
+    expect(view.items[0]).toMatchObject({ id: HONO, depth: "Critical", overridden: false });
   });
 
   it("reads the events of several records together in time order", async () => {

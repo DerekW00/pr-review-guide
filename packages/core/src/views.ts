@@ -11,6 +11,7 @@ export interface PrSummary {
 export interface QueueItem extends DayCandidate {
   readonly prs: readonly PrSummary[];
   readonly fits: boolean;
+  readonly overridden: boolean;
 }
 
 export interface QueueView {
