@@ -20,3 +20,5 @@
 `cards/` holds four teaching cards in the card file format. They are test data written for this project, not the cards the tool ships, and their status fields are set for the tests.
 
 `guides/` holds guides for two of the PR fixtures, one file for the unit named after its bottom PR. They were written by hand, not by a model. Their quotes are lines of those PR fixtures and stay under the same licenses.
+
+`meetings/cases.json` holds two study cases in the public case format, and `meetings/case-prs/` holds their two pull requests, `note-lookup.json` in `octo/notes` and `rate-fetch.json` in `octo/rates`. The repositories and the code are invented. They are not GitHub data: all of it was written for this project.

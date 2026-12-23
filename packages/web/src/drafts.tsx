@@ -6,6 +6,8 @@ export interface Draft {
   readonly revealed: boolean;
 }
 
+export type DraftName = readonly (string | number)[];
+
 type Change = (patch: Partial<Draft>) => void;
 
 interface Drafts {
@@ -26,7 +28,7 @@ export function DraftsProvider({ children }: { children: ReactNode }) {
   return <DraftsContext value={drafts}>{children}</DraftsContext>;
 }
 
-export function useDraft(...name: readonly (string | number)[]): [Draft, Change] {
+export function useDraft(...name: DraftName): [Draft, Change] {
   const shared = useContext(DraftsContext);
   const [own, setOwn] = useState(EMPTY);
   const key = JSON.stringify(name);

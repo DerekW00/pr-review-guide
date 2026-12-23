@@ -1,0 +1,34 @@
+{
+  "license": "CC-BY-4.0",
+  "covers": "Our own notes in this file. The linked code stays under the license of its repository.",
+  "cases": [
+    {
+      "id": "note-lookup",
+      "card": "authz-which-rows",
+      "repo": "octo/notes",
+      "pr": 31,
+      "headSha": "3131313131313131313131313131313131313131",
+      "path": "src/notes.ts",
+      "line": 7,
+      "side": "new",
+      "decision": "The new lookup finds a note by its id alone.",
+      "look": "Check which space the caller belongs to and whether the query uses it.",
+      "limits": "The route that calls the lookup is not part of this case.",
+      "license": "MIT"
+    },
+    {
+      "id": "rate-fetch",
+      "card": "timeout-on-outbound-call",
+      "repo": "octo/rates",
+      "pr": 32,
+      "headSha": "3232323232323232323232323232323232323232",
+      "path": "src/rates.ts",
+      "line": 4,
+      "side": "new",
+      "decision": "The new call to the rate service waits with no time limit of its own.",
+      "look": "Check what happens to the caller when the service never answers.",
+      "limits": null,
+      "license": "MIT"
+    }
+  ]
+}

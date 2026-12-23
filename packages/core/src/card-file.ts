@@ -29,7 +29,7 @@ export interface Card {
   check: readonly CardBlock[];
 }
 
-const line = overrideReason.superRefine((value, context) => {
+export const textLine = overrideReason.superRefine((value, context) => {
   try {
     refuseHtml(value);
   } catch (error) {
@@ -39,23 +39,23 @@ const line = overrideReason.superRefine((value, context) => {
 });
 
 const FrontMatter = z.strictObject({
-  id: line,
-  title: line,
-  glance: line,
+  id: textLine,
+  title: textLine,
+  glance: textLine,
   version: z.number().int().positive(),
   status: z.enum(["draft", "approved"]),
   wave: z.literal([1, 2]),
   license: z.literal("CC-BY-4.0"),
-  apply: line,
+  apply: textLine,
   points: z
-    .array(z.strictObject({ id: line, text: line }))
+    .array(z.strictObject({ id: textLine, text: textLine }))
     .min(2)
     .max(4)
     .refine((points) => new Set(points.map((point) => point.id)).size === points.length, {
       message: "two points have one id",
     }),
   sources: z
-    .array(z.strictObject({ title: line, url: line.regex(/^https:\/\/\S+$/, "not an https link") }))
+    .array(z.strictObject({ title: textLine, url: textLine.regex(/^https:\/\/\S+$/, "not an https link") }))
     .min(1),
 });
 

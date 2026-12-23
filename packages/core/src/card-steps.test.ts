@@ -3,7 +3,7 @@ import { CardAction } from "./card-actions.js";
 import type { Card } from "./card-file.js";
 import type { AreaMatch, CardMatch } from "./card-match.js";
 import { chosenCard, selectForUnit, type Teaching } from "./card-select.js";
-import { demotedRules, foldCards, promptsOn, shippedNoAnswer, type HistoryEvent } from "./card-state.js";
+import { demotedRules, foldCards, markResults, promptsOn, shippedNoAnswer, type HistoryEvent } from "./card-state.js";
 import { cardsView, matchedEvents, offerEvents, stepEvents, type CardSituation, type EarlierHunk } from "./card-steps.js";
 import * as fixtures from "./cards.fixtures.js";
 import { RecordEvent, type EarlierRef } from "./record.js";
@@ -85,6 +85,7 @@ function visit(history: HistoryEvent[], options: VisitOptions) {
         matches,
         asked: offered ?? null,
         chosen: chosenCard(history, own, teaching.gapDays),
+        chosenSpent: false,
         notApplicable: own.filter((event) => event.type === "card_not_applicable"),
         opened: own.flatMap((event) => (event.type === "card_shown" && event.view === "full" ? [event.card] : [])),
       },
@@ -102,7 +103,8 @@ function visit(history: HistoryEvent[], options: VisitOptions) {
         : options.earlier === undefined || options.earlier === "shown"
           ? { state: "shown", earlier: anchorOf(history), text: EARLIER_TEXT }
           : options.earlier;
-    return { unit, own, cards: CARDS, matches, selection, states, earlier };
+    const marks = markResults(history, teaching.gapDays);
+    return { unit, own, cards: CARDS, matches, selection, states, marks, earlier };
   };
 
   const record = (events: readonly RecordEvent[]) => {

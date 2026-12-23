@@ -282,6 +282,20 @@ function textOfHunk(file: ChangedFile, part: HunkKey): string | undefined {
   return hunkTexts(file)[index];
 }
 
+async function comparedFiles(
+  run: Runner,
+  { owner, repo }: PrRef,
+  base: string,
+  commit: string,
+  wanted: string,
+): Promise<ApiFile[]> {
+  const { files } = await get(run, `repos/${owner}/${repo}/compare/${base}...${commit}`, compareSchema);
+  if (files.length >= COMPARE_FILE_CAP && !files.some((file) => file.filename === wanted)) {
+    throw new GhError("other", `the comparison is cut at ${COMPARE_FILE_CAP} files`);
+  }
+  return files;
+}
+
 export async function loadHunkAt(
   run: Runner,
   ref: PrRef,
@@ -291,12 +305,41 @@ export async function loadHunkAt(
   if (!COMMIT_SHA.test(commit)) return null;
   try {
     const { base } = await get(run, pullPath(ref), baseShaSchema);
-    const path = `repos/${ref.owner}/${ref.repo}/compare/${base.sha}...${commit}`;
-    const { files } = await get(run, path, compareSchema);
-    if (files.length >= COMPARE_FILE_CAP && !files.some((file) => file.filename === part.path)) {
-      throw new GhError("other", `the comparison is cut at ${COMPARE_FILE_CAP} files`);
-    }
+    const files = await comparedFiles(run, ref, base.sha, commit, part.path);
     return files.map((file) => textOfHunk(toChangedFile(file), part)).find((text) => text !== undefined) ?? null;
+  } catch (error) {
+    if (error instanceof GhError && error.kind === "other" && NO_SUCH_COMMIT.test(error.message)) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+const casePullSchema = z.object({
+  base: z.object({ sha: z.string(), repo: z.object({ private: z.boolean() }) }),
+  head: z.object({ sha: z.string() }),
+});
+
+export async function loadHunkAtLine(
+  run: Runner,
+  ref: PrRef,
+  commit: string,
+  at: { readonly path: string; readonly line: number; readonly side: "old" | "new" },
+): Promise<{ text: string; headSha: string } | null> {
+  if (!COMMIT_SHA.test(commit)) return null;
+  try {
+    const { base, head } = await get(run, pullPath(ref), casePullSchema);
+    if (base.repo.private) return null;
+    const files = await comparedFiles(run, ref, base.sha, commit, at.path);
+    const found = files.find((file) => file.filename === at.path);
+    if (!found) return null;
+    const file = toChangedFile(found);
+    const index = parseSections(file.patch ?? "").findIndex((section) => {
+      const { start, count } = at.side === "old" ? section.oldRange : section.newRange;
+      return at.line >= start && at.line < start + count;
+    });
+    const text = hunkTexts(file)[index];
+    return text === undefined ? null : { text, headSha: head.sha };
   } catch (error) {
     if (error instanceof GhError && error.kind === "other" && NO_SUCH_COMMIT.test(error.message)) {
       return null;

@@ -1,13 +1,32 @@
 import type { QueueView } from "@prg/core";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Api } from "./api.js";
-import { readHash } from "./location.js";
+import { isStudy, readHash, STUDY_HASH } from "./location.js";
 import { QueueScreen } from "./queue-screen.js";
+import type { StudyApi } from "./study-api.js";
+import { StudyPage } from "./study-page.js";
 import { UnitScreen } from "./unit-screen.js";
 
 function onHashChange(changed: () => void): () => void {
   window.addEventListener("hashchange", changed);
   return () => window.removeEventListener("hashchange", changed);
+}
+
+function StudyLink({ study }: { study: StudyApi }) {
+  const [label, setLabel] = useState<string | null>(null);
+
+  useEffect(() => {
+    let shown = true;
+    study.view().then(
+      ({ due }) => shown && setLabel(`Study (${due} due)`),
+      () => shown && setLabel("Study"),
+    );
+    return () => {
+      shown = false;
+    };
+  }, [study]);
+
+  return label === null ? null : <a href={STUDY_HASH}>{label}</a>;
 }
 
 function QueuePage({ api }: { api: Api }) {
@@ -29,8 +48,9 @@ function QueuePage({ api }: { api: Api }) {
   return view ? <QueueScreen view={view} /> : <p>Loading…</p>;
 }
 
-export function App({ api }: { api: Api | null }) {
-  const unit = useSyncExternalStore(onHashChange, () => readHash(window.location.hash).unit);
+export function App({ api, study = null }: { api: Api | null; study?: StudyApi | null }) {
+  const hash = useSyncExternalStore(onHashChange, () => window.location.hash);
+  const { unit } = readHash(hash);
 
   if (!api) {
     return (
@@ -39,9 +59,15 @@ export function App({ api }: { api: Api | null }) {
       </main>
     );
   }
-  return (
-    <main>
-      {unit === null ? <QueuePage api={api} /> : <UnitScreen key={unit} id={unit} api={api} />}
-    </main>
-  );
+  function screen(api: Api) {
+    if (unit !== null) return <UnitScreen key={unit} id={unit} api={api} />;
+    if (study && isStudy(hash)) return <StudyPage study={study} />;
+    return (
+      <>
+        {study && <StudyLink study={study} />}
+        <QueuePage api={api} />
+      </>
+    );
+  }
+  return <main>{screen(api)}</main>;
 }

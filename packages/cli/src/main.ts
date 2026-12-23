@@ -9,6 +9,7 @@ import { ghRunner, type Runner } from "./gh.js";
 import { exportGuide, importGuide } from "./guide-command.js";
 import { openServer } from "./open.js";
 import { renderQueue } from "./queue.js";
+import { createStudyDesk } from "./study-desk.js";
 import { runToday } from "./today.js";
 import { runTune, type TuneResult } from "./tune.js";
 import { createWorkbench } from "./workbench.js";
@@ -34,15 +35,22 @@ async function execute(command: Command): Promise<Outcome> {
       const { configDir } = command;
       return { exitCode: 0, text: await runToday({ configDir, now: clockFrom(command.now)() }) };
     }
-    case "open": {
-      const { fixtures, configDir, ref, cards } = command;
-      const workbench = createWorkbench({
+    case "open":
+    case "study": {
+      const { fixtures, configDir, cards, cases } = command;
+      const options = {
         run: await runnerFor(fixtures),
         configDir,
         now: clockFrom(command.now),
         ...(cards === undefined ? {} : { cardsDir: cards }),
+      };
+      const { url } = await openServer({
+        workbench: createWorkbench(options),
+        study: createStudyDesk({ ...options, ...(cases === undefined ? {} : { casesFile: cases }) }),
+        webDir,
+        configDir,
+        ...(command.name === "open" ? { ref: command.ref } : { ref: null, screen: "study" }),
       });
-      const { url } = await openServer({ workbench, webDir, configDir, ref });
       return { exitCode: 0, text: url, note: "Press Ctrl-C to stop." };
     }
     case "guide": {

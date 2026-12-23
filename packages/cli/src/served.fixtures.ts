@@ -1,6 +1,6 @@
 import { execFile, spawn } from "node:child_process";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { delimiter, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type { PrInfo } from "@prg/core";
@@ -25,8 +25,12 @@ export function fakeGh(root: string): { env: NodeJS.ProcessEnv; marker: string }
   return { env: { ...process.env, HOME: root, PATH: `${bin}${delimiter}${process.env["PATH"]}` }, marker };
 }
 
-export async function startOpen(args: readonly string[], env: NodeJS.ProcessEnv): Promise<Served> {
-  const child = spawn(process.execPath, [MAIN, "open", ...args], {
+export async function startServed(
+  command: "open" | "study",
+  args: readonly string[],
+  env: NodeJS.ProcessEnv,
+): Promise<Served> {
+  const child = spawn(process.execPath, [MAIN, command, ...args], {
     cwd: repo,
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -42,7 +46,7 @@ export async function startOpen(args: readonly string[], env: NodeJS.ProcessEnv)
       if (end >= 0) resolve(stdout.slice(0, end));
     });
     child.once("error", reject);
-    child.once("exit", (code) => reject(new Error(`open exited with ${code}: ${stderr}`)));
+    child.once("exit", (code) => reject(new Error(`${command} exited with ${code}: ${stderr}`)));
   });
   const url = new URL(line);
   const token = new URLSearchParams(url.hash.slice(1)).get("token") ?? "";
@@ -64,15 +68,19 @@ export async function startOpen(args: readonly string[], env: NodeJS.ProcessEnv)
   };
 }
 
+export function startOpen(args: readonly string[], env: NodeJS.ProcessEnv): Promise<Served> {
+  return startServed("open", args, env);
+}
+
 export async function prg(args: readonly string[], env: NodeJS.ProcessEnv): Promise<string> {
   const done = await promisify(execFile)(process.execPath, [MAIN, ...args], { cwd: repo, env });
   return done.stdout;
 }
 
-export function changedLines(fixtures: string): string[] {
-  const folder = join(repo, fixtures, "prs");
-  return readdirSync(folder).flatMap((name) =>
-    (JSON.parse(readFileSync(join(folder, name), "utf8")) as PrInfo).files.flatMap((file) =>
+export function changedLines(fixtures: string, folder = "prs"): string[] {
+  const dir = resolvePath(repo, fixtures, folder);
+  return readdirSync(dir).flatMap((name) =>
+    (JSON.parse(readFileSync(join(dir, name), "utf8")) as PrInfo).files.flatMap((file) =>
       (file.patch ?? "")
         .split("\n")
         .filter((line) => line.startsWith("+") || line.startsWith("-"))

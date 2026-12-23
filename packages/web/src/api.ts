@@ -26,18 +26,22 @@ interface Step {
   readonly action: UnitAction | CardAction;
 }
 
-export function createApi(token: string, fetcher: typeof fetch = fetch): Api {
-  async function send(path: string, action?: Step): Promise<Response> {
+export function createSender(token: string, fetcher: typeof fetch = fetch) {
+  return async function send(path: string, body?: unknown): Promise<Response> {
     const headers = { "x-prg-token": token };
     const response = await fetcher(
       path,
-      action
-        ? { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(action) }
-        : { headers },
+      body === undefined
+        ? { headers }
+        : { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) },
     );
     if (!response.ok) throw await refusal(response);
     return response;
-  }
+  };
+}
+
+export function createApi(token: string, fetcher: typeof fetch = fetch): Api {
+  const send = createSender(token, fetcher);
 
   async function view<View>(path: string, action?: Step): Promise<View> {
     return (await (await send(path, action)).json()) as View;

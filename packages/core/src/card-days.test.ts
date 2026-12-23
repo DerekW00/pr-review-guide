@@ -46,6 +46,7 @@ function select(unit: DayUnit, history: readonly HistoryEvent[]): Selection {
       matches: unit.matches,
       asked,
       chosen: chosenCard(history, own, settings.gapDays),
+      chosenSpent: false,
       notApplicable: own.flatMap((event) => (event.type === "card_not_applicable" ? [event] : [])),
       opened: own.flatMap((event) => (event.type === "card_shown" && event.view === "full" ? [event.card] : [])),
     },

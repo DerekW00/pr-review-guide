@@ -1,6 +1,6 @@
 import { hunkLines } from "./guide-source.js";
 import type { StoredCite, StoredGuide, StoredGuideRead } from "./guide.js";
-import { partStatus, type PartKey, type RecordEvent } from "./record.js";
+import { partStatus, reviewEvents, type PartKey, type RecordEvent } from "./record.js";
 import { DEPTHS, maxDepth, type Depth } from "./types.js";
 import type { HunkView, UnitView } from "./views.js";
 
@@ -20,7 +20,7 @@ export function modelTextOpen({
 }): boolean {
   const deepest = maxDepth(depth, ruleDepth);
   if (deepest === "Skim" || deepest === "Standard") return true;
-  const prompted = events.some(({ type }) => type === "prompt_answered" || type === "prompt_skipped");
+  const prompted = reviewEvents(events).some(({ type }) => type === "prompt_answered" || type === "prompt_skipped");
   return prompted || parts.some((part) => partStatus(events, part) !== "open");
 }
 

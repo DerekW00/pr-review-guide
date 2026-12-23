@@ -9,7 +9,7 @@ import {
   type GapDays,
   type HistoryEvent,
 } from "./card-state.js";
-import type { CardMeeting, CardWhy, RecordEvent } from "./record.js";
+import { isCardEvent, reviewEvents, type CardMeeting, type CardWhy, type RecordEvent } from "./record.js";
 import { MATCH_LABELS, type Depth } from "./types.js";
 
 export interface Teaching {
@@ -44,6 +44,7 @@ export interface SelectionInput {
     readonly matches: readonly CardMatch[];
     readonly asked: AskedPrompt | null;
     readonly chosen: ChosenCard | null;
+    readonly chosenSpent: boolean;
     readonly notApplicable: readonly { readonly card: string; readonly rule: string }[];
     readonly opened: readonly string[];
   };
@@ -128,7 +129,26 @@ export function chosenCard(
   return null;
 }
 
-function standingOf(state: CardState | undefined, today: string): Standing {
+export function spentInStudy(own: readonly RecordEvent[], chosen: ChosenCard | null): boolean {
+  if (!chosen || chosen.meeting === 1) return false;
+  const mine = own.filter((event) => isCardEvent(event) && "card" in event && event.card === chosen.card);
+  const opens = (event: RecordEvent) => event.type === "card_shown" && event.view === "full";
+  const takenUp = reviewEvents(mine).some(
+    (event) =>
+      opens(event) ||
+      event.type === "prompt_answered" ||
+      event.type === "prompt_skipped" ||
+      event.type === "card_self_marked",
+  );
+  if (takenUp) return false;
+  const answer = mine.findIndex((event) => event.type === "prompt_answered");
+  return (
+    mine.some((event) => event.type === "card_self_marked") ||
+    (answer < 0 ? mine : mine.slice(0, answer)).some(opens)
+  );
+}
+
+export function standingOf(state: CardState | undefined, today: string): Standing {
   if (!state) return { kind: "new" };
   const { stage, snoozedUntil, skippedOn, dueOn, lastUnit } = state;
   if (stage === 3) return { kind: "retired" };
@@ -139,7 +159,7 @@ function standingOf(state: CardState | undefined, today: string): Standing {
   return { kind: "due", dueOn, lastUnit, meeting: stage === 1 ? 2 : 3 };
 }
 
-function isActive(input: SelectionInput, card: string): boolean {
+export function isActive(input: Pick<SelectionInput, "cards" | "settings">, card: string): boolean {
   return input.cards.some((each) => each.id === card && (each.wave === 1 || input.settings.activeCards.includes(card)));
 }
 
@@ -216,7 +236,12 @@ function chosenMatch(input: SelectionInput, chosen: ChosenCard): CardMatch | und
   return match && !isMarked(input, match) ? match : undefined;
 }
 
-function reasonText({ meeting, why, state, shipped }: Picked): string {
+export function reasonText({
+  meeting,
+  why,
+  state,
+  shipped,
+}: Pick<Picked, "meeting" | "why" | "state" | "shipped">): string {
   if (why === "shipped") {
     return `New to you: ${shipped} units you closed in the last 30 days had this decision and no answer.`;
   }
@@ -294,7 +319,7 @@ function cardLinks(input: SelectionInput, open: OpenCard | null): CardLink[] {
 }
 
 export function selectForUnit(input: SelectionInput): Selection {
-  const { depth, asked, chosen } = input.unit;
+  const { depth, asked, chosen, chosenSpent } = input.unit;
   const { teaching, promptCap } = input.settings;
   if (!teaching || depth === "Skim") return { area: null, open: null, links: [] };
   if (depth === "Standard") return { area: null, open: null, links: cardLinks(input, null) };
@@ -307,7 +332,7 @@ export function selectForUnit(input: SelectionInput): Selection {
 
   let open: OpenCard | null = null;
   if (chosen) {
-    const match = chosenMatch(input, chosen);
+    const match = chosenSpent ? undefined : chosenMatch(input, chosen);
     const asks = asked?.prompt === "card" && asked.card === chosen.card;
     if (match) open = openCard(input, { ...chosen, match }, { ...slot, asks });
   } else {

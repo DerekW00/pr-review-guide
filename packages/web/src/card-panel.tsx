@@ -1,5 +1,6 @@
 import { showBidi, type CardAction, type EarlierMissing, type OpenCardView } from "@prg/core";
 import { useId, type FormEvent } from "react";
+import { AnswerForm, PointsForm } from "./answer-forms.js";
 import { CardTextView } from "./card-text.js";
 import { DiffText } from "./diff-text.js";
 import { useDraft } from "./drafts.js";
@@ -72,38 +73,27 @@ function Guess({ card, busy, onCard }: StepProps) {
 }
 
 function Answer({ card, busy, onCard }: StepProps) {
-  const [{ words }, change] = useDraft("answer", card.card, card.meeting);
-  const ready = !busy && words.trim() !== "";
   const skip = (
     <button type="button" disabled={busy} onClick={() => void onCard({ action: "skip_card", card: card.card })}>
       Skip
     </button>
   );
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (ready && (await onCard({ action: "answer_card", card: card.card, words }))) change({ words: "" });
-  }
-
   if (!card.asks) return skip;
   return (
-    <form onSubmit={submit}>
-      <label>
-        {showBidi(card.question)}
-        <textarea rows={4} maxLength={4000} value={words} onChange={(event) => change({ words: event.target.value })} />
-      </label>
-      <div className="marks">
-        <button type="submit" disabled={!ready}>
-          Save the answer
-        </button>
-        {skip}
-      </div>
-    </form>
+    <AnswerForm
+      draft={["answer", card.card, card.meeting]}
+      question={card.question}
+      busy={busy}
+      onSave={(words) => onCard({ action: "answer_card", card: card.card, words })}
+      skip={skip}
+    />
   );
 }
 
 function Points({ card, busy, onCard }: StepProps) {
-  const [{ ticked, revealed }, change] = useDraft("points", card.card, card.meeting);
+  const draft = ["points", card.card, card.meeting] as const;
+  const [{ revealed }, change] = useDraft(...draft);
   const { points, asks } = card;
   if (!points) return null;
   if (!asks && !revealed) {
@@ -113,34 +103,14 @@ function Points({ card, busy, onCard }: StepProps) {
       </button>
     );
   }
-
-  function toggle(id: string) {
-    const next = new Set(ticked);
-    if (!next.delete(id)) next.add(id);
-    change({ ticked: next });
-  }
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    const chosen = points?.map((point) => point.id).filter((id) => ticked.has(id)) ?? [];
-    if (await onCard({ action: "self_mark", card: card.card, ticked: chosen })) change({ ticked: new Set<string>() });
-  }
-
   return (
-    <form onSubmit={submit}>
-      <fieldset>
-        <legend>{asks ? "Which points did your answer cover?" : "Which points did you think of?"}</legend>
-        {points.map((point) => (
-          <label key={point.id}>
-            <input type="checkbox" checked={ticked.has(point.id)} onChange={() => toggle(point.id)} />
-            {showBidi(point.text)}
-          </label>
-        ))}
-      </fieldset>
-      <button type="submit" disabled={busy}>
-        Save the points
-      </button>
-    </form>
+    <PointsForm
+      draft={draft}
+      points={points}
+      legend={asks ? "Which points did your answer cover?" : "Which points did you think of?"}
+      busy={busy}
+      onSave={(ticked) => onCard({ action: "self_mark", card: card.card, ticked })}
+    />
   );
 }
 
@@ -204,7 +174,7 @@ export function CardPanel({ card, newText, newCommit, busy, onCard }: PanelProps
             <code>{showBidi(card.text)}</code>
           </p>
         )}
-        <p>{showBidi(card.reason)}</p>
+        {card.reason !== "" && <p>{showBidi(card.reason)}</p>}
         {card.noQuestion !== null && <p>{showBidi(card.noQuestion)}</p>}
         {card.draft && <p>{DRAFT_LABEL}</p>}
       </div>

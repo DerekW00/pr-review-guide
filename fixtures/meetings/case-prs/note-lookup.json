@@ -1,0 +1,33 @@
+{
+  "ref": {
+    "owner": "octo",
+    "repo": "notes",
+    "number": 31
+  },
+  "title": "Open one note by its id",
+  "headOwner": "octo",
+  "headBranch": "open-one-note",
+  "baseBranch": "main",
+  "headSha": "3131313131313131313131313131313131313131",
+  "state": "merged",
+  "createdAt": "2026-11-02T09:00:00Z",
+  "mergedAt": "2026-11-03T09:00:00Z",
+  "files": [
+    {
+      "path": "src/notes.ts",
+      "previousPath": null,
+      "status": "modified",
+      "patch": "@@ -4,3 +4,7 @@ import { db } from \"./db.js\";\n export const NOTE_PAGE = 20;\n \n+export async function findNote(noteId: string) {\n+  return db.note.findFirst({ where: { id: noteId } });\n+}\n+\n export async function listNotes(spaceId: string) {\n@@ -60,3 +64,4 @@ export async function renameNote(noteId: string, title: string) {\n   const trimmed = title.trim();\n   if (trimmed === \"\") return null;\n+  await auditTitleChange(noteId);\n   return saveTitle(noteId, trimmed);",
+      "additions": 5,
+      "deletions": 0
+    },
+    {
+      "path": "src/routes.ts",
+      "previousPath": null,
+      "status": "modified",
+      "patch": "@@ -1,2 +1,3 @@\n import { Router } from \"./router.js\";\n+import { findNote } from \"./notes.js\";\n export const router = new Router();",
+      "additions": 1,
+      "deletions": 0
+    }
+  ]
+}
