@@ -1,8 +1,7 @@
 import { showBidi, type AreaQuestionView } from "@prg/core";
-import { useId, useState, type FormEvent } from "react";
+import { useId, type FormEvent } from "react";
 import type { OnCard } from "./card-panel.js";
-
-const QUESTION = "What is this part for?";
+import { useDraft } from "./drafts.js";
 
 interface AreaProps {
   readonly question: AreaQuestionView;
@@ -12,23 +11,27 @@ interface AreaProps {
 
 export function AreaQuestion({ question: { area, state }, busy, onCard }: AreaProps) {
   const heading = useId();
-  const [words, setWords] = useState("");
+  const [{ words }, change] = useDraft("area", area);
   const ready = !busy && words.trim() !== "";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (ready && (await onCard({ action: "answer_area", area, words }))) setWords("");
+    if (ready && (await onCard({ action: "answer_area", area, words }))) change({ words: "" });
   }
 
   return (
     <section className="card" aria-labelledby={heading}>
-      <h4 id={heading}>{QUESTION}</h4>
-      <p>{showBidi(area)}</p>
+      <h4 id={heading}>{showBidi(`${area}: what is this part for?`)}</h4>
       {state === "open" && (
         <form onSubmit={submit}>
           <label>
-            {QUESTION}
-            <input type="text" maxLength={4000} value={words} onChange={(event) => setWords(event.target.value)} />
+            Your answer
+            <textarea
+              rows={3}
+              maxLength={4000}
+              value={words}
+              onChange={(event) => change({ words: event.target.value })}
+            />
           </label>
           <div className="marks">
             <button type="submit" disabled={!ready}>

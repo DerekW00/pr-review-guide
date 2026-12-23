@@ -24,7 +24,7 @@ export function QueueScreen({ view: { dailyMinutes, items, unread, searchIncompl
       {items.length === 0 ? (
         <p>No open units.</p>
       ) : (
-        <ul>
+        <ul className="queue">
           {items.map((item) => (
             <UnitEntry key={item.id} item={item} />
           ))}

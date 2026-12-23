@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { END_STATE_LABELS, END_STATES, type UnitAction, type UnitView } from "@prg/core";
+import { END_STATE_LABELS, END_STATES, isOpen, type HunkView, type UnitAction, type UnitView } from "@prg/core";
 import { describe, expect, it } from "vitest";
 import type { Api } from "./api.js";
 import { UnitScreen } from "./unit-screen.js";
@@ -116,7 +116,7 @@ describe("UnitScreen", () => {
     expect(screen.getByRole("heading", { level: 3 }).textContent).toBe("Not placed (5 hunks, 3 open)");
   });
 
-  it("shows a repeated reason once with all its cited lines", async () => {
+  it("shows a repeated reason once with the number of its places, which open on demand", async () => {
     const [bottom] = stackView.layers;
     if (!bottom) throw new Error("a layer is expected");
     const hit = { area: "auth", label: "Confirmed", reason: "code changed", ruleId: "a", side: "new" } as const;
@@ -127,9 +127,16 @@ describe("UnitScreen", () => {
       { ...hit, path: "src/c.ts", line: 1, label: "Possible" as const },
     ];
     await open({ ...stackView, layers: [{ ...bottom, hits }] });
-    expect(screen.getAllByText(/code changed/).map((each) => each.textContent)).toEqual([
-      "auth, Confirmed: code changed (src/a.ts, new line 3; src/b.ts, old line 9)",
-      "auth, Possible: code changed (src/c.ts, new line 1)",
+    const lines = screen.getAllByText(/code changed/);
+    expect(lines.map((each) => [each.tagName, each.textContent])).toEqual([
+      ["SUMMARY", "auth, Confirmed: code changed (2 places)"],
+      ["LI", "auth, Possible: code changed (src/c.ts, new line 1)"],
+    ]);
+    const details = lines[0]?.closest("details");
+    expect(details?.open).toBe(false);
+    expect([...(details?.querySelectorAll("li") ?? [])].map((each) => each.textContent)).toEqual([
+      "src/a.ts, new line 3",
+      "src/b.ts, old line 9",
     ]);
   });
 
@@ -366,6 +373,95 @@ describe("UnitScreen", () => {
     await tabTo(within(closeForm()).getByRole("button"));
     await user.keyboard(" ");
     expect(actions().at(-1)).toEqual({ action: "close", endState: "can_explain" });
+  });
+});
+
+describe("the hunks of one file", () => {
+  const [layer] = unitView.layers;
+  const [stop] = layer!.stops;
+  const [first] = stop!.hunks;
+  const hunkAt = (occurrence: number, status: HunkView["status"], path = first!.part.path): HunkView => ({
+    ...first!,
+    part: { ...first!.part, path, occurrence },
+    newRange: { start: occurrence + 1, count: 1 },
+    status,
+  });
+  const withStops = (...stops: (readonly HunkView[])[]): UnitView => ({
+    ...unitView,
+    openHunks: stops.flat().filter((hunk) => isOpen(hunk.status)).length,
+    layers: [{ ...layer!, stops: stops.map((hunks, index) => ({ id: `s${index}`, title: `stop ${index}`, hunks })) }],
+  });
+  const fileRow = () => within(screen.getByRole("group", { name: "src/session.ts, whole file" }));
+
+  it("stand under one path", async () => {
+    await open(withStops([hunkAt(0, "open"), hunkAt(1, "open", "src/other.ts"), hunkAt(2, "open")]));
+    expect(screen.getAllByRole("heading", { level: 4 }).map((each) => each.textContent)).toEqual([
+      "src/session.ts",
+      "src/other.ts",
+    ]);
+    expect(screen.getAllByText("This whole file:")).toHaveLength(1);
+  });
+
+  it.each(MARKS)("take %s together, without the hunks that have a mark", async (name, mark) => {
+    const hunks = [hunkAt(0, "open"), hunkAt(1, "gap"), hunkAt(2, "skipped"), hunkAt(3, "explained"), hunkAt(4, "open")];
+    const { actions, user } = await open(withStops(hunks));
+    expect(screen.getByText("Marks 2 hunks with no mark yet.")).toBeDefined();
+    await user.click(fileRow().getByRole("button", { name }));
+    expect(actions().at(-1)).toEqual({ action: "mark_parts", parts: [hunks[0]!.part, hunks[4]!.part], mark });
+  });
+
+  it("have no whole-file mark left to give when each has one", async () => {
+    await open(withStops([hunkAt(0, "gap"), hunkAt(1, "explained")]));
+    expect(screen.getByText("Every hunk here has a mark.")).toBeDefined();
+    for (const each of fileRow().getAllByRole<HTMLButtonElement>("button")) expect(each.disabled).toBe(true);
+  });
+
+  it("say how many hunks of the file are at another stop", async () => {
+    const { actions, user } = await open(withStops([hunkAt(0, "open"), hunkAt(1, "open")], [hunkAt(2, "open")]));
+    expect(
+      screen.getByText("Marks 2 hunks with no mark yet. 1 hunk of this file at another stop: not included."),
+    ).toBeDefined();
+    await user.click(fileRow().getByRole("button", { name: "skip" }));
+    expect(actions().at(-1)).toMatchObject({ parts: [{ occurrence: 0 }, { occurrence: 1 }] });
+  });
+});
+
+describe("progress", () => {
+  const link = () => screen.getByRole("link", { name: "Next open hunk" });
+  const focused = (path: string) => document.activeElement?.contains(screen.getByLabelText(`Diff of ${path}`));
+
+  it("counts the open hunks and goes from one to the next, opening closed stops", async () => {
+    window.history.replaceState(null, "", "/#unit=octo%2Fwidgets%237");
+    const { actions, user } = await open(stackView);
+    expect(screen.getByText(/3 of 3 hunks open/)).toBeDefined();
+    await user.click(link());
+    expect(focused("src/session.ts")).toBe(true);
+    await user.click(link());
+    expect(focused("src/util.ts")).toBe(true);
+    expect(actions().at(-1)).toEqual({ action: "shown", pr: 7, stopId: "not-placed" });
+    await user.click(link());
+    expect(focused("src/use.ts")).toBe(true);
+    await user.click(link());
+    expect(focused("src/session.ts")).toBe(true);
+    expect(actions()).toHaveLength(4);
+    expect(window.location.hash).toBe("#unit=octo%2Fwidgets%237");
+  });
+
+  it("goes on after the hunk that was marked last", async () => {
+    const { user } = await open(stackView);
+    await user.click(button("skip"));
+    await waitFor(() => expect(button("skip").disabled).toBe(false));
+    await user.click(link());
+    expect(focused("src/util.ts")).toBe(true);
+  });
+
+  it("has no link when no hunk is open", async () => {
+    const [layer] = unitView.layers;
+    const [stop] = layer!.stops;
+    const hunks = stop!.hunks.map((hunk) => ({ ...hunk, status: "explained" as const }));
+    await open({ ...unitView, openHunks: 0, layers: [{ ...layer!, stops: [{ ...stop!, hunks }] }] });
+    expect(screen.getByText("0 of 1 hunk open")).toBeDefined();
+    expect(screen.queryByRole("link", { name: "Next open hunk" })).toBeNull();
   });
 });
 

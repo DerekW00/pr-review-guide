@@ -239,7 +239,45 @@ describe("guide on the unit page", () => {
     expect(button(/Start at the callers/).closest(".stop")!.contains(panel)).toBe(true);
     const commit = stackView.layers[1]!.commit.slice(0, 7);
     expect(within(panel).getByText(`src/use.ts, #8, commit ${commit}`)).toBeDefined();
-    expect(screen.getAllByText("What is this part for?").length).toBeGreaterThan(0);
+    expect(screen.getByRole("region", { name: "auth: what is this part for?" })).toBeDefined();
+  });
+
+  it("keeps typed and unsaved words in both reading orders", async () => {
+    const card = { ...compareCard, part: use.part, path: use.part.path };
+    const area = { ...areaQuestion, part: session.part };
+    const { user } = await open(withCards({ open: card, area }, guided));
+    const field = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
+    await user.type(field("Your answer"), "sign in");
+    await user.click(radio("Order from the model"));
+    await user.click(button(/Then the lifetime/));
+    await idle();
+    expect(field("Your answer").value).toBe("sign in");
+    await user.click(button(/Start at the callers/));
+    await idle();
+    await user.type(field(card.question), "both end early");
+    await user.click(radio("Order from the rules"));
+    expect(field("Your answer").value).toBe("sign in");
+    await user.click(stopButtons()[2]!);
+    await idle();
+    expect(field(card.question).value).toBe("both end early");
+  });
+
+  it("jumps to the next open hunk in the model order and records its stop as shown", async () => {
+    const { actions, user } = await open(guided);
+    await user.click(radio("Order from the model"));
+    await user.click(screen.getByRole("link", { name: "Next open hunk" }));
+    expect(document.activeElement?.contains(screen.getByLabelText("Diff of src/use.ts"))).toBe(true);
+    expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" });
+  });
+
+  it("names the pull request of a file when a stop holds several", async () => {
+    const { user } = await open(guided);
+    await user.click(radio("Order from the model"));
+    await user.click(button(/Start at the callers/));
+    expect(screen.getAllByRole("heading", { level: 4 }).map((each) => each.textContent)).toEqual([
+      "#8 src/use.ts",
+      "#7 src/util.ts",
+    ]);
   });
 
   it("draws the divider of a model stop above its reason, not above its title", async () => {

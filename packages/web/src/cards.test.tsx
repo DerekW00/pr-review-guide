@@ -44,6 +44,7 @@ const panel = () => within(screen.getByRole("region", { name: TITLE }));
 const button = (name: string) => panel().getByRole<HTMLButtonElement>("button", { name });
 const noButton = (name: string) => panel().queryByRole("button", { name });
 const field = (name: string) => screen.getByRole<HTMLInputElement | HTMLTextAreaElement>("textbox", { name });
+const AREA = "auth: what is this part for?";
 const boxes = () => screen.queryAllByRole<HTMLInputElement>("checkbox");
 const pageText = () => document.body.textContent ?? "";
 const idle = () => waitFor(() => expect(button("Not applicable here").disabled).toBe(false));
@@ -86,7 +87,7 @@ describe("card panel, every meeting", () => {
     expect(sent).toEqual([{ action: "card_not_applicable", card: CARD }]);
   });
 
-  it("stands above the hunks of the stop that holds its part, and nowhere else", async () => {
+  it("stands below the hunk that holds its part, and nowhere else", async () => {
     const card: OpenCardView = { ...glanceCard, part: { ...glanceCard.part, path: "src/util.ts", contentHash: "2222222222222222" as OpenCardView["part"]["contentHash"] } };
     const { user } = await open(withCards({ open: card }, stackView));
     expect(screen.queryByRole("region", { name: TITLE })).toBeNull();
@@ -97,7 +98,45 @@ describe("card panel, every meeting", () => {
     expect(screen.getAllByRole("region", { name: TITLE })).toHaveLength(1);
     expect(rest.closest("section")?.contains(region)).toBe(true);
     const hunk = screen.getByRole("heading", { level: 4, name: "src/util.ts" });
-    expect(region.compareDocumentPosition(hunk) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(hunk.compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it("puts title, glance and buttons before the reasons, the slot text and the draft label", async () => {
+    const noQuestion = "No written question here: today's 2 are used.";
+    await open(withCards({ open: { ...glanceCard, draft: true, noQuestion } }));
+    const text = screen.getByRole("region", { name: TITLE }).textContent ?? "";
+    const order = [
+      TITLE,
+      glanceCard.glance,
+      "Open the card",
+      "Not applicable here",
+      glanceCard.cause,
+      glanceCard.text,
+      glanceCard.reason,
+      noQuestion,
+      DRAFT,
+    ].map((each) => text.indexOf(each));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("follows the area question when both belong to one hunk, with the hunk first", async () => {
+    await open(withCards({ open: glanceCard, area: areaQuestion }));
+    const diff = screen.getByLabelText("Diff of src/session.ts");
+    const area = screen.getByRole("region", { name: AREA });
+    const card = screen.getByRole("region", { name: TITLE });
+    expect(diff.compareDocumentPosition(area) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(area.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it("keeps ticked points while its stop is closed", async () => {
+    const answered: OpenCardView = { ...compareCard, state: "answered", points: cardText.points };
+    const { user } = await open(withCards({ open: answered }));
+    await user.click(panel().getByRole("checkbox", { name: "what the caller receives" }));
+    const stop = screen.getByRole("button", { name: "Not placed (1 hunk, 1 open)" });
+    await user.click(stop);
+    await user.click(stop);
+    expect(boxes().map((box) => box.checked)).toEqual([true, false, false]);
   });
 
   it("keeps typed words while its stop is closed", async () => {
@@ -300,17 +339,19 @@ describe("meetings 2 and 3", () => {
 });
 
 describe("area question", () => {
-  const region = () => within(screen.getByRole("region", { name: "What is this part for?" }));
+  const region = () => within(screen.getByRole("region", { name: AREA }));
 
   it("takes an answer or a skip", async () => {
     const { sent, user } = await open(withCards({ area: areaQuestion }));
-    expect(region().getByRole("heading", { name: "What is this part for?" })).toBeDefined();
-    expect(region().getByText("auth")).toBeDefined();
+    expect(region().getByRole("heading", { name: AREA })).toBeDefined();
+    expect(pageText().match(/what is this part for/gi)).toHaveLength(1);
     const save = region().getByRole<HTMLButtonElement>("button", { name: "Save the answer" });
     expect(save.disabled).toBe(true);
-    await user.type(field("What is this part for?"), "sign in{Enter}");
-    expect(sent).toEqual([{ action: "answer_area", area: "auth", words: "sign in" }]);
-    await waitFor(() => expect(field("What is this part for?").value).toBe(""));
+    await user.type(field("Your answer"), "sign in{Enter}and out");
+    expect(field("Your answer").tagName).toBe("TEXTAREA");
+    await user.click(save);
+    expect(sent).toEqual([{ action: "answer_area", area: "auth", words: "sign in\nand out" }]);
+    await waitFor(() => expect(field("Your answer").value).toBe(""));
     await user.click(region().getByRole("button", { name: "Skip" }));
     expect(sent.at(-1)).toEqual({ action: "skip_area", area: "auth" });
   });

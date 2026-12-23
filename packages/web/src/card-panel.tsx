@@ -1,7 +1,8 @@
 import { showBidi, type CardAction, type EarlierMissing, type OpenCardView } from "@prg/core";
-import { useId, useState, type FormEvent } from "react";
+import { useId, type FormEvent } from "react";
 import { CardTextView } from "./card-text.js";
 import { DiffText } from "./diff-text.js";
+import { useDraft } from "./drafts.js";
 
 export type OnCard = (action: CardAction) => Promise<boolean>;
 
@@ -49,19 +50,19 @@ function Earlier({ card, newText, newCommit }: { card: OpenCardView; newText: st
 }
 
 function Guess({ card, busy, onCard }: StepProps) {
-  const [words, setWords] = useState("");
+  const [{ words }, change] = useDraft("guess", card.card, card.meeting);
   const ready = !busy && words.trim() !== "";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (ready && (await onCard({ action: "guess", card: card.card, words }))) setWords("");
+    if (ready && (await onCard({ action: "guess", card: card.card, words }))) change({ words: "" });
   }
 
   return (
     <form onSubmit={submit}>
       <label>
         Your guess (optional)
-        <input type="text" maxLength={500} value={words} onChange={(event) => setWords(event.target.value)} />
+        <input type="text" maxLength={500} value={words} onChange={(event) => change({ words: event.target.value })} />
       </label>
       <button type="submit" disabled={!ready}>
         Save and open the card
@@ -71,7 +72,7 @@ function Guess({ card, busy, onCard }: StepProps) {
 }
 
 function Answer({ card, busy, onCard }: StepProps) {
-  const [words, setWords] = useState("");
+  const [{ words }, change] = useDraft("answer", card.card, card.meeting);
   const ready = !busy && words.trim() !== "";
   const skip = (
     <button type="button" disabled={busy} onClick={() => void onCard({ action: "skip_card", card: card.card })}>
@@ -81,7 +82,7 @@ function Answer({ card, busy, onCard }: StepProps) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (ready && (await onCard({ action: "answer_card", card: card.card, words }))) setWords("");
+    if (ready && (await onCard({ action: "answer_card", card: card.card, words }))) change({ words: "" });
   }
 
   if (!card.asks) return skip;
@@ -89,7 +90,7 @@ function Answer({ card, busy, onCard }: StepProps) {
     <form onSubmit={submit}>
       <label>
         {showBidi(card.question)}
-        <textarea rows={4} maxLength={4000} value={words} onChange={(event) => setWords(event.target.value)} />
+        <textarea rows={4} maxLength={4000} value={words} onChange={(event) => change({ words: event.target.value })} />
       </label>
       <div className="marks">
         <button type="submit" disabled={!ready}>
@@ -102,13 +103,12 @@ function Answer({ card, busy, onCard }: StepProps) {
 }
 
 function Points({ card, busy, onCard }: StepProps) {
-  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set<string>());
-  const [revealed, setRevealed] = useState(false);
+  const [{ ticked, revealed }, change] = useDraft("points", card.card, card.meeting);
   const { points, asks } = card;
   if (!points) return null;
   if (!asks && !revealed) {
     return (
-      <button type="button" onClick={() => setRevealed(true)}>
+      <button type="button" onClick={() => change({ revealed: true })}>
         Show the points
       </button>
     );
@@ -117,13 +117,13 @@ function Points({ card, busy, onCard }: StepProps) {
   function toggle(id: string) {
     const next = new Set(ticked);
     if (!next.delete(id)) next.add(id);
-    setTicked(next);
+    change({ ticked: next });
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     const chosen = points?.map((point) => point.id).filter((id) => ticked.has(id)) ?? [];
-    if (await onCard({ action: "self_mark", card: card.card, ticked: chosen })) setTicked(new Set<string>());
+    if (await onCard({ action: "self_mark", card: card.card, ticked: chosen })) change({ ticked: new Set<string>() });
   }
 
   return (
@@ -176,20 +176,8 @@ export function CardPanel({ card, newText, newCommit, busy, onCard }: PanelProps
   return (
     <section className="card" aria-labelledby={heading}>
       <h4 id={heading}>{showBidi(card.title)}</h4>
-      {card.draft && <p>{DRAFT_LABEL}</p>}
-      <p>{showBidi(card.cause)}</p>
-      {card.text !== "" && (
-        <p>
-          <code>{showBidi(card.text)}</code>
-        </p>
-      )}
-      <p>{showBidi(card.reason)}</p>
-      {card.noQuestion !== null && <p>{showBidi(card.noQuestion)}</p>}
       {card.meeting === 1 ? (
-        <>
-          {card.glance !== "" && <p>{showBidi(card.glance)}</p>}
-          {card.guess && <Guess card={card} busy={busy} onCard={onCard} />}
-        </>
+        card.glance !== "" && <p className="glance">{showBidi(card.glance)}</p>
       ) : (
         <Recall card={card} newText={newText} newCommit={newCommit} busy={busy} onCard={onCard} />
       )}
@@ -208,6 +196,18 @@ export function CardPanel({ card, newText, newCommit, busy, onCard }: PanelProps
         </button>
       </div>
       <p role="status">{card.outcome}</p>
+      {card.meeting === 1 && card.guess && <Guess card={card} busy={busy} onCard={onCard} />}
+      <div className="facts">
+        <p>{showBidi(card.cause)}</p>
+        {card.text !== "" && (
+          <p>
+            <code>{showBidi(card.text)}</code>
+          </p>
+        )}
+        <p>{showBidi(card.reason)}</p>
+        {card.noQuestion !== null && <p>{showBidi(card.noQuestion)}</p>}
+        {card.draft && <p>{DRAFT_LABEL}</p>}
+      </div>
       {card.full && <CardTextView text={card.full} />}
     </section>
   );

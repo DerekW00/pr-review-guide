@@ -88,7 +88,10 @@ describe("the built tool on fixtures", () => {
     await done({ action: "opened" });
     for (const { pr, stop } of stops) await done({ action: "shown", pr, stopId: stop.id });
     expect((await act({ action: "close", endState: "can_explain" })).status).toBe(409);
-    for (const { part } of hunks) await done({ action: "mark", part, mark: "explained" });
+    const [first, ...rest] = hunks.map((hunk) => hunk.part);
+    await done({ action: "mark", part: first!, mark: "explained" });
+    expect((await act({ action: "mark_parts", parts: [first!, ...rest], mark: "explained" })).status).toBe(409);
+    expect((await done({ action: "mark_parts", parts: rest, mark: "explained" })).openHunks).toBe(0);
     expect((await done({ action: "close", endState: "can_explain" })).endState).toBe("can_explain");
 
     const names = ["better-auth__better-auth__13094.jsonl", "better-auth__better-auth__13094.md"];

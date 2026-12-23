@@ -6,11 +6,10 @@ import {
   type GuideStopView,
   type GuideView,
   type LayerView,
-  type PartKey,
-  type StopView,
 } from "@prg/core";
-import { useId, useState, type ReactNode } from "react";
-import { StopSection, type Mark } from "./stop-section.js";
+import { useId } from "react";
+import { samePart } from "./parts.js";
+import { StopSection, type HunkSlots } from "./stop-section.js";
 
 export type ReadingOrder = "rules" | "model";
 
@@ -27,14 +26,12 @@ const NOT_OPEN: Readonly<Record<Exclude<GuideView["state"], "open">, string>> = 
   closed: "A guide is stored. It opens after you mark or skip one hunk, or answer or skip one question, of this unit.",
 };
 
-interface GuideProps {
+interface GuideProps extends HunkSlots {
   readonly layers: readonly LayerView[];
   readonly order: ReadingOrder;
-  readonly busy: boolean;
+  readonly openStops: ReadonlySet<string>;
   readonly onOrder: (order: ReadingOrder) => void;
-  readonly onShown: (stopId: string) => void;
-  readonly onMark: (part: PartKey, mark: Mark) => void;
-  readonly cardsAt?: (stop: StopView) => ReactNode;
+  readonly onToggle: (stopId: string) => void;
 }
 
 function Cite({ cite: { pr, path, side, line, text } }: { cite: CiteView }) {
@@ -46,57 +43,40 @@ function Cite({ cite: { pr, path, side, line, text } }: { cite: CiteView }) {
   );
 }
 
-function hunksOf({ hunks }: GuideStopView, layers: readonly LayerView[]) {
+export function guideHunks({ hunks }: GuideStopView, layers: readonly LayerView[]) {
   const present = layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
-  return hunks.flatMap((part) =>
-    present.filter(
-      (hunk) =>
-        hunk.part.pr === part.pr &&
-        hunk.part.path === part.path &&
-        hunk.part.contentHash === part.contentHash &&
-        hunk.part.occurrence === part.occurrence,
-    ),
-  );
+  return hunks.flatMap((part) => present.filter((hunk) => samePart(hunk.part, part)));
 }
 
 function OpenGuide({
   guide: { raised, context, question, stops },
   layers,
   order,
-  busy,
+  openStops,
   onOrder,
-  onShown,
-  onMark,
-  cardsAt,
+  onToggle,
+  ...slots
 }: GuideProps & { guide: Extract<GuideView, { state: "open" }> }) {
   const legend = useId();
-  const [openStops, setOpenStops] = useState<ReadonlySet<string>>(new Set<string>());
-
-  function toggle(stopId: string) {
-    const next = new Set(openStops);
-    const opening = !next.delete(stopId);
-    if (opening) next.add(stopId);
-    setOpenStops(next);
-    if (opening) onShown(stopId);
-  }
+  const unitHunks = layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
 
   return (
     <>
       {raised && (
         <>
-          <p>{byModel(`${raised.depth}, ${RAISED_LABEL}: ${showBidi(raised.reason)}`)}</p>
+          <p className="model">{byModel(`${raised.depth}, ${RAISED_LABEL}: ${showBidi(raised.reason)}`)}</p>
           <Cite cite={raised.cite} />
         </>
       )}
-      <ul>
+      <ul className="context">
         {context.map(({ text, cite }, index) => (
           <li key={index}>
-            <p>{byModel(showBidi(text))}</p>
+            <p className="model">{byModel(showBidi(text))}</p>
             {cite ? <Cite cite={cite} /> : <p className="place">No line cited</p>}
           </li>
         ))}
       </ul>
-      <p>{byModel(showBidi(question))}</p>
+      <p className="model">{byModel(showBidi(question))}</p>
       <fieldset role="radiogroup" aria-labelledby={legend}>
         <legend id={legend}>Reading order</legend>
         {ORDERS.map((each) => (
@@ -108,22 +88,20 @@ function OpenGuide({
       </fieldset>
       {order === "model" &&
         stops.map((stop) => {
-          const shown = { id: stop.id, title: byModel(stop.title), hunks: hunksOf(stop, layers) };
+          const shown = { id: stop.id, title: byModel(stop.title), hunks: guideHunks(stop, layers) };
           const prs = layers.map((layer) => layer.ref.number).filter((pr) => stop.hunks.some((part) => part.pr === pr));
           return (
             <div key={stop.id} className="guide-stop">
-              <p>{byModel(showBidi(stop.reason))}</p>
+              <p className="model">{byModel(showBidi(stop.reason))}</p>
               <Cite cite={stop.cite} />
-              <p>Hunks from {prs.map((pr) => `#${pr}`).join(", ")}</p>
+              <p className="meta">Hunks from {prs.map((pr) => `#${pr}`).join(", ")}</p>
               <StopSection
                 stop={shown}
+                unitHunks={unitHunks}
                 open={openStops.has(stop.id)}
-                onToggle={() => toggle(stop.id)}
-                busy={busy}
-                onMark={onMark}
-              >
-                {cardsAt?.(shown)}
-              </StopSection>
+                onToggle={() => onToggle(stop.id)}
+                {...slots}
+              />
             </div>
           );
         })}
