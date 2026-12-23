@@ -43,7 +43,7 @@ For your own pull requests, add `recordDirs` to your settings file and run `pnpm
 
 ## Commands
 
-A unit is one pull request, or one stack of pull requests. `--fixtures <folder>` reads sample data instead of GitHub. `--config-dir <folder>` replaces `~/.config/prg`.
+A unit is one pull request, or one stack of pull requests. With `queue`, `open`, `study` and `guide`, `--fixtures <folder>` reads sample data instead of GitHub. `--config-dir <folder>` replaces `~/.config/prg`.
 
 | Command | What it does | Example |
 | --- | --- | --- |
@@ -57,7 +57,7 @@ A unit is one pull request, or one stack of pull requests. `--fixtures <folder>`
 
 The two `guide` examples need `modelRoute` in `../prg-try/settings.json`. See "Settings".
 
-An example without `--fixtures` reads your own GitHub account. We ran these commands with sample data only. We did not run `gh auth login`.
+`today` reads only your local records. The other examples without `--fixtures` read your own GitHub account. `tune` has no sample data: we tested it with a replacement for `gh` only. We ran the other commands with sample data. We did not run `gh auth login`.
 
 ## Depths
 
@@ -75,7 +75,7 @@ The second and third meetings come after a gap of some days. You compare your an
 
 ## Study mode
 
-A session has up to 5 items. It uses cards that are due on changes that you already closed. It can add one new decision or one public case. A public case is a merged pull request in a public open-source repository.
+A session has up to 5 items. You can change this number with `study.items`, from 1 to 10. It uses cards that are due on changes that you already closed. It can add one new decision or one public case. A public case is a merged pull request in a public open-source repository.
 
 ## Model guide (optional)
 
