@@ -30,7 +30,7 @@
 ## Review Focus
 
 1. A push lands between export and import: import must refuse with "Export again" and store nothing. Test in Task 4.
-2. The same change to the same file is in two PRs of a stack, so two hunks have the same path and hash: each must be placed once in its own PR, with no false "more than one stop". Test in Task 3.
+2. The same change to the same file is in two PRs of a stack, so two hunks have the same path and hash: each must be placed once in its own PR, with no false "more than one stop". Test in Task 3. One model stop can hold both, and the page must keep them apart. Test in Task 6.
 3. A private rule file changes after the import, and the rules now give the depth that the model raised to: the raise must no longer show, and nothing goes down. Test in Task 5.
 4. The stored guide file is broken by hand or by a crash: the unit page must still open and accept marks, with a notice. Test in Task 5.
 5. A file has CRLF line ends: a quote copied from the export must match. Test in Task 3.
@@ -54,6 +54,7 @@ packages/cli/src/args.ts, main.ts     change: guide command
 packages/cli/src/workbench.ts         change: guideSource, guide in the view, guide_shown
 packages/web/src/guide-section.tsx    labeled model text and the model order
 packages/web/src/unit-screen.tsx      change: shows GuideSection
+packages/web/src/stop-section.tsx     change: hunk key includes the PR number
 skills/prg-guide/SKILL.md             the agent's instructions
 fixtures/guides/*.json                hand-written guides
 ```
@@ -248,7 +249,7 @@ Rules:
 
 ### Task 6: The guide on the page
 
-**Files:** Create `packages/web/src/guide-section.tsx`, `guide-section.test.tsx`. Modify `unit-screen.tsx`, `style.css`.
+**Files:** Create `packages/web/src/guide-section.tsx`, `guide-section.test.tsx`. Modify `unit-screen.tsx`, `packages/web/src/stop-section.tsx`, `style.css`.
 
 **Interfaces:**
 - Consumes: `GuideView`, `CiteView`, `MODEL_LABEL`, `RAISED_LABEL`, `StopSection`, `Mark`, `LayerView`, `showBidi`.
@@ -267,6 +268,7 @@ Content, between the depth line and the first layer, one `<section>` labeled by 
 - The raise line is `Critical, raised by a model: <reason>` with its cite. A cite reads `#13095 <path>, old line 230` and shows the line's text in a `<code>`. A context entry with no cite ends with `No line cited`.
 - The choice is a radio group `Reading order` with `Order from the rules` (chosen at load) and `Order from the model`. It is state of the screen only and is not stored.
 - In the model order, the section shows each model stop with `StopSection`, all closed at first, with its reason, its cite and the PR numbers of its hunks above the button. Opening one sends `guide_shown`. The layers below keep their titles, reasons, "Not checked" lists and other threads, and are passed `stops: []`.
+- One model stop can hold hunks of several PRs, so `StopSection` keys each hunk by `JSON.stringify([hunk.part.pr, hunk.part.path, hunk.part.contentHash, hunk.part.occurrence])`.
 - When an action returns a guide that is not `open`, the page goes back to the rule order.
 - No guide text goes into the reason field, the end state or any other form field.
 
@@ -274,6 +276,7 @@ Content, between the depth line and the first layer, one `<section>` labeled by 
   - one test for each row of the table; in the `closed`, `outdated` and `unreadable` states there is no radio group `Reading order`;
   - `Order from the rules` is chosen at load, the rule stops are as in the screen without a guide, and the calls at load are the same three;
   - choosing `Order from the model` shows the model's stops in the guide's order and no rule stop; opening one sends `{ action: "guide_shown", stopId: "g1" }`; a mark in it sends the hunk's `part`; choosing the rules again shows the rule stops;
+  - one model stop holds two hunks with equal `path`, `contentHash` and `occurrence` in PRs 7 and 8: both are shown, a mark on the second sends the part with `pr: 8`, after the returned view only that hunk has the new status, and `console.error` got no duplicate-key warning;
   - each title, reason, context text and the question is inside the section labeled `Written by a model`, and the raise line and its cited line are shown;
   - a `mark` that returns a view with an `open` guide in place of `closed` shows it with no reload; one that returns `outdated` while the model order is chosen shows the rule stops;
   - after the guide opens, the reason field is empty and no depth and no end state is chosen;
