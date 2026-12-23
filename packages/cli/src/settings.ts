@@ -5,17 +5,21 @@ import { plainLine, type PrRef } from "@prg/core";
 import { z } from "zod";
 import { isMissingFile, UserError } from "./errors.js";
 
+const repoName = z.string().regex(/^[^/\s]+\/[^/\s]+$/);
+
 const settingsShape = z.strictObject({
   dailyMinutes: z.int().min(1).max(1440).default(60),
   recordDirs: z
     .record(
-      z.string().regex(/^[^/\s]+\/[^/\s]+$/),
+      repoName,
       z.string().refine((dir) => dir.startsWith("~/") || isAbsolute(dir), "not an absolute or ~/ path"),
     )
     .default({}),
+  modelRoute: z.record(repoName, z.enum(["off", "agent"])).default({}),
 });
 
 export type Settings = Readonly<z.infer<typeof settingsShape>>;
+export type ModelRoute = Settings["modelRoute"][string];
 
 function settingsPath(configDir: string): string {
   return join(configDir, "settings.json");
@@ -56,5 +60,19 @@ export function recordDirFor({ recordDirs }: Settings, { owner, repo }: PrRef): 
 export function noRecordLocation(configDir: string, { owner, repo }: PrRef): UserError {
   return new UserError(
     `no record location for ${owner}/${repo}. Add it under "recordDirs" in ${settingsPath(configDir)}`,
+  );
+}
+
+export function modelRouteFor({ modelRoute }: Settings, { owner, repo }: PrRef): ModelRoute {
+  const wanted = `${owner}/${repo}`.toLowerCase();
+  const routes = Object.entries(modelRoute)
+    .filter(([name]) => name.toLowerCase() === wanted)
+    .map(([, route]) => route);
+  return routes.length > 0 && !routes.includes("off") ? "agent" : "off";
+}
+
+export function modelRouteOff(configDir: string, { owner, repo }: PrRef): UserError {
+  return new UserError(
+    `the model route is off for ${owner}/${repo}. To use it, set "modelRoute": {"${owner}/${repo}": "agent"} in ${settingsPath(configDir)}`,
   );
 }
