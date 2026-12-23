@@ -12,6 +12,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import type { Api } from "./api.js";
 import { UnitScreen } from "./unit-screen.js";
+import { areaQuestion, compareCard, withCards } from "./cards.fixtures.js";
 import { stackView } from "./views.fixtures.js";
 
 const ID = "octo/widgets#7";
@@ -123,7 +124,10 @@ describe("guide on the unit page", () => {
   it.each([
     ["unreadable", "The stored guide cannot be read. Import it again."],
     ["outdated", "This guide is outdated: the pull request has other commits now. Export again."],
-    ["closed", "A guide is stored. It opens after you mark or skip one hunk of this unit."],
+    [
+      "closed",
+      "A guide is stored. It opens after you mark or skip one hunk, or answer or skip one question, of this unit.",
+    ],
   ] as const)("says why a %s guide shows nothing", async (state, message) => {
     await open({ ...stackView, guide: { state } });
     expect(section().textContent).toBe(`Guide${message}`);
@@ -219,6 +223,23 @@ describe("guide on the unit page", () => {
 
     await user.click(radio("Order from the rules"));
     expect(stopNames()).toEqual(RULE_STOPS);
+  });
+
+  it("shows the open card and the area question at their hunk in the model order", async () => {
+    const card = { ...compareCard, part: use.part, path: use.part.path };
+    const area = { ...areaQuestion, part: use.part };
+    const { user } = await open(withCards({ open: card, area }, guided));
+    await user.click(radio("Order from the model"));
+    await user.click(button(/Then the lifetime/));
+    await idle();
+    expect(screen.queryByRole("region", { name: card.title })).toBeNull();
+    await user.click(button(/Start at the callers/));
+    await idle();
+    const panel = screen.getByRole("region", { name: card.title });
+    expect(button(/Start at the callers/).closest(".stop")!.contains(panel)).toBe(true);
+    const commit = stackView.layers[1]!.commit.slice(0, 7);
+    expect(within(panel).getByText(`src/use.ts, #8, commit ${commit}`)).toBeDefined();
+    expect(screen.getAllByText("What is this part for?").length).toBeGreaterThan(0);
   });
 
   it("draws the divider of a model stop above its reason, not above its title", async () => {

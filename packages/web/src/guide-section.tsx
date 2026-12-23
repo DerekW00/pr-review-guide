@@ -7,8 +7,9 @@ import {
   type GuideView,
   type LayerView,
   type PartKey,
+  type StopView,
 } from "@prg/core";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { StopSection, type Mark } from "./stop-section.js";
 
 export type ReadingOrder = "rules" | "model";
@@ -23,7 +24,7 @@ const byModel = (text: string) => `${MODEL_LABEL}: ${text}`;
 const NOT_OPEN: Readonly<Record<Exclude<GuideView["state"], "open">, string>> = {
   unreadable: "The stored guide cannot be read. Import it again.",
   outdated: "This guide is outdated: the pull request has other commits now. Export again.",
-  closed: "A guide is stored. It opens after you mark or skip one hunk of this unit.",
+  closed: "A guide is stored. It opens after you mark or skip one hunk, or answer or skip one question, of this unit.",
 };
 
 interface GuideProps {
@@ -33,6 +34,7 @@ interface GuideProps {
   readonly onOrder: (order: ReadingOrder) => void;
   readonly onShown: (stopId: string) => void;
   readonly onMark: (part: PartKey, mark: Mark) => void;
+  readonly cardsAt?: (stop: StopView) => ReactNode;
 }
 
 function Cite({ cite: { pr, path, side, line, text } }: { cite: CiteView }) {
@@ -65,6 +67,7 @@ function OpenGuide({
   onOrder,
   onShown,
   onMark,
+  cardsAt,
 }: GuideProps & { guide: Extract<GuideView, { state: "open" }> }) {
   const legend = useId();
   const [openStops, setOpenStops] = useState<ReadonlySet<string>>(new Set<string>());
@@ -105,7 +108,7 @@ function OpenGuide({
       </fieldset>
       {order === "model" &&
         stops.map((stop) => {
-          const hunks = hunksOf(stop, layers);
+          const shown = { id: stop.id, title: byModel(stop.title), hunks: hunksOf(stop, layers) };
           const prs = layers.map((layer) => layer.ref.number).filter((pr) => stop.hunks.some((part) => part.pr === pr));
           return (
             <div key={stop.id} className="guide-stop">
@@ -113,12 +116,14 @@ function OpenGuide({
               <Cite cite={stop.cite} />
               <p>Hunks from {prs.map((pr) => `#${pr}`).join(", ")}</p>
               <StopSection
-                stop={{ id: stop.id, title: byModel(stop.title), hunks }}
+                stop={shown}
                 open={openStops.has(stop.id)}
                 onToggle={() => toggle(stop.id)}
                 busy={busy}
                 onMark={onMark}
-              />
+              >
+                {cardsAt?.(shown)}
+              </StopSection>
             </div>
           );
         })}

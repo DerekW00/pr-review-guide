@@ -20,7 +20,8 @@ export function modelTextOpen({
 }): boolean {
   const deepest = maxDepth(depth, ruleDepth);
   if (deepest === "Skim" || deepest === "Standard") return true;
-  return parts.some((part) => partStatus(events, part) !== "open");
+  const prompted = events.some(({ type }) => type === "prompt_answered" || type === "prompt_skipped");
+  return prompted || parts.some((part) => partStatus(events, part) !== "open");
 }
 
 export interface CiteView {

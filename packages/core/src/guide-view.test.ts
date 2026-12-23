@@ -7,6 +7,7 @@ import type { Depth } from "./types.js";
 import type { UnitView } from "./views.js";
 
 const present = fixtures.keyOf(fixtures.part) as PartKey;
+const cardEvents: readonly RecordEvent[] = fixtures.cardEvents.map((each) => RecordEvent.parse(each));
 const gone = { ...fixtures.part, contentHash: "fedcba9876543210" };
 
 function open(depth: Depth, events: object[] = [], ruleDepth = depth): boolean {
@@ -35,6 +36,15 @@ describe("modelTextOpen", () => {
     ["answered", fixtures.answered],
   ])("opens a Deep unit after a present part is %s", (_, event) => {
     expect(open("Deep", [event])).toBe(true);
+  });
+
+  it("opens a Deep unit after a written prompt is answered or skipped, not after its offer", () => {
+    const prompt = (type: string) => cardEvents.filter((event) => event.type === type);
+    for (const type of ["prompt_answered", "prompt_skipped"]) {
+      expect(prompt(type)).toHaveLength(2);
+      for (const event of prompt(type)) expect(open("Deep", [event])).toBe(true);
+    }
+    expect(open("Deep", cardEvents.filter((event) => !/^prompt_(answered|skipped)$/.test(event.type)))).toBe(false);
   });
 
   it.each([

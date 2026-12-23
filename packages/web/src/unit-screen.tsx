@@ -1,4 +1,4 @@
-import { showBidi, type CardAction, type UnitAction, type UnitView } from "@prg/core";
+import { showBidi, type CardAction, type StopView, type UnitAction, type UnitView } from "@prg/core";
 import { useEffect, useState } from "react";
 import type { Api } from "./api.js";
 import { CardLinks } from "./card-links.js";
@@ -84,6 +84,9 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
   }
 
   const busy = running > 0;
+  const cardCommit = view?.layers.find((layer) => layer.ref.number === view.cards?.open?.part.pr)?.commit ?? "";
+  const cardsAt = (stop: StopView) =>
+    view?.cards && <StopCards cards={view.cards} stop={stop} commit={cardCommit} busy={busy} onCard={onCard} />;
   const modelOrder = order === "model" && view?.guide?.state === "open";
 
   return (
@@ -115,6 +118,7 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
               order={order}
               busy={busy}
               onOrder={setOrder}
+              cardsAt={cardsAt}
               onShown={(stopId) => void act({ action: "guide_shown", stopId })}
               onMark={(part, mark) => void act({ action: "mark", part, mark })}
             />
@@ -127,11 +131,7 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
               busy={busy}
               onToggle={toggle}
               onMark={(part, mark) => void act({ action: "mark", part, mark })}
-              cardsAt={(stop) =>
-                view.cards && (
-                  <StopCards cards={view.cards} stop={stop} commit={layer.commit} busy={busy} onCard={onCard} />
-                )
-              }
+              cardsAt={cardsAt}
             />
           ))}
           {view.cards && <CardLinks links={view.cards.links} busy={busy} onCard={onCard} />}

@@ -19,6 +19,7 @@ import {
   type CardAction,
   type CardSituation,
   type GuideSource,
+  type GuideStopView,
   type HunkView,
   type LayerView,
   type PartKey,
@@ -140,21 +141,16 @@ function cardPart(situation: CardSituation, action: CardAction): PartKey | undef
   return last && { pr: last.pr, path: last.path, contentHash: last.contentHash, occurrence: last.occurrence };
 }
 
-function cardEvents(
-  action: UnitAction,
-  view: UnitView,
-  situation: CardSituation,
-  at: string,
-): RecordEvent[] {
-  if (action.action === "opened") return matchedEvents(situation, at);
+function partsShown(action: UnitAction, view: UnitView): readonly PartKey[] {
+  if (action.action === "guide_shown") return guideStop(view, action.stopId)?.hunks ?? [];
   if (action.action !== "shown") return [];
   const layer = view.layers.find((each) => each.ref.number === action.pr);
   const stop = layer?.stops.find((each) => each.id === action.stopId);
-  return offerEvents(
-    situation,
-    (stop?.hunks ?? []).map((hunk) => hunk.part),
-    at,
-  );
+  return (stop?.hunks ?? []).map((hunk) => hunk.part);
+}
+
+function guideStop({ guide }: UnitView, stopId: string): GuideStopView | undefined {
+  return guide?.state === "open" ? guide.stops.find((each) => each.id === stopId) : undefined;
 }
 
 function unshown(
@@ -198,8 +194,7 @@ function newEvents(
       return unshown(layer, stop.hunks, events, unit, at);
     }
     case "guide_shown": {
-      const stops = view.guide?.state === "open" ? view.guide.stops : [];
-      const stop = stops.find((each) => each.id === action.stopId);
+      const stop = guideStop(view, action.stopId);
       if (!stop) throw new UserError(NO_MODEL_ORDER);
       return view.layers.flatMap((layer) => {
         const hunks = layer.stops
@@ -332,9 +327,11 @@ export function createWorkbench({
     const view = guidedView(loaded, stored, history);
     const at = localIso(now());
     const added = newEvents(action, triaged, unit, view, unitEvents(triaged, history), at);
-    if (action.action === "opened" || action.action === "shown") {
+    const parts = partsShown(action, view);
+    if (action.action === "opened" || parts.length > 0) {
       const situation = await desk.at(triaged, view.depth, dir);
-      if (situation) added.push(...cardEvents(action, view, situation, at));
+      if (situation && action.action === "opened") added.push(...matchedEvents(situation, at));
+      else if (situation) added.push(...offerEvents(situation, parts, at));
     }
     hold(loaded);
     if (added.length === 0) return viewOf(loaded, stored, history, dir);
