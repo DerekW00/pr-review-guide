@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import {
   defaultStops,
+  hunkKey,
   hunkTexts,
   matchRules,
   NOT_PLACED_STOP_ID,
@@ -76,12 +77,15 @@ describe("public PR fixtures", () => {
     }
   });
 
-  it("gives no auth stop for a hit in a test file only", () => {
-    const pr = load("stack-bottom-auth");
+  it.each(["stack-bottom-auth", "stack-top"])("%s has an auth stop that holds the source hunks", (name) => {
+    const pr = load(name);
     const hunks = pr.files.flatMap(parseFile);
     const stops = defaultStops(hunks, matchRules([...pr.files], hunks, pack), pack.areaDepths);
+    const source = hunks.filter((hunk) => hunk.path.includes("/jwt/") && !hunk.path.endsWith(".test.ts"));
 
-    expect(stops.map((stop) => [stop.id, stop.hunks.length])).toEqual([[NOT_PLACED_STOP_ID, 17]]);
+    expect(stops.map((stop) => stop.id)).toEqual(["auth", NOT_PLACED_STOP_ID]);
+    expect(source.length).toBeGreaterThan(0);
+    expect(stops[0]?.hunks).toEqual(source.map(hunkKey));
   });
 
   it("keeps a renamed file", () => {

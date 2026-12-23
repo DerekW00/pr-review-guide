@@ -122,10 +122,11 @@ async function explainAll(bench: Workbench, view: UnitView, except: readonly Hun
 describe("unit", () => {
   it.each([TOP, BOTTOM])("reads the whole stack for %o", async (ref) => {
     const view = await workbench().unit(ref);
-    expect(view).toMatchObject({ id: UNIT, depth: "Standard", ruleDepth: "Standard", override: null, openHunks: 21, endState: null });
+    expect(view).toMatchObject({ id: UNIT, depth: "Deep", ruleDepth: "Deep", override: null, openHunks: 21, endState: null });
     expect(view.layers.map((layer) => layer.ref.number)).toEqual([13094, 13095]);
     expect(view.layers[0]?.stops.map((stop) => [stop.id, stop.hunks.length])).toEqual([
-      ["not-placed", 17],
+      ["auth", 14],
+      ["not-placed", 3],
     ]);
   });
 
@@ -222,9 +223,9 @@ describe("act", () => {
     await bench.act(BOTTOM, { action: "opened" });
     expect(events()).toMatchObject([{ type: "unit_opened", unit: UNIT, prs: [13094, 13095], commit: prs.find((pr) => pr.ref.number === 13095)?.headSha }]);
 
-    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
-    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
-    expect(events().filter((event) => event.type === "stop_shown")).toHaveLength(17);
+    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "auth" });
+    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "auth" });
+    expect(events().filter((event) => event.type === "stop_shown")).toHaveLength(14);
   });
 
   it.each([
@@ -284,7 +285,7 @@ describe("act", () => {
   it("overrides the depth for the unit and the queue", async () => {
     const bench = workbench();
     const view = await bench.act(TOP, { action: "override", depth: "Skim", reason: "read before" });
-    expect(view).toMatchObject({ depth: "Skim", ruleDepth: "Standard", override: { depth: "Skim", reason: "read before" } });
+    expect(view).toMatchObject({ depth: "Skim", ruleDepth: "Deep", override: { depth: "Skim", reason: "read before" } });
     const { items } = await bench.queue();
     expect(items.find((item) => item.id === UNIT)?.depth).toBe("Skim");
   });
@@ -308,7 +309,7 @@ describe("act", () => {
     const hunk = hunkIn(view, 13094, "sign.ts");
     push(13094, changedPatch, "sign.ts");
     await expect(bench.act(TOP, refused(hunk))).rejects.toThrow(message);
-    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
+    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "auth" });
     expect(events()).toContainEqual(
       expect.objectContaining({ type: "stop_shown", commit: view.layers[0]?.commit, ...hunk.part }),
     );
@@ -382,7 +383,7 @@ describe("act", () => {
     const bench = workbench();
     const view = await bench.unit(TOP);
     await bench.act(TOP, { action: "opened" });
-    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "not-placed" });
+    await bench.act(TOP, { action: "shown", pr: 13094, stopId: "auth" });
     await explainAll(bench, view);
     await bench.act(TOP, { action: "close", endState: "can_explain" });
     const page = text("better-auth__better-auth__13094.md");

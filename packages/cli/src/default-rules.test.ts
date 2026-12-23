@@ -15,6 +15,10 @@ function areas(path: string, ...lines: string[]): string[] {
 describe("rules/default.json", () => {
   it.each([
     ["auth", "src/auth/session.ts"],
+    ["auth", "src/jwt/sign.ts"],
+    ["auth", "src/plugins/jwks/keys.ts"],
+    ["auth", "src/session/store.ts"],
+    ["auth", "src/sessions/store.ts"],
     ["money", "src/billing/invoice.ts"],
     ["schema", "db/migrations/001.sql"],
     ["schema", "prisma/schema.prisma"],

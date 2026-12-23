@@ -15,7 +15,7 @@
       "reason": "Sign-in or permission file changed",
       "skipTests": true,
       "paths": [
-        "**/{auth,authn,authz,oauth,permissions,rbac}/**",
+        "**/{auth,authn,authz,oauth,jwt,jwks,session,sessions,permissions,rbac}/**",
         "**/{auth,authn,authz,oauth,session,sessions,permissions,rbac}.*"
       ]
     },
