@@ -1,15 +1,10 @@
-import { execFile, spawn, type ChildProcessByStdio } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
-import type { Readable } from "node:stream";
-import { fileURLToPath } from "node:url";
-import { promisify } from "node:util";
-import type { PrInfo, QueueView, UnitAction, UnitView } from "@prg/core";
+import { join } from "node:path";
+import type { QueueView, UnitAction, UnitView } from "@prg/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { changedLines, fakeGh, leakedLines, prg, repo, startOpen, type Served } from "./served.fixtures.js";
 
-const repo = fileURLToPath(new URL("../../../", import.meta.url));
-const MAIN = "packages/cli/dist/main.js";
 const UNIT = "better-auth/better-auth#13094";
 const OPENED = "better-auth/better-auth#13095";
 const CSP =
@@ -19,99 +14,38 @@ let root: string;
 let records: string;
 let marker: string;
 let env: NodeJS.ProcessEnv;
-let opened: ChildProcessByStdio<null, Readable, Readable>;
-let stdout = "";
-let stderr = "";
-let url: URL;
-let token: string;
-
-function firstLine(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    opened.stdout.on("data", () => {
-      const end = stdout.indexOf("\n");
-      if (end >= 0) resolve(stdout.slice(0, end));
-    });
-    opened.once("error", reject);
-    opened.once("exit", (code) => reject(new Error(`open exited with ${code}: ${stderr}`)));
-  });
-}
-
-async function prg(...args: string[]): Promise<string> {
-  const done = await promisify(execFile)(process.execPath, [MAIN, ...args, "--config-dir", root], {
-    cwd: repo,
-    env,
-  });
-  return done.stdout;
-}
+let opened: Served;
 
 beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "prg-e2e-"));
   records = join(root, "records");
-  marker = join(root, "gh-was-called");
-  const bin = join(root, "bin");
-  mkdirSync(bin);
-  writeFileSync(join(bin, "gh"), `#!/bin/sh\n: > '${marker}'\nexit 1\n`);
-  chmodSync(join(bin, "gh"), 0o755);
   writeFileSync(
     join(root, "settings.json"),
     JSON.stringify({ recordDirs: { "better-auth/better-auth": records } }),
   );
-  env = { ...process.env, HOME: root, PATH: `${bin}${delimiter}${process.env["PATH"]}` };
-  opened = spawn(process.execPath, [MAIN, "open", OPENED, "--fixtures", "fixtures", "--config-dir", root], {
-    cwd: repo,
-    env,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  opened.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString()));
-  opened.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-  url = new URL(await firstLine());
-  token = new URLSearchParams(url.hash.slice(1)).get("token") ?? "";
+  ({ env, marker } = fakeGh(root));
+  opened = await startOpen([OPENED, "--fixtures", "fixtures", "--config-dir", root], env);
 });
 
-afterAll(() => {
-  opened?.kill();
+afterAll(async () => {
+  await opened?.stop();
   rmSync(root, { recursive: true, force: true });
 });
 
-function get(path: string): Promise<Response> {
-  return fetch(new URL(path, url.origin), { headers: { "x-prg-token": token } });
-}
-
 async function json<T>(path: string): Promise<T> {
-  const response = await get(path);
+  const response = await opened.get(path);
   expect(response.status).toBe(200);
   return (await response.json()) as T;
 }
 
 function act(action: UnitAction): Promise<Response> {
-  return fetch(new URL("/api/unit/actions", url.origin), {
-    method: "POST",
-    headers: { "x-prg-token": token, "content-type": "application/json" },
-    body: JSON.stringify({ ref: OPENED, action }),
-  });
+  return opened.post("/api/unit/actions", { ref: OPENED, action });
 }
 
 async function done(action: UnitAction): Promise<UnitView> {
   const response = await act(action);
   expect(response.status).toBe(200);
   return (await response.json()) as UnitView;
-}
-
-function changedLines(): string[] {
-  const folder = join(repo, "fixtures", "prs");
-  return readdirSync(folder).flatMap((name) =>
-    (JSON.parse(readFileSync(join(folder, name), "utf8")) as PrInfo).files.flatMap((file) =>
-      (file.patch ?? "")
-        .split("\n")
-        .filter((line) => line.startsWith("+") || line.startsWith("-"))
-        .map((line) => line.slice(1).trim())
-        .filter((line) => line.length >= 12),
-    ),
-  );
-}
-
-function leakedLines(record: string, lines: string[]): string[] {
-  return lines.filter((line) => record.includes(line) || record.includes(JSON.stringify(line).slice(1, -1)));
 }
 
 describe("the built tool on fixtures", () => {
@@ -122,6 +56,7 @@ describe("the built tool on fixtures", () => {
   });
 
   it("serves the page, records a read and close of a stack, and leaves gh alone", async () => {
+    const { url } = opened;
     expect(url.href).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#token=/);
 
     const page = await fetch(new URL("/", url.origin));
@@ -158,7 +93,7 @@ describe("the built tool on fixtures", () => {
 
     const names = ["better-auth__better-auth__13094.jsonl", "better-auth__better-auth__13094.md"];
     expect(readdirSync(records).sort()).toEqual(names);
-    const lines = changedLines();
+    const lines = changedLines("fixtures");
     expect(lines.length).toBeGreaterThan(0);
     for (const name of names) {
       const record = readFileSync(join(records, name), "utf8");
@@ -171,7 +106,7 @@ describe("the built tool on fixtures", () => {
     expect(after.items).toHaveLength(4);
     expect(after.closedUnits).toBe(1);
 
-    const today = (await prg("today")).trimEnd().split("\n");
+    const today = (await prg(["today", "--config-dir", root], env)).trimEnd().split("\n");
     expect(today).toHaveLength(1);
     expect(JSON.parse(today[0] ?? "")).toMatchObject({
       unitsClosed: { can_explain: 1 },
@@ -179,10 +114,10 @@ describe("the built tool on fixtures", () => {
       studyCompleted: false,
     });
 
-    const queued = await prg("queue", "--fixtures", "fixtures");
+    const queued = await prg(["queue", "--fixtures", "fixtures", "--config-dir", root], env);
     expect(queued.split("\n").filter((line) => /^(Skim|Standard|Deep|Critical) /.test(line))).toHaveLength(4);
 
-    expect(stdout).toBe(`${url.href}\n`);
+    expect(opened.stdout()).toBe(`${url.href}\n`);
     expect(existsSync(marker)).toBe(false);
   });
 });
