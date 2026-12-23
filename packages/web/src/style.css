@@ -149,6 +149,9 @@ pre {
 .failure {
   position: sticky;
   top: 0;
+  max-height: 30vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
   padding: 0.5rem;
   border: 2px solid #cf222e;
   background: var(--background);

@@ -323,3 +323,13 @@ describe("the page source", () => {
     }
   });
 });
+
+describe("style.css", () => {
+  it("keeps a long sticky alert inside the viewport and scrollable", () => {
+    const sheets = import.meta.glob<string>("./style.css", { query: "?raw", import: "default", eager: true });
+    const rule = /\n\.failure \{([^}]*)\}/.exec(sheets["./style.css"] ?? "")?.[1];
+    expect(rule).toContain("max-height: 30vh;");
+    expect(rule).toContain("overflow: auto;");
+    expect(rule).toContain("overflow-wrap: anywhere;");
+  });
+});
