@@ -2,6 +2,7 @@ import { showBidi, type UnitAction, type UnitView } from "@prg/core";
 import { useEffect, useState } from "react";
 import type { Api } from "./api.js";
 import { CloseForm } from "./close-form.js";
+import { GuideSection, type ReadingOrder } from "./guide-section.js";
 import { LayerSection, stopKey } from "./layer-section.js";
 import { OverrideForm } from "./override-form.js";
 
@@ -21,6 +22,7 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
   const [running, setRunning] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const [recordPage, setRecordPage] = useState<string | null>(null);
+  const [order, setOrder] = useState<ReadingOrder>("rules");
 
   async function call(work: () => Promise<void>): Promise<boolean> {
     setRunning((count) => count + 1);
@@ -38,7 +40,12 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
   function act(action: UnitAction): Promise<boolean> {
     setFailure(null);
     setRecordPage(null);
-    return call(async () => setView(await api.act(id, action)));
+    return call(async () => show(await api.act(id, action)));
+  }
+
+  function show(next: UnitView) {
+    setView(next);
+    if (next.guide?.state !== "open") setOrder("rules");
   }
 
   useEffect(() => {
@@ -51,10 +58,10 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
       setOpenStops(new Set(first ? [stopKey(first.pr, first.stopId)] : []));
       const opened = await api.act(id, { action: "opened" });
       if (!shown) return;
-      setView(opened);
+      show(opened);
       if (!first) return;
       const seen = await api.act(id, { action: "shown", ...first });
-      if (shown) setView(seen);
+      if (shown) show(seen);
     }
     void call(load);
     return () => {
@@ -72,6 +79,7 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
   }
 
   const busy = running > 0;
+  const modelOrder = order === "model" && view?.guide?.state === "open";
 
   return (
     <>
@@ -95,10 +103,21 @@ export function UnitScreen({ id, api }: { id: string; api: Api }) {
               Rules say {view.ruleDepth}. {showBidi(view.override.reason)}
             </p>
           )}
+          {view.guide && (
+            <GuideSection
+              guide={view.guide}
+              layers={view.layers}
+              order={order}
+              busy={busy}
+              onOrder={setOrder}
+              onShown={(stopId) => void act({ action: "guide_shown", stopId })}
+              onMark={(part, mark) => void act({ action: "mark", part, mark })}
+            />
+          )}
           {view.layers.map((layer) => (
             <LayerSection
               key={layer.ref.number}
-              layer={layer}
+              layer={modelOrder ? { ...layer, stops: [] } : layer}
               openStops={openStops}
               busy={busy}
               onToggle={toggle}

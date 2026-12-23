@@ -135,6 +135,12 @@ pre {
   background: color-mix(in srgb, #cf222e 18%, transparent);
 }
 
+.cited {
+  display: block;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .diff .header,
 .place {
   color: var(--muted);

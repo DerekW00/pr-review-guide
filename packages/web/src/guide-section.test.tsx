@@ -1,0 +1,316 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  MODEL_LABEL,
+  type CiteView,
+  type GuideView,
+  type HunkView,
+  type PartKey,
+  type UnitAction,
+  type UnitView,
+} from "@prg/core";
+import { describe, expect, it, vi } from "vitest";
+import type { Api } from "./api.js";
+import { UnitScreen } from "./unit-screen.js";
+import { stackView } from "./views.fixtures.js";
+
+const ID = "octo/widgets#7";
+
+type OpenGuide = Extract<GuideView, { state: "open" }>;
+
+const [session, util, use] = stackView.layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks)) as [
+  HunkView,
+  HunkView,
+  HunkView,
+];
+
+const cite = (part: PartKey, text: string, side: CiteView["side"] = "new", line = 12): CiteView => ({
+  pr: part.pr,
+  path: part.path,
+  side,
+  line,
+  text,
+});
+
+const guide: OpenGuide = {
+  state: "open",
+  stops: [
+    {
+      id: "g1",
+      title: "Start at the callers",
+      reason: "They show what the keys are for",
+      cite: cite(use.part, "+b"),
+      hunks: [use.part, util.part],
+    },
+    {
+      id: "g2",
+      title: "Then the lifetime",
+      reason: "Sessions end sooner",
+      cite: cite(session.part, "-const ttl = 60;", "old", 230),
+      hunks: [session.part],
+    },
+  ],
+  context: [
+    { text: "The web app reads this value", cite: cite(session.part, "+const ttl = 30;") },
+    { text: "Mobile clients may not", cite: null },
+  ],
+  question: "What happens to open sessions?",
+  raised: { depth: "Critical", reason: "it ends sessions", cite: cite(util.part, "+new") },
+};
+
+const guided: UnitView = { ...stackView, guide };
+const closed: UnitView = { ...stackView, guide: { state: "closed" } };
+
+function fakeApi(view: UnitView, act: (action: UnitAction) => Promise<UnitView> = async () => view) {
+  const calls: unknown[] = [];
+  const actions: UnitAction[] = [];
+  const api: Api = {
+    queue: () => Promise.reject(new Error("not used")),
+    recordPage: () => Promise.reject(new Error("not used")),
+    unit: async (id) => {
+      calls.push(["unit", id]);
+      return view;
+    },
+    act: (id, action) => {
+      calls.push(["act", id, action]);
+      actions.push(action);
+      return act(action);
+    },
+  };
+  return { api, calls, actions };
+}
+
+async function open(view: UnitView, act?: (action: UnitAction) => Promise<UnitView>) {
+  const fake = fakeApi(view, act);
+  render(<UnitScreen id={ID} api={fake.api} />);
+  await screen.findByRole("form", { name: "End this unit" });
+  await waitFor(() => expect(fake.actions).toHaveLength(2));
+  await idle();
+  return { ...fake, user: userEvent.setup() };
+}
+
+const idle = () =>
+  waitFor(() =>
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Show the record page" }).disabled).toBe(false),
+  );
+
+const section = () => screen.getByRole("region", { name: MODEL_LABEL });
+const order = () => screen.getByRole("radiogroup", { name: "Reading order" });
+const radio = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+const stopButtons = () => screen.getAllByRole("button").filter((each) => each.hasAttribute("aria-expanded"));
+const stopNames = () => stopButtons().map((each) => each.textContent);
+const button = (name: RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+
+const RULE_STOPS = [
+  "auth (1 hunk, 1 open)",
+  "Not placed by a rule (1 hunk, 1 open)",
+  "Not placed by a rule (1 hunk, 1 open)",
+];
+const MODEL_STOPS = ["Start at the callers (2 hunks, 2 open)", "Then the lifetime (1 hunk, 1 open)"];
+
+describe("guide on the unit page", () => {
+  it("has no section for a unit without a guide", async () => {
+    await open(stackView);
+    expect(screen.queryByRole("region", { name: MODEL_LABEL })).toBeNull();
+    expect(screen.queryByRole("radiogroup", { name: "Reading order" })).toBeNull();
+  });
+
+  it.each([
+    ["unreadable", "The stored guide cannot be read. Import it again."],
+    ["outdated", "This guide is outdated: the pull request has other commits now. Export again."],
+    ["closed", "A guide is stored. It opens after you mark or skip one hunk of this unit."],
+  ] as const)("says why a %s guide shows nothing", async (state, message) => {
+    await open({ ...stackView, guide: { state } });
+    expect(section().textContent).toBe(`${MODEL_LABEL}${message}`);
+    expect(screen.queryByRole("radiogroup", { name: "Reading order" })).toBeNull();
+    expect(stopNames()).toEqual(RULE_STOPS);
+  });
+
+  it("puts an open guide above the layers and keeps the order from the rules", async () => {
+    const { calls } = await open(guided);
+    expect(calls).toEqual([
+      ["unit", ID],
+      ["act", ID, { action: "opened" }],
+      ["act", ID, { action: "shown", pr: 7, stopId: "auth" }],
+    ]);
+    expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent).slice(0, 2)).toEqual([
+      MODEL_LABEL,
+      "Rotate session keys",
+    ]);
+    expect(radio("Order from the rules").checked).toBe(true);
+    expect(radio("Order from the model").checked).toBe(false);
+    expect(stopNames()).toEqual(RULE_STOPS);
+    expect(stopButtons().map((each) => each.getAttribute("aria-expanded"))).toEqual(["true", "false", "false"]);
+  });
+
+  it("shows the raise, the context and the question with their cites", async () => {
+    await open(guided);
+    const text = within(section());
+    for (const line of [
+      "Critical, raised by a model: it ends sessions",
+      "#7 src/util.ts, new line 12",
+      "The web app reads this value",
+      "#7 src/session.ts, new line 12",
+      "Mobile clients may not",
+      "No line cited",
+      "What happens to open sessions?",
+    ]) {
+      expect(text.getByText(line)).toBeDefined();
+    }
+    for (const line of ["+new", "+const ttl = 30;"]) expect(text.getByText(line).tagName).toBe("CODE");
+    expect(text.getByText("Mobile clients may not").closest("li")?.textContent).toBe(
+      "Mobile clients may notNo line cited",
+    );
+  });
+
+  it("shows the model stops in the guide's order and goes back to the rule stops", async () => {
+    const { actions, user } = await open(guided);
+    await user.click(radio("Order from the model"));
+    expect(stopNames()).toEqual(MODEL_STOPS);
+    expect(stopButtons().map((each) => each.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
+    expect(actions).toHaveLength(2);
+
+    const text = within(section());
+    for (const line of [
+      "They show what the keys are for",
+      "#8 src/use.ts, new line 12",
+      "Hunks from #7, #8",
+      "Sessions end sooner",
+      "#7 src/session.ts, old line 230",
+    ]) {
+      expect(text.getByText(line)).toBeDefined();
+    }
+    expect(text.getByText("-const ttl = 60;").tagName).toBe("CODE");
+    for (const title of ["Rotate session keys", "Use the new keys", "Threads outside the shown hunks"]) {
+      expect(screen.getByRole("heading", { name: title })).toBeDefined();
+    }
+    expect(screen.getByRole("list", { name: "Not checked" })).toBeDefined();
+    expect(screen.getByText("auth, Confirmed: session lifetime (src/session.ts, new line 12)")).toBeDefined();
+    expect(screen.getByText("Unrelated note")).toBeDefined();
+
+    await user.click(button(/Then the lifetime/));
+    expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g2" });
+    await idle();
+    await user.click(button(/Start at the callers/));
+    expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" });
+    await idle();
+    const marks = within(screen.getByRole("group", { name: "src/session.ts, line 12" }));
+    await user.click(marks.getByRole("button", { name: "skip" }));
+    expect(actions.at(-1)).toEqual({ action: "mark", part: session.part, mark: "skip" });
+    await idle();
+    await user.click(button(/Then the lifetime/));
+    expect(actions).toHaveLength(5);
+
+    await user.click(radio("Order from the rules"));
+    expect(stopNames()).toEqual(RULE_STOPS);
+  });
+
+  it("keeps two equal hunks of two pull requests apart", async () => {
+    const [bottom, top] = stackView.layers;
+    if (!bottom || !top) throw new Error("two layers are expected");
+    const hunkOf = (pr: number): HunkView => ({ ...session, threads: [], part: { ...session.part, pr } });
+    const first = hunkOf(7);
+    const second = hunkOf(8);
+    const layers = [
+      { ...bottom, stops: [{ id: "auth", title: "auth", hunks: [first] }] },
+      { ...top, stops: [{ id: "auth", title: "auth", hunks: [second] }] },
+    ];
+    const both: OpenGuide = {
+      ...guide,
+      stops: [{ id: "g1", title: "Both", reason: "r", cite: cite(first.part, "+x"), hunks: [first.part, second.part] }],
+    };
+    const view: UnitView = { ...stackView, layers, guide: both };
+    const marked: UnitView = {
+      ...view,
+      layers: [layers[0]!, { ...top, stops: [{ id: "auth", title: "auth", hunks: [{ ...second, status: "gap" }] }] }],
+    };
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { actions, user } = await open(view, async (action) => (action.action === "mark" ? marked : view));
+    await user.click(radio("Order from the model"));
+    await user.click(button(/Both \(2 hunks/));
+    await idle();
+    const groups = () => screen.getAllByRole("group", { name: "src/session.ts, line 12" });
+    expect(groups()).toHaveLength(2);
+    await user.click(within(groups()[1]!).getByRole("button", { name: "I have a gap here" }));
+    expect(actions.at(-1)).toEqual({ action: "mark", part: second.part, mark: "gap" });
+    await idle();
+    expect(within(section()).getAllByText(/^Status:/).map((each) => each.textContent)).toEqual([
+      "Status: open",
+      "Status: gap",
+    ]);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it("shows a guide that a mark opens, and fills no field with it", async () => {
+    const { user } = await open(closed, async (action) => (action.action === "mark" ? guided : closed));
+    await user.click(screen.getAllByRole("button", { name: "skip" })[0]!);
+    expect(await within(section()).findByText(guide.question)).toBeDefined();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Reason" }).value).toBe("");
+    for (const form of ["Change the depth", "End this unit"]) {
+      const radios = within(screen.getByRole("form", { name: form })).getAllByRole<HTMLInputElement>("radio");
+      expect(radios.some((each) => each.checked)).toBe(false);
+    }
+  });
+
+  it("goes back to the rule order when the guide is no longer open", async () => {
+    const outdated: UnitView = { ...stackView, guide: { state: "outdated" } };
+    let answer = guided;
+    const { user } = await open(guided, async (action) => (action.action === "mark" ? answer : guided));
+    await user.click(radio("Order from the model"));
+    await user.click(button(/Then the lifetime/));
+    await idle();
+    answer = outdated;
+    await user.click(screen.getByRole("button", { name: "skip" }));
+    await idle();
+    expect(screen.queryByRole("radiogroup", { name: "Reading order" })).toBeNull();
+    expect(stopNames()).toEqual(RULE_STOPS);
+    answer = guided;
+    await user.click(screen.getAllByRole("button", { name: "skip" })[0]!);
+    await idle();
+    expect(radio("Order from the rules").checked).toBe(true);
+    expect(stopNames()).toEqual(RULE_STOPS);
+  });
+
+  it("shows every guide text as text, with bidirectional controls as escapes", async () => {
+    const evil = (name: string) => `${name} <img src=x onerror=alert(1)>\u202E`;
+    const shown = (name: string) => `${name} <img src=x onerror=alert(1)>\\u202E`;
+    const at = (name: string): CiteView => ({
+      ...cite(session.part, evil(`${name} line`)),
+      path: evil(`${name} path`),
+    });
+    const hostile: OpenGuide = {
+      state: "open",
+      stops: [{ id: "g1", title: evil("title"), reason: evil("reason"), cite: at("stop"), hunks: [session.part] }],
+      context: [{ text: evil("context"), cite: at("context") }],
+      question: evil("question"),
+      raised: { depth: "Critical", reason: evil("raise"), cite: at("raise") },
+    };
+    const { user } = await open({ ...stackView, guide: hostile });
+    await user.click(radio("Order from the model"));
+    const text = section().textContent;
+    for (const name of ["title", "reason", "context", "question", "raise"]) expect(text).toContain(shown(name));
+    for (const name of ["stop", "context", "raise"]) {
+      expect(text).toContain(shown(`${name} path`));
+      expect(text).toContain(shown(`${name} line`));
+    }
+    expect(document.body.innerHTML).not.toContain("\u202E");
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("can choose the order and open a model stop with the keyboard alone", async () => {
+    const { actions, user } = await open(guided);
+    const tabTo = async (element: HTMLElement) => {
+      for (let step = 0; step < 100 && document.activeElement !== element; step++) await user.tab();
+      expect(document.activeElement).toBe(element);
+    };
+    expect(within(order()).getAllByRole("radio")).toHaveLength(2);
+    await tabTo(radio("Order from the rules"));
+    await user.keyboard("{ArrowDown}");
+    expect(radio("Order from the model").checked).toBe(true);
+    await tabTo(button(/Start at the callers/));
+    await user.keyboard("{Enter}");
+    expect(button(/Start at the callers/).getAttribute("aria-expanded")).toBe("true");
+    expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" });
+  });
+});
