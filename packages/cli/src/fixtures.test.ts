@@ -36,6 +36,21 @@ const expected = {
 
 const text = expect.any(String);
 
+describe("licenses of copied fixture code", () => {
+  const rows = readFileSync(new URL("fixtures/LICENSES.md", root), "utf8")
+    .split("\n")
+    .map((line) => line.split("|").map((cell) => cell.trim()));
+  const names = Object.keys(expected).map(load).map(({ ref }) => `${ref.owner}/${ref.repo}`);
+
+  it.each([...new Set(names)])("has the full license text of %s", (name) => {
+    const [, , , copyright = "", , link = ""] = rows.find((row) => row[1] === name) ?? [];
+    const [, path = ""] = /^\[.+\]\((licenses\/.+\.txt)\)$/.exec(link) ?? [];
+    const license = readFileSync(new URL(`fixtures/${path}`, root), "utf8");
+    expect(license.split("\n").map((line) => line.trim())).toContain(copyright.replaceAll("`", ""));
+    expect(license).toMatch(/WARRANTIES OR CONDITIONS OF ANY KIND|WITHOUT WARRANTY OF ANY KIND/);
+  });
+});
+
 describe("public PR fixtures", () => {
   it("has an expectation for every file", () => {
     expect(readdirSync(prsDir).sort()).toEqual(Object.keys(expected).map((name) => `${name}.json`));
