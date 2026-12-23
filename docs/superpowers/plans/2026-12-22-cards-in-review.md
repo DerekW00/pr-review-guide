@@ -359,7 +359,7 @@ Fixtures: two invented open PRs in `octo/widgets`, numbers 21 and 22, base `main
   - an empty and a missing cards folder: the unit opens, marks and closes, and the area question still works;
   - private card rules in `<config>/card-rules/` change the match and leave `depth`, `ruleDepth`, `timeBand` and `stops` equal to those with teaching off;
   - after the full run, no line of the hunks of 21 and 22 of 12 characters or more is in any file under the config folder;
-  - over HTTP: the new route answers 200, 401 without the token, 400 for an unknown field, 409 for a refused step, and the response has no owner's words.
+  - over HTTP: the new route answers 200, 401 without the token, 400 for an unknown field, 409 for a refused step, and the response shows the owner's saved words back.
 - [ ] **Step 2:** Run `pnpm test unit-cards server`. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run `pnpm test && pnpm typecheck && pnpm e2e`. Expected: PASS, with `unit.test.ts`, `workbench.test.ts` and `served.e2e.ts` unchanged.

@@ -13,7 +13,7 @@
 - Work only in this worktree. `core` imports nothing from Node and does no I/O. `cli` owns all disk writes and all GitHub reads, through `packages/cli/src/gh.ts`, GET only. `web` talks only to the local server. zod only at the edges.
 - Never run the tool, `gh` or a network call against a real repository. Tests use fakes and `fixtures/`. No model call.
 - No verdict word about a PR, no risk percentage, no score, no streak, no word "learned".
-- No event holds code. Text of a hunk goes to the page and is never written to disk. The owner's words go to the record only: not into a response, a URL, browser storage or a log.
+- No event holds code. Text of a hunk goes to the page and is never written to disk. The owner's words go to the record and back to the page that shows them: not into a URL, browser storage or a log.
 - Text from a repository, a card or a case is shown as text (`showBidi`), never as raw HTML.
 - No code comments. Commit messages carry no `Co-Authored-By` and no "Generated with" line. Do not touch `reports/`, `research_notes/` or `cards/`.
 - Existing tests keep their assertions. No existing test needs a change in this plan; if one does, stop and say why in the commit body.
@@ -127,7 +127,7 @@ fixtures/meetings/cases.json, fixtures/meetings/case-prs/*.json   two invented c
 - `caseRef(each: Pick<PublicCase, "repo" | "pr">): PrRef`; `caseUrl(each: Pick<PublicCase, "repo" | "pr">): string` (`https://github.com/<repo>/pull/<pr>`).
 - `case-store.ts`: `CASES_FILE` (path of `cases/cases.json`, built as `CARDS_DIR` is); `readCases(path: string): Promise<PublicCase[]>`. A missing file gives `[]`. A broken one gives a `UserError` with the case id or index and the field.
 
-**Content of `cases/cases.json`:** the source is `/Users/dw/pr-review-guide/.superpowers/public-cases.json`, read only. `path`, `headSha` and `license` come from it, `side` is `new` everywhere, `covers` says "Our own notes in this file. The linked code stays under the license of its repository." Rewrite `decision` as one sentence, `look` as one or two, `limits` as one to three, in short plain sentences. The `check` field of the source corrects its `decision` and `why`: follow `check`. Quote no code, name no person or bot, and do not repeat a promise the source says did not hold.
+**Content of `cases/cases.json`:** the source is `.superpowers/public-cases.json`, read only. `path`, `headSha` and `license` come from it, `side` is `new` everywhere, `covers` says "Our own notes in this file. The linked code stays under the license of its repository." Rewrite `decision` as one sentence, `look` as one or two, `limits` as one to three, in short plain sentences. The `check` field of the source corrects its `decision` and `why`: follow `check`. Quote no code, name no person or bot, and do not repeat a promise the source says did not hold.
 
 | id | card | line | limits must say |
 |---|---|---|---|
@@ -308,7 +308,7 @@ Facts, exactly: `Card opened.` · `Answer and points recorded.` · `Points recor
 - `step` appends `ownStep` to the unit's record. In state `skipped` or `not_applicable` it is refused with the `UserError` above and writes nothing. In state `done` it takes only `open_card`, and `card_not_applicable` once per session, as review does after a card is opened; the item stays `done`.
 - The view of an own item takes `commit` from its `StudyOwnItem`. `answer_case` needs state `open`; `mark_case` needs `answered` and known point ids; both need readable code.
 - `skip_item` on an item that cannot be shown appends `study_item_skipped` with that cause. On an own item it takes the `skip_card` step; when that is refused (meeting 1, or already answered) it appends `study_item_skipped` with `owner`. On an open case it appends `case_skipped`, on an answered one `study_item_skipped` with `owner`. A settled item is refused.
-- Actions run one after another, as in the workbench. The reply never repeats the owner's words.
+- Actions run one after another, as in the workbench. The reply carries the owner's saved words, so that the page can show them beside the points.
 
 - [ ] **Step 1:** Write failing tests in `study-desk.test.ts`. Build the record with the real workbench: open 21 on the 21st, open its card, close it; open 22 and close it as "not read closely". Then on the 25th:
   - `view()` gives `due: 1` and two lines (the card, then `octo/notes#31`) and makes no `gh` call; `start` writes only `study.ndjson`;
