@@ -52,7 +52,7 @@ describe("fixturesRunner", () => {
   it("gives each fixture back as an open PR", async () => {
     for (const pr of fixtures) {
       await expect(loadPr(run, pr.ref)).resolves.toEqual({
-        pr: { ...pr, state: "open", mergedAt: null },
+        pr: { ...pr, author: null, body: null, state: "open", mergedAt: null },
         partial: false,
         repository: `${pr.ref.owner}/${pr.ref.repo}`,
       });

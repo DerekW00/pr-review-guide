@@ -37,6 +37,8 @@ describe("renderGuideExport", () => {
     const pr: PrInfo = {
       ref: { owner: "o", repo: "r", number: 1 },
       title: "t",
+      author: null,
+      body: null,
       headOwner: "o",
       headBranch: "feature",
       baseBranch: "main",

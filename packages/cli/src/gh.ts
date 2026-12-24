@@ -383,6 +383,8 @@ export async function loadPr(run: Runner, ref: PrRef): Promise<LoadedPr> {
     pr: {
       ref,
       title: pull.title,
+      author: null,
+      body: null,
       headOwner: pull.head.repo?.owner.login ?? null,
       headBranch: pull.head.ref,
       baseBranch,

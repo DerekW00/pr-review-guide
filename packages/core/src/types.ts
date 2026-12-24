@@ -40,6 +40,8 @@ export type PrState = "open" | "merged" | "closed";
 export interface PrInfo {
   readonly ref: PrRef;
   readonly title: string;
+  readonly author: string | null;
+  readonly body: string | null;
   readonly headOwner: string | null;
   readonly headBranch: string;
   readonly baseBranch: string;

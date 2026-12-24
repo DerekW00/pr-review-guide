@@ -4,6 +4,8 @@ function pr(number: number, headBranch: string, baseBranch: string, repo = "tool
   return {
     ref: { owner: "me", repo, number },
     title: `Change ${number}`,
+    author: null,
+    body: null,
     headOwner: "me",
     headBranch,
     baseBranch,

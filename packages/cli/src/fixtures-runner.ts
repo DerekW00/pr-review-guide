@@ -114,7 +114,7 @@ async function readPrs(dir: string, folder: string): Promise<FixturePr[]> {
   return Promise.all(
     names.map(async (name): Promise<FixturePr> => {
       const pr = JSON.parse(await readFile(join(dir, folder, name), "utf8")) as PrInfo;
-      return { ...pr, comments: await readComments(join(dir, "threads", name)) };
+      return { ...pr, author: null, body: null, comments: await readComments(join(dir, "threads", name)) };
     }),
   );
 }

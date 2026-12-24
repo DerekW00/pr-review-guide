@@ -287,6 +287,8 @@ describe("loadPr", () => {
       pr: {
         ref,
         title: "Add the feature",
+        author: null,
+        body: null,
         headOwner: "octocat",
         headBranch: "feature",
         baseBranch: "main",

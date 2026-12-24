@@ -1,5 +1,6 @@
 import type { ModelView } from "./model.js";
 import type { CardsView } from "./card-views.js";
+import type { AboutView } from "./context.js";
 import type { DayCandidate } from "./day.js";
 import type { GuideView } from "./guide-view.js";
 import type { PartKey, PartStatus } from "./record.js";
@@ -71,4 +72,5 @@ export interface UnitView {
   readonly guide?: GuideView;
   readonly model?: ModelView;
   readonly settingsFile?: string;
+  readonly about?: AboutView;
 }
