@@ -21,7 +21,15 @@ import {
   type FakeApi,
   type Reply,
 } from "./fake-api.fixtures.js";
-import { liveSource, createModelClient, modelHost, type LiveSource, type ModelEvent, type ModelRequest } from "./model-client.js";
+import {
+  createModelClient,
+  keyAccess,
+  liveSource,
+  modelHost,
+  type LiveSource,
+  type ModelEvent,
+  type ModelRequest,
+} from "./model-client.js";
 import { ModelFailure } from "./model-failure.js";
 import { readSettings, type Settings } from "./settings.js";
 import { CLAUDE_KEY } from "./writers.fixtures.js";
@@ -450,9 +458,11 @@ describe("the source files", () => {
     ]);
   });
 
-  it("never read a key", () => {
+  it("read a key in one file only", () => {
     const reads = /process\.env(?:\.|\[["'])ANTHROPIC|apiKey\s*:|authToken\s*:/;
-    expect(sources.filter(({ source }) => reads.test(source)).map(({ path }) => path)).toEqual([]);
+    expect(sources.filter(({ source }) => reads.test(source)).map(({ path }) => path)).toEqual([
+      "cli/src/model-client.ts",
+    ]);
   });
 });
 
@@ -474,6 +484,56 @@ function setHost(from: "the variable" | "a profile", baseUrl: string): void {
   if (from === "a profile") profile(baseUrl);
   else vi.stubEnv("ANTHROPIC_BASE_URL", baseUrl);
 }
+
+describe("who pays", () => {
+  const TOKEN = "token-CANARY";
+
+  async function sentHeaders() {
+    api.answer(stream(start(), text(0, "It"), end("end_turn")));
+    await collect();
+    return api.calls[0]?.headers;
+  }
+
+  it("is the key, also when there is a token and a profile", async () => {
+    profile(api.origin);
+    vi.stubEnv("ANTHROPIC_BASE_URL", api.origin);
+    vi.stubEnv("ANTHROPIC_API_KEY", CANARY);
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", TOKEN);
+    expect(await keyAccess()).toMatchObject({ payer: "ANTHROPIC_API_KEY", problem: null });
+    const { authorization = "", "x-api-key": key = "" } = (await sentHeaders()) ?? {};
+    expect(`${authorization}${String(key)}`).toContain(CANARY);
+    expect(`${authorization}${String(key)}`).not.toContain(TOKEN);
+  });
+
+  it("is the token when there is no key, also when there is a profile", async () => {
+    profile(api.origin);
+    vi.stubEnv("ANTHROPIC_API_KEY", " ");
+    vi.stubEnv("ANTHROPIC_BASE_URL", api.origin);
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", TOKEN);
+    expect(await keyAccess()).toMatchObject({ payer: "ANTHROPIC_AUTH_TOKEN", problem: null });
+    expect((await sentHeaders())?.authorization).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it("is the profile when there is neither", async () => {
+    profile(api.origin);
+    expect(await keyAccess()).toMatchObject({ payer: "profile", problem: null });
+    expect((await sentHeaders())?.authorization).toBe(`Bearer ${CANARY}`);
+  });
+
+  it("is nobody when there is nothing", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", undefined);
+    expect(await keyAccess()).toMatchObject({ payer: null });
+  });
+});
+
+describe("the model", () => {
+  it("is the one of the writer", async () => {
+    api.answer(stream(start(), end("end_turn")));
+    const writer = { ...CLAUDE_KEY, model: "claude-sonnet-5-5" };
+    await collect({ source: liveSource(base, ref, "DIFF", configDir, writer) });
+    expect(api.calls[0]?.body["model"]).toBe("claude-sonnet-5-5");
+  });
+});
 
 describe.each(["the variable", "a profile"] as const)("the host from %s", (from) => {
   it.each([REMOTE, "http://127.0.0.1.example.test", "http://localhost.example.test"])(

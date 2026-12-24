@@ -9,20 +9,30 @@ const CliCall = z.object({
   input: z.string(),
   pid: z.int(),
   helper: z.int().nullable(),
-  variables: z.array(z.string()),
+  env: z.record(z.string(), z.string()),
+  profiles: z.array(z.string()).nullable(),
 });
 export type CliCall = z.infer<typeof CliCall>;
 
 export interface CliReply {
+  readonly init?: object | null;
   readonly lines: readonly object[];
   readonly then?: "hang" | "ignore-stop" | "leave-helper";
   readonly exitCode?: number;
 }
 
+export interface CliStatus {
+  readonly status: object | null;
+  readonly exitCode?: number;
+  readonly hang?: boolean;
+}
+
 export interface FakeCli {
   readonly path: string;
   answer(...replies: readonly CliReply[]): void;
+  signedIn(status: CliStatus): void;
   calls(): CliCall[];
+  checks(): CliCall[];
   stopped(): boolean;
   wrap(): void;
   running(): number[];
@@ -35,6 +45,16 @@ export const CLI_USAGE = {
   cache_creation_input_tokens: 40,
   output_tokens: 50,
 };
+
+export const PLAN_STATUS = {
+  loggedIn: true,
+  authMethod: "claude.ai",
+  apiProvider: "firstParty",
+  subscriptionType: "max",
+  email: "SECRET-LINE",
+};
+
+export const PLAN_INIT = { type: "system", subtype: "init", apiKeySource: "none", tools: [], mcp_servers: [] };
 
 function streamed(event: object): object {
   return { type: "stream_event", event, session_id: "s", parent_tool_use_id: null };
@@ -69,7 +89,7 @@ export function cliFailure(error: string, extra: object = {}): readonly object[]
 }
 
 export function cliAnswer(...parts: readonly string[]): CliReply {
-  const lines = [{ type: "system", subtype: "init" }, cliStart(), ...parts.map(cliText), cliStop("end_turn")];
+  const lines = [cliStart(), ...parts.map(cliText), cliStop("end_turn")];
   return { lines: [...lines, cliResult({ result: parts.join("") })] };
 }
 
@@ -83,24 +103,34 @@ const SCRIPT = `#!${process.execPath}
 const { spawn } = require("node:child_process");
 const { appendFileSync, readdirSync, readFileSync, writeFileSync } = require("node:fs");
 const root = __dirname;
+const PLAN_INIT = ${JSON.stringify(PLAN_INIT)};
 let input = "";
 process.stdin.on("data", (chunk) => (input += chunk));
 process.stdin.on("end", () => {
-  const replies = JSON.parse(readFileSync(root + "/replies.json", "utf8"));
-  const reply = replies.shift() ?? { lines: [], exitCode: 1 };
-  const waits = ["-e", "setInterval(() => undefined, 1000)"];
-  const helper =
-    reply.then === "leave-helper" ? spawn(process.execPath, waits, { detached: true, stdio: ["ignore", 1, "ignore"] }) : null;
-  const variables = Object.keys(process.env).filter((name) => name.startsWith("ANTHROPIC_"));
-  const call = {
+  const { ANTHROPIC_CONFIG_DIR: profileDir } = process.env;
+  const called = {
     args: process.argv.slice(2),
     cwd: process.cwd(),
     files: readdirSync("."),
     input,
     pid: process.pid,
-    helper: helper?.pid ?? null,
-    variables,
+    env: process.env,
+    profiles: profileDir ? readdirSync(profileDir) : null,
   };
+  if (process.argv.slice(-2).join(" ") === "auth status") {
+    appendFileSync(root + "/checks.jsonl", JSON.stringify({ ...called, helper: null }) + "\\n");
+    const { status, exitCode, hang } = JSON.parse(readFileSync(root + "/status.json", "utf8"));
+    if (hang) setInterval(() => undefined, 1000);
+    process.stdout.write(status === null ? "SECRET-LINE" : JSON.stringify(status, null, 2));
+    process.exitCode = exitCode ?? 0;
+    return;
+  }
+  const replies = JSON.parse(readFileSync(root + "/replies.json", "utf8"));
+  const reply = replies.shift() ?? { lines: [], exitCode: 1 };
+  const waits = ["-e", "setInterval(() => undefined, 1000)"];
+  const helper =
+    reply.then === "leave-helper" ? spawn(process.execPath, waits, { detached: true, stdio: ["ignore", 1, "ignore"] }) : null;
+  const call = { ...called, helper: helper?.pid ?? null };
   appendFileSync(root + "/calls.jsonl", JSON.stringify(call) + "\\n");
   writeFileSync(root + "/replies.json", JSON.stringify(replies));
   process.on("SIGTERM", () => {
@@ -108,7 +138,8 @@ process.stdin.on("end", () => {
     if (reply.then !== "ignore-stop") process.exit(143);
   });
   if (reply.then) setInterval(() => undefined, 1000);
-  for (const line of reply.lines) process.stdout.write(JSON.stringify(line) + "\\n");
+  const init = reply.init === undefined ? PLAN_INIT : reply.init;
+  for (const line of init === null ? reply.lines : [init, ...reply.lines]) process.stdout.write(JSON.stringify(line) + "\\n");
   process.exitCode = reply.exitCode ?? 0;
 });
 `;
@@ -121,34 +152,38 @@ function alive(pid: number): boolean {
   }
 }
 
+function callsIn(path: string): CliCall[] {
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8")
+    .trimEnd()
+    .split("\n")
+    .map((line) => CliCall.parse(JSON.parse(line)));
+}
+
 export function fakeCli(root: string): FakeCli {
   const bin = join(root, "claude-bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "package.json"), '{ "type": "commonjs" }');
   writeFileSync(join(bin, "claude"), SCRIPT);
   chmodSync(join(bin, "claude"), 0o755);
-  const calls = join(bin, "calls.jsonl");
   const cli: FakeCli = {
     path: `${bin}${delimiter}${process.env["PATH"]}`,
     answer: (...replies) => writeFileSync(join(bin, "replies.json"), JSON.stringify(replies)),
-    calls: () =>
-      existsSync(calls)
-        ? readFileSync(calls, "utf8")
-            .trimEnd()
-            .split("\n")
-            .map((line) => CliCall.parse(JSON.parse(line)))
-        : [],
+    signedIn: (status) => writeFileSync(join(bin, "status.json"), JSON.stringify(status)),
+    calls: () => callsIn(join(bin, "calls.jsonl")),
+    checks: () => callsIn(join(bin, "checks.jsonl")),
     stopped: () => existsSync(join(bin, "stopped")),
     wrap() {
       renameSync(join(bin, "claude"), join(bin, "claude-program"));
       writeFileSync(join(bin, "claude"), `#!/bin/sh\n'${join(bin, "claude-program")}' "$@"\nexit $?\n`);
       chmodSync(join(bin, "claude"), 0o755);
     },
-    running: () => cli.calls().flatMap(({ pid, helper }) => [pid, helper ?? pid]).filter(alive),
+    running: () => [...cli.calls(), ...cli.checks()].flatMap(({ pid, helper }) => [pid, helper ?? pid]).filter(alive),
     clear() {
       for (const pid of new Set(cli.running())) process.kill(pid, "SIGKILL");
     },
   };
   cli.answer();
+  cli.signedIn({ status: PLAN_STATUS });
   return cli;
 }

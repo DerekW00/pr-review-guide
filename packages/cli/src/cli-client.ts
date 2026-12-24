@@ -1,10 +1,7 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { Readable } from "node:stream";
 import { addUsage, earlierAnswerText, tokenTotal, type ModelErrorCode, type TokenUsage } from "@prg/core";
 import { z } from "zod";
-import { isMissingFile } from "./errors.js";
 import {
   replayText,
   textReplay,
@@ -13,14 +10,23 @@ import {
   type ModelRequest,
   type ModelStop,
 } from "./model-client.js";
-import { ModelRefusal } from "./model-failure.js";
-import { signalGroup, spawnGroup } from "./process-group.js";
+import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { liveSettings } from "./settings.js";
+import {
+  CALL_LIMIT_MS,
+  createRun,
+  jsonOf,
+  type AddedVariables,
+  type RunningChild,
+  type WriterRun,
+} from "./writer-run.js";
 
 export const CLI_HOST = "your own Claude Code";
 const COMMAND = "claude";
-const KILL_AFTER_MS = 2000;
-const LET_GO_AFTER_MS = 500;
+const CHECK_LIMIT_MS = 20_000;
+const NO_USER_SETTINGS = ["--setting-sources", ""] as const;
+const USE_KEY_ACCESS =
+  'A key, a gateway, a cloud provider or an apiKeyHelper of Claude Code does not count here. For a key or a gateway, use the access "API key", which is the route "api" in the settings file.';
 
 type Refused = readonly [code: ModelErrorCode, message: string];
 
@@ -36,6 +42,26 @@ const NOT_SIGNED_IN: Refused = [
   "no_key",
   "Claude Code is not signed in, or its account may not use it. Run claude in a terminal and use /login.",
 ];
+const NO_PLAN: Refused = [
+  "writer_not_ready",
+  `Claude Code has no plan sign-in on the machine where prg runs. Run claude there and use /login. ${USE_KEY_ACCESS}`,
+];
+const NOT_A_PLAN: Refused = [
+  "writer_not_ready",
+  `Claude Code on the machine where prg runs is not signed in with a plan. Run claude there and use /login. ${USE_KEY_ACCESS}`,
+];
+const NOT_CHECKED: Refused = [
+  "writer_not_ready",
+  "prg could not check the sign-in of Claude Code. Update Claude Code on the machine where prg runs, and run claude auth status there.",
+];
+const OTHER_PAYER: Refused = [
+  "writer_not_ready",
+  `prg stopped Claude Code, because it did not start with your plan sign-in. The provider may still count the call. ${USE_KEY_ACCESS}`,
+];
+const KEPT_TOOL: Refused = [
+  "writer_not_ready",
+  "prg stopped Claude Code, because it started with a tool or an MCP server. The provider may still count the call. Look at the managed settings of Claude Code on the machine where prg runs.",
+];
 const TOO_BUSY: Refused = ["overloaded", "The service behind Claude Code is overloaded. Try again later."];
 
 const REFUSED: ReadonlyMap<string, Refused> = new Map([
@@ -46,8 +72,23 @@ const REFUSED: ReadonlyMap<string, Refused> = new Map([
   ["overloaded", TOO_BUSY],
   ["server_error", TOO_BUSY],
   ["invalid_request", ["request_refused", "The service behind Claude Code refused the request."]],
-  ["model_not_found", ["model_unknown", 'Claude Code cannot use this model. Check "model.id" in the settings file.']],
+  ["model_not_found", ["model_unknown", 'Claude Code cannot use this model. Choose another one, or check "model.id" in the settings file.']],
 ]);
+
+const PlanStatus = z.object({
+  loggedIn: z.literal(true),
+  authMethod: z.literal("claude.ai"),
+  apiProvider: z.literal("firstParty"),
+  apiKeySource: z.null().optional(),
+  subscriptionType: z.string().min(1),
+});
+const AnyStatus = z.object({ loggedIn: z.boolean() });
+
+const PlanInit = z.object({ apiKeySource: z.literal("none") });
+const BareInit = z.object({
+  tools: z.array(z.literal("StructuredOutput")),
+  mcp_servers: z.array(z.unknown()).max(0),
+});
 
 const count = z.int().min(0).nullish();
 const Usage = z.object({
@@ -74,6 +115,7 @@ const StreamEvent = z.discriminatedUnion("type", [
 ]);
 
 const CliLine = z.discriminatedUnion("type", [
+  z.looseObject({ type: z.literal("system"), subtype: z.literal("init") }),
   z.object({ type: z.literal("stream_event"), event: StreamEvent }),
   z.object({ type: z.literal("assistant"), error: z.string() }),
   z.object({
@@ -99,7 +141,7 @@ function usageOf(usage: z.infer<typeof Usage>): TokenUsage {
   };
 }
 
-function argsOf({ system, effort, json }: ModelRequest, model: string): string[] {
+function argsOf({ source, system, effort, json }: ModelRequest): string[] {
   return [
     "--print",
     "--output-format",
@@ -109,12 +151,11 @@ function argsOf({ system, effort, json }: ModelRequest, model: string): string[]
     "--no-session-persistence",
     "--safe-mode",
     "--strict-mcp-config",
-    "--setting-sources",
-    "user",
+    ...NO_USER_SETTINGS,
     "--tools",
     "",
     "--model",
-    model,
+    source.writer.model,
     "--effort",
     effort,
     "--system-prompt",
@@ -128,24 +169,9 @@ function promptOf({ source, turns }: ModelRequest): string {
   return [source.text, ...said].join("\n").replaceAll("@", "\\u0040");
 }
 
-async function* linesOf(output: Readable): AsyncGenerator<CliLine> {
-  let rest = "";
-  for await (const chunk of output.setEncoding("utf8")) {
-    const lines = `${rest}${String(chunk)}`.split("\n");
-    rest = lines.pop() ?? "";
-    for (const line of lines) {
-      const read = CliLine.safeParse(jsonOf(line));
-      if (read.success) yield read.data;
-    }
-  }
-}
-
-function jsonOf(line: string): unknown {
-  try {
-    return JSON.parse(line);
-  } catch {
-    return null;
-  }
+function startedWrong(init: unknown): Refused | null {
+  if (!PlanInit.safeParse(init).success) return OTHER_PAYER;
+  return BareInit.safeParse(init).success ? null : KEPT_TOOL;
 }
 
 function stopOf({ subtype, is_error }: CliResult, reason: string | null): ModelStop | null {
@@ -161,13 +187,13 @@ function wholeText({ result = "", structured_output: object }: CliResult, json: 
 }
 
 async function* eventsOf(
-  lines: AsyncIterable<CliLine>,
+  child: RunningChild,
   request: ModelRequest,
-  wantedModel: string,
   onUsage: (usage: TokenUsage) => void,
 ): AsyncGenerator<ModelEvent> {
   const json = request.json !== null;
-  let model = wantedModel;
+  let model = request.source.writer.model;
+  let checked = false;
   let started = false;
   let earlier: TokenUsage | null = null;
   let ended: TokenUsage | null = null;
@@ -175,7 +201,21 @@ async function* eventsOf(
   let reason: string | null = null;
   let streamed = "";
   let error = "";
-  for await (const line of lines) {
+  function* failing(failure: Error): Generator<ModelEvent> {
+    child.stop();
+    if (!started) yield { type: "start", usage: { ...NOTHING, output: null }, host: CLI_HOST };
+    throw failure;
+  }
+  for await (const text of child.lines) {
+    const read = CliLine.safeParse(jsonOf(text));
+    if (!read.success) continue;
+    const line = read.data;
+    if (line.type === "system") {
+      const wrong = startedWrong(line);
+      if (wrong !== null) return yield* failing(refusal(wrong));
+      checked = true;
+      continue;
+    }
     if (line.type === "assistant") {
       error = line.error;
       continue;
@@ -184,13 +224,19 @@ async function* eventsOf(
       const usage = usageOf(line.usage);
       if (tokenTotal(usage) > 0) onUsage(usage);
       const stop = stopOf(line, reason);
-      if (stop === null) break;
+      if (stop === null) {
+        const refused = REFUSED.get(error);
+        if (refused !== undefined) throw refusal(refused);
+        return yield* failing(refusal(FAILED));
+      }
+      if (!checked) return yield* failing(refusal(OTHER_PAYER));
       const text = wholeText(line, json, streamed);
       if (!started) yield { type: "start", usage: { ...usage, output: null }, host: CLI_HOST };
       if (streamed === "" && text !== "") yield { type: "text", text };
       yield { type: "end", stop, model, text, usage, replay: textReplay(request.source.ref, text) };
       return;
     }
+    if (!checked) return yield* failing(refusal(OTHER_PAYER));
     const { event } = line;
     if (event.type === "message_start") {
       model = event.message.model;
@@ -216,74 +262,67 @@ async function* eventsOf(
       yield { type: "text", text };
     }
   }
-  throw refusal(REFUSED.get(error) ?? FAILED);
+  const { how } = await child.ended;
+  if (how === "stopped") return;
+  if (how === "not_found") throw refusal(NOT_FOUND);
+  if (how === "not_started") throw refusal(FAILED);
+  if (how === "timed_out") return yield* failing(new ModelFailure("timed_out"));
+  const refused = REFUSED.get(error);
+  if (refused !== undefined) throw refusal(refused);
+  yield* failing(refusal(FAILED));
 }
 
 function refusal([code, message]: Refused): ModelRefusal {
   return new ModelRefusal(code, message);
 }
 
-interface Running {
-  readonly lines: AsyncIterable<CliLine>;
-  notFound(): boolean;
-  stop(): void;
-  readonly closed: Promise<void>;
+async function planVariables({ dir }: WriterRun): Promise<AddedVariables> {
+  const noProfiles = join(dir, "anthropic");
+  await mkdir(noProfiles);
+  return { ANTHROPIC_CONFIG_DIR: noProfiles, CLAUDE_CONFIG_DIR: process.env["CLAUDE_CONFIG_DIR"] };
 }
 
-function run(args: readonly string[], cwd: string, prompt: string): Running {
-  const { ANTHROPIC_API_KEY: _, ...env } = process.env;
-  const { child, release } = spawnGroup(COMMAND, args, { cwd, env, stderr: "ignore" });
-  let missing = false;
-  let open = true;
-  child.on("error", (error) => {
-    missing ||= isMissingFile(error);
-  });
-  child.stdin.on("error", () => undefined);
-  child.stdin.end(prompt);
-  const closed = new Promise<void>((resolve) => child.once("close", () => resolve())).then(() => {
-    open = false;
-    release();
-  });
-  return {
-    lines: linesOf(child.stdout),
-    notFound: () => missing,
-    stop() {
-      if (!open) return;
-      signalGroup(child, "SIGTERM");
-      const kill = setTimeout(() => signalGroup(child, "SIGKILL"), KILL_AFTER_MS);
-      const letGo = setTimeout(() => child.stdout.destroy(), KILL_AFTER_MS + LET_GO_AFTER_MS);
-      void closed.then(() => {
-        clearTimeout(kill);
-        clearTimeout(letGo);
-      });
-    },
-    closed,
-  };
+async function signInProblem(run: WriterRun, env: AddedVariables, signal: AbortSignal): Promise<Refused | null> {
+  const args = [...NO_USER_SETTINGS, "auth", "status"];
+  const { how, code, stdout } = await run.output(COMMAND, args, { env, limitMs: CHECK_LIMIT_MS, signal });
+  if (how === "not_found") return NOT_FOUND;
+  const status = jsonOf(stdout);
+  const known = AnyStatus.safeParse(status);
+  if (how !== "ended" || !known.success) return NOT_CHECKED;
+  if (!known.data.loggedIn) return NO_PLAN;
+  return code === 0 && PlanStatus.safeParse(status).success ? null : NOT_A_PLAN;
+}
+
+export async function planProblem(): Promise<string | null> {
+  const run = await createRun();
+  try {
+    const problem = await signInProblem(run, await planVariables(run), new AbortController().signal);
+    return problem === null ? null : problem[1];
+  } finally {
+    await run.remove();
+  }
 }
 
 export function createCliClient(configDir: string, onUsage: (usage: TokenUsage) => void = () => undefined): ModelClient {
   async function* call(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
     if (signal.aborted) return;
-    const cwd = await mkdtemp(join(tmpdir(), "prg-claude-"));
-    let running: Running | null = null;
-    const stop = () => running?.stop();
+    await liveSettings(configDir, request.source.ref);
+    const run = await createRun();
     try {
-      const { model } = await liveSettings(configDir, request.source.ref, "cli");
+      const env = await planVariables(run);
+      const problem = await signInProblem(run, env, signal);
       if (signal.aborted) return;
-      running = run(argsOf(request, model.id), cwd, promptOf(request));
-      signal.addEventListener("abort", stop, { once: true });
-      for await (const event of eventsOf(running.lines, request, model.id, onUsage)) {
+      if (problem !== null) throw refusal(problem);
+      const options = { env, input: promptOf(request), limitMs: CALL_LIMIT_MS[request.kind], signal };
+      const child = run.start(COMMAND, argsOf(request), options);
+      for await (const event of eventsOf(child, request, onUsage)) {
         if (signal.aborted) return;
         yield event;
       }
     } catch (error) {
-      if (signal.aborted) return;
-      throw running?.notFound() ? refusal(NOT_FOUND) : error;
+      if (!signal.aborted) throw error;
     } finally {
-      signal.removeEventListener("abort", stop);
-      running?.stop();
-      await running?.closed;
-      await rm(cwd, { recursive: true, force: true });
+      await run.remove();
     }
   }
   return { call };
