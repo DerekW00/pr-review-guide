@@ -66,7 +66,7 @@ ${body}
   };
   return {
     path,
-    calls: () => lines(calls).map((line) => JSON.parse(line) as ProgramCall),
+    calls: () => lines(calls).map((line): ProgramCall => JSON.parse(line)),
     pids: () => lines(pids).map(Number),
   };
 }

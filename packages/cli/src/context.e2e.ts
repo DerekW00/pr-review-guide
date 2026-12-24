@@ -86,7 +86,7 @@ async function open(body: string): Promise<Served> {
 describe("the context command of the built tool on fixtures", () => {
   it("gets the pull request text on stdin only, and nothing of it or of its output is kept", async () => {
     const page = await open(ONCE);
-    const view = (await (await page.get(`/api/unit?ref=${encodeURIComponent(UNIT)}`)).json()) as UnitView;
+    const view: UnitView = JSON.parse(await (await page.get(`/api/unit?ref=${encodeURIComponent(UNIT)}`)).text());
     expect(view.about?.command).toMatchObject({ state: "set", name: "program" });
     expect(JSON.stringify(view.about?.descriptions)).toContain("BODY-SENTINEL");
     await page.post("/api/unit/actions", { ref: UNIT, action: { action: "opened" } });

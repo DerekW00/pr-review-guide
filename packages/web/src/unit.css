@@ -2034,11 +2034,13 @@
 }
 
 .unit .about-body {
+  align-self: stretch;
   align-items: stretch;
 }
 
 .unit .about-body pre {
   margin: 0;
+  white-space: pre-wrap;
 }
 
 .unit .about-body-heading {

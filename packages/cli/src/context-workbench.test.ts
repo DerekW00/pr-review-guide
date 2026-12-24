@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { CommandState, ContextInput } from "@prg/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { alive, fakeProgram, killAll, type FakeProgram } from "./context-program.fixtures.js";
-import { contextWorkbench, ECHO, entry, SLOW } from "./context-workbench.fixtures.js";
+import { contextWorkbench, ANSWERS, entry, SLOW } from "./context-workbench.fixtures.js";
 import { UserError } from "./errors.js";
 import type { Workbench } from "./workbench.js";
 
@@ -37,11 +37,11 @@ async function commandOf(workbench: Workbench): Promise<CommandState | undefined
 
 describe("the context command of a unit", () => {
   it("is named in the view with the key of its answer, and gets the pull request on stdin", async () => {
-    const workbench = await desk(ECHO);
+    const workbench = await desk(ANSWERS);
     const command = await commandOf(workbench);
     const answer = await ask(workbench);
     expect(command).toEqual({ state: "set", name: "program", key: answer.key });
-    const input = JSON.parse(program.calls()[0]?.input ?? "") as ContextInput;
+    const input: ContextInput = JSON.parse(program.calls()[0]?.input ?? "");
     expect(input).toMatchObject({
       version: 1,
       repository: "honojs/hono",
@@ -58,7 +58,7 @@ describe("the context command of a unit", () => {
   });
 
   it("is none, and nothing runs, without an entry", async () => {
-    program = fakeProgram(root, ECHO);
+    program = fakeProgram(root, ANSWERS);
     const workbench = await contextWorkbench(root, {});
     await expect(commandOf(workbench)).resolves.toEqual({ state: "none" });
     await expect(ask(workbench)).rejects.toBeInstanceOf(UserError);
@@ -66,16 +66,18 @@ describe("the context command of a unit", () => {
   });
 
   it("changes its key with the arguments and not with the name or the time", async () => {
-    const workbench = await desk(ECHO);
+    const workbench = await desk(ANSWERS);
     const first = await commandOf(workbench);
     await contextWorkbench(root, entry(program.path, { name: "other", timeoutMs: 600 }));
     await expect(commandOf(workbench)).resolves.toEqual({ ...first, name: "other" });
     await contextWorkbench(root, { "honojs/hono": { command: [program.path, "more"] } });
-    await expect(commandOf(workbench)).resolves.not.toMatchObject({ key: (first as { key: string }).key });
+    const changed = await commandOf(workbench);
+    expect(changed).toMatchObject({ state: "set", name: "program" });
+    expect(changed).not.toEqual(first);
   });
 
   it("runs once for a good answer, until asked again", async () => {
-    const workbench = await desk(ECHO);
+    const workbench = await desk(ANSWERS);
     const first = await ask(workbench);
     await expect(ask(workbench)).resolves.toEqual(first);
     expect(program.calls()).toHaveLength(1);
@@ -115,7 +117,7 @@ describe("the context command of a unit", () => {
   });
 
   it("writes nothing of the answer to disk", async () => {
-    const workbench = await desk(`given(() => process.stdout.write("OUTPUT" + "-SENTINEL"));`);
+    const workbench = await desk(`given(() => process.stdout.write(JSON.stringify({ version: 1, sections: [], notes: ["OUTPUT" + "-SENTINEL"] })));`);
     await commandOf(workbench);
     await expect(ask(workbench)).resolves.toMatchObject({ notes: ["OUTPUT-SENTINEL"] });
     writeFileSync(join(root, "marker"), "");

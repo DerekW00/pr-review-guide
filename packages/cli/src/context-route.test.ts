@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { alive, fakeProgram, killAll, type FakeProgram } from "./context-program.fixtures.js";
-import { contextWorkbench, ECHO, entry } from "./context-workbench.fixtures.js";
+import { contextWorkbench, ANSWERS, entry } from "./context-workbench.fixtures.js";
 import { startServer, TOKEN_HEADER, type RunningServer } from "./server.js";
 import type { Workbench } from "./workbench.js";
 
@@ -37,7 +37,7 @@ function get(query: string, signal: AbortSignal | null = null): Promise<Response
 
 describe("GET /api/unit/context", () => {
   it("answers with the output of the command, and runs it again on again=1", async () => {
-    await serve(ECHO);
+    await serve(ANSWERS);
     const first = await get(`ref=${UNIT}&again=0`);
     expect(first.status).toBe(200);
     expect(await first.json()).toMatchObject({ state: "ok", sections: [] });
@@ -48,20 +48,20 @@ describe("GET /api/unit/context", () => {
   });
 
   it.each([`ref=${UNIT}`, `ref=${UNIT}&again=yes`, "again=0", "ref=nothing&again=0"])("refuses %s", async (query) => {
-    await serve(ECHO);
+    await serve(ANSWERS);
     expect((await get(query)).status).toBe(400);
     expect(program.calls()).toEqual([]);
   });
 
   it("answers 409 when no command is set", async () => {
-    await serve(ECHO, {});
+    await serve(ANSWERS, {});
     const answer = await get(`ref=${UNIT}&again=0`);
     expect(answer.status).toBe(409);
-    expect(await answer.json()).toEqual({ error: expect.any(String) as string });
+    expect(await answer.json()).toEqual({ error: expect.any(String) });
   });
 
   it("logs the frames of an unexpected error and not its message", async () => {
-    await serve(ECHO);
+    await serve(ANSWERS);
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(workbench, "context").mockRejectedValue(new TypeError("PRIVATE-TEXT"));
     expect((await get(`ref=${UNIT}&again=0`)).status).toBe(500);

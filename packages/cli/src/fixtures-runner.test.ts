@@ -89,9 +89,9 @@ describe("servePrs", () => {
 
 describe("servePrs and the description", () => {
   it("gives the author and the description of a fixture that has them", async () => {
-    const gh = servePrs([served({ author: "mira-example", body: "Why this change" })]);
+    const given = served({ author: "mira-example", body: "Why this change" });
 
-    await expect(loadPr(gh, fixtures[0]!.ref)).resolves.toMatchObject({
+    await expect(loadPr(servePrs([given]), given.ref)).resolves.toMatchObject({
       pr: { author: "mira-example", body: "Why this change" },
     });
   });

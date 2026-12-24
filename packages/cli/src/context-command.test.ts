@@ -25,7 +25,14 @@ const read = (stdout: string): ReplyRead =>
 
 const ANSWERED = { state: "ok", sections: [], notes: ["ok"] };
 
-function start(body: string, { args = [] as string[], input = "{}", timeoutMs = 20_000, signal = new AbortController().signal } = {}) {
+interface Start {
+  readonly args?: readonly string[];
+  readonly input?: string;
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+function start(body: string, { args = [], input = "{}", timeoutMs = 20_000, signal = new AbortController().signal }: Start = {}) {
   program = fakeProgram(root, body);
   return runContextCommand({ command: [program.path, ...args], name: "program", timeoutMs }, input, signal, read);
 }

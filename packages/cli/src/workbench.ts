@@ -14,7 +14,6 @@ import {
   offerEvents,
   plainLine,
   planDay,
-  readReply,
   END_STATE_LABELS,
   groupUnits,
   guideSource,
@@ -90,8 +89,6 @@ export interface WorkbenchOptions {
   readonly configDir: string;
   readonly now: () => Date;
   readonly cardsDir?: string;
-  readonly aboutOf?: typeof aboutOf;
-  readonly readReply?: typeof readReply;
 }
 
 export interface AskMoment {
@@ -415,8 +412,6 @@ export function createWorkbench({
   configDir,
   now,
   cardsDir = CARDS_DIR,
-  aboutOf: about = aboutOf,
-  readReply: read = readReply,
 }: WorkbenchOptions): Workbench {
   const desk = createCardDesk({ run, configDir, cardsDir, now });
   const held = new Map<string, LoadedUnit>();
@@ -426,7 +421,7 @@ export function createWorkbench({
 
   function startRun(unit: string, { program, input, key }: ContextCall): ContextRun {
     const stop = new AbortController();
-    const answer = runContextCommand(program, input, stop.signal, read).then((result): CommandAnswer => {
+    const answer = runContextCommand(program, input, stop.signal).then((result): CommandAnswer => {
       const given = { ...result, key };
       if (given.state === "ok") answered.set(unit, given);
       return given;
@@ -604,7 +599,7 @@ export function createWorkbench({
     const view = guidedView(loaded, side, history);
     const { command } = contextAsk(await readSettings(configDir), loaded.triaged);
     return withCards(
-      { ...view, about: about(layersOf(loaded.triaged.unit), command) },
+      { ...view, about: aboutOf(layersOf(loaded.triaged.unit), command) },
       await desk.at(loaded.triaged, view.depth, dir),
     );
   }
