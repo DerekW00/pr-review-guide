@@ -19,6 +19,7 @@ import { hunkId } from "./parts.js";
 import type { HunkSlots } from "./stop-section.js";
 import { ThreadList } from "./thread-list.js";
 import { UnsavedWords } from "./unsaved-words.js";
+import { RouteOffLine } from "./writer-line.js";
 import type { UnitScreenState } from "./use-unit-screen.js";
 
 function DepthBars({ depth }: { depth: Depth }) {
@@ -69,9 +70,17 @@ export function UnitStream({
   const singleLayer = view.layers.length === 1 ? view.layers[0] : undefined;
   const unitTitle = isStack ? `Stack of ${view.layers.length} pull requests` : (view.layers[0]?.title ?? view.id);
   const missing = view.guide === undefined || view.guide.state === "open" ? "none" : view.guide.state;
+  const firstRef = view.layers[0]?.ref;
+  const repository = firstRef ? `${firstRef.owner}/${firstRef.repo}` : undefined;
   const writerPanel =
     view.model && live ? (
-      <GuideWriterPanel writer={writer} model={view.model} hasGuide={guide !== null}>
+      <GuideWriterPanel
+        writer={writer}
+        model={view.model}
+        hasGuide={guide !== null}
+        origin={guide?.origin}
+        repository={repository}
+      >
         {guide === null && state.places.length > 0 && (
           <p className="live-meta">
             {whyNoGuide(missing)} {writer.running ? "Until it is written, the" : "The"} hunks are below in the order of
@@ -80,7 +89,6 @@ export function UnitStream({
         )}
       </GuideWriterPanel>
     ) : null;
-  const firstRef = view.layers[0]?.ref;
 
   const { area, open: card } = view.cards ?? {};
   const pending: PendingQuestion | null =
@@ -296,7 +304,12 @@ export function UnitStream({
           onGoToConcept={state.goToConcept}
           onMarkSection={state.onMarkSection}
           onShowLine={state.showLine}
-          footer={writerPanel}
+          footer={
+            writerPanel ??
+            (live && view.settingsFile !== undefined && repository !== undefined && (
+              <RouteOffLine repository={repository} settingsFile={view.settingsFile} />
+            ))
+          }
           {...slots}
         />
       ) : (

@@ -6,6 +6,7 @@ import { createContextApi } from "./context-api.js";
 import { createLiveApi } from "./live-stream.js";
 import { takeToken } from "./location.js";
 import { createStudyApi } from "./study-api.js";
+import { createWritersApi } from "./writers-api.js";
 import "./tokens.css";
 import "./shell.css";
 import "./queue.css";
@@ -21,9 +22,10 @@ const api = token === null ? null : createApi(token);
 const study = token === null ? null : createStudyApi(token);
 const live = token === null ? null : createLiveApi(token);
 const context = token === null ? null : createContextApi(token);
+const writers = token === null ? null : createWritersApi(token);
 
 createRoot(root).render(
   <StrictMode>
-    <App api={api} study={study} live={live} context={context} />
+    <App api={api} study={study} live={live} context={context} writers={writers} />
   </StrictMode>,
 );

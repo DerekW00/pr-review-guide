@@ -155,7 +155,7 @@ describe("live questions and guide absent without view.model", () => {
     const { user } = await openUnit(stackView, { fetcher, inApp: true });
 
     expect(screen.queryByRole("button", { name: /Ask about this hunk/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Write a reading guide" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Write the guide with Claude" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Write it again" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Reading guide" })).toBeNull();
     expect(screen.queryByText(/Goes to the Claude API/)).toBeNull();

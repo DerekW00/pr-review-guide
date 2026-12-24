@@ -55,6 +55,7 @@ export interface AskThread {
   readonly requestedScope: AskScope;
   readonly scope: AskScope | null;
   readonly serverThreadId: string | null;
+  readonly writer: WriterChoice;
   readonly turns: readonly AskTurn[];
 }
 
@@ -136,9 +137,19 @@ export function threadsHaveAnswer(threads: readonly AskThread[]): boolean {
   );
 }
 
-function continuedThread(threads: readonly AskThread[], part: PartKey, scope: AskScope): AskThread | null {
+function sameWriter(one: WriterChoice, other: WriterChoice): boolean {
+  return one.provider === other.provider && one.access === other.access && one.model === other.model;
+}
+
+function continuedThread(
+  threads: readonly AskThread[],
+  part: PartKey,
+  scope: AskScope,
+  writer: WriterChoice | undefined,
+): AskThread | null {
   const last = threads.at(-1);
   if (!last || last.serverThreadId === null) return null;
+  if (writer && !sameWriter(last.writer, writer)) return null;
   return samePart(last.part, part) && last.requestedScope === scope && last.scope === scope ? last : null;
 }
 
@@ -427,7 +438,7 @@ export function useAsk({
       if (streamingRef.current || skippingRef.current) return;
       if (askedText.trim() === "" || askedText.length > ASK_LIMITS.question) return;
 
-      const continued = continuedThread(threadsRef.current, part, scope);
+      const continued = continuedThread(threadsRef.current, part, scope, writer);
       const continueThread = continued !== null;
       const threadId = continued?.id ?? nextIdRef.current++;
       const serverThread = continued?.serverThreadId ?? null;
@@ -460,6 +471,7 @@ export function useAsk({
           requestedScope: scope,
           scope: null,
           serverThreadId: null,
+          writer,
           turns: [initialTurn],
         };
         updateThreads((current) => [...current, nextThread]);
@@ -547,7 +559,7 @@ export function useAsk({
     threads,
     streaming,
     skipping,
-    continuesThread: continuedThread(threads, part, scope) !== null,
+    continuesThread: continuedThread(threads, part, scope, writer) !== null,
     announcement,
     ask,
     stop,
@@ -744,7 +756,7 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       if (askedText.trim() === "" || askedText.length > ASK_LIMITS.question) return;
 
       const scope = current.scope;
-      const continued = continuedThread(current.threads, part, scope);
+      const continued = continuedThread(current.threads, part, scope, writer);
       const continueThread = continued !== null;
       const threadId = continued?.id ?? nextIdRef.current++;
       const serverThread = continued?.serverThreadId ?? null;
@@ -781,6 +793,7 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
                 requestedScope: scope,
                 scope: null,
                 serverThreadId: null,
+                writer,
                 turns: [initialTurn],
               },
             ],
@@ -981,7 +994,7 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
         threads: entry.threads,
         streaming: entry.streaming,
         skipping: entry.skipping,
-        continuesThread: continuedThread(entry.threads, part, entry.scope) !== null,
+        continuesThread: continuedThread(entry.threads, part, entry.scope, model?.writer.choice) !== null,
         announcement: "",
         ask: (overrideQuestion) => {
           if (!api || !model) return Promise.resolve();

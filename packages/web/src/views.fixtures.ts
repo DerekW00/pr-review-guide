@@ -4,7 +4,7 @@ export const WRITER: WriterView = {
   choice: { provider: "claude", access: "key", model: null },
   name: "Claude",
   paidBy: "the key in ANTHROPIC_API_KEY",
-  chosen: false,
+  chosen: true,
 };
 
 export const queueView: QueueView = {

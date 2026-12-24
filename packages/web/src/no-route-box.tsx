@@ -32,9 +32,9 @@ export function NoRouteBox({ missing, repository: { owner, repo }, settingsFile 
       </p>
       <code className="no-route-setting">{showBidi(`"modelRoute": { "${name}": "cli" }`)}</code>
       <p className="meta">
-        <span className="mono">cli</span> uses Claude Code on this
-        computer, <span className="mono">api</span> uses the Claude API. Both send the changed code to the model. Until
-        then, the hunks are below in the order of the rules.
+        <span className="mono">cli</span> starts with your plan sign-in, <span className="mono">api</span> with an API
+        key. Then you can choose the writer here. Both send the changed code to the model. Until then, the hunks are
+        below in rule order.
       </p>
     </section>
   );

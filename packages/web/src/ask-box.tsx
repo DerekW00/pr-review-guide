@@ -8,7 +8,7 @@ import {
   type ModelView,
   type PartKey,
 } from "@prg/core";
-import { useCallback, useEffect, useId, useRef, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, type FormEvent, type KeyboardEvent } from "react";
 import { CiteChip, type CiteTarget } from "./cite-chip.js";
 import {
   formatCount,
@@ -24,6 +24,7 @@ import { hunkId } from "./parts.js";
 import { SkipQuestion } from "./skip-question.js";
 import { useKeptCaret } from "./typing-guard.js";
 import { useAsk, type AnswerPart, type AskThread, type AskTurn, type SkipPending, type UseAskState } from "./use-ask.js";
+import { WriterContext, WriterLine } from "./writer-line.js";
 import "./live.css";
 
 const SCOPE_OPTIONS: readonly { readonly value: AskScope; readonly label: string }[] = [
@@ -335,6 +336,13 @@ function AskBoxContent({
     consumeRestoreFocus,
   } = state;
 
+  const reportChanged = useContext(WriterContext)?.reportChanged;
+  const lastTurn = threads.at(-1)?.turns.at(-1);
+  const changedTurn = lastTurn?.error?.code === "writer_changed" ? lastTurn.id : undefined;
+  useEffect(() => {
+    if (changedTurn !== undefined) reportChanged?.(changedTurn);
+  }, [changedTurn, reportChanged]);
+
   const keepCaret = useKeptCaret(fieldKey);
   const registerRef = useRef(registerField);
   registerRef.current = registerField;
@@ -430,6 +438,8 @@ function AskBoxContent({
         )}
         <span>{`${showBidi(model.model)} (${model.askEffort})`}</span>
       </p>
+
+      <WriterLine model={model} />
 
       {threads.length > 0 && (
         <div className="live-threads">
