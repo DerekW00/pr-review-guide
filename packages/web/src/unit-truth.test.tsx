@@ -73,6 +73,7 @@ async function open(initial: UnitView, { width = WIDE, slow = false } = {}) {
   }
   const api: Api = {
     queue: () => Promise.reject(new Error("not used")),
+    hide: () => Promise.reject(new Error("not used")),
     unit: async () => current,
     act: (_id, action) => {
       actions.push(action);

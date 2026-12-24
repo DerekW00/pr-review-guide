@@ -28,6 +28,7 @@ export * from "./text.js";
 export * from "./record-page.js";
 export * from "./day.js";
 export * from "./views.js";
+export * from "./hidden.js";
 export * from "./actions.js";
 export * from "./guide-source.js";
 export * from "./guide.js";

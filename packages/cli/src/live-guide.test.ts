@@ -15,6 +15,7 @@ import {
   writtenGuide,
   type LiveWorld,
 } from "./live-desk.fixtures.js";
+import { STARTED_BEFORE } from "./live-guide.js";
 
 const VERDICT = /\bapprov\w*|\bLGTM\b|\d\s*%/i;
 const written = writtenGuide();
@@ -411,6 +412,55 @@ describe("a guide and the pages that wait for it", () => {
     world.api.answer(refuse(401, "authentication_error"));
     expect((await world.opened()).error?.code).toBe("key_refused");
     expect(world.api.calls).toHaveLength(4);
+  });
+
+  it.each([
+    ["was still being written", (answers: LiveWorld["api"]) => answers.answer(open(start(), text(0, "{"))), 1],
+    ["had failed", (answers: LiveWorld["api"]) => answers.answer(wrote(longTitle), wrote(longTitle)), 2],
+  ])("that %s when prg restarted is not asked for again by a page, only on demand", async (_name, prepare, calls) => {
+    prepare(world.api);
+    const before = world.opened().catch(() => null);
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(calls));
+    if (calls === 2) await before;
+    await world.restart();
+    await before;
+    for (let reload = 0; reload < 3; reload += 1) {
+      expect((await world.opened()).error).toMatchObject({ code: "api_error", error: STARTED_BEFORE });
+    }
+    expect(world.api.calls).toHaveLength(calls);
+    world.api.answer(wrote(written));
+    expect((await world.guide()).frames.at(-1)).toMatchObject({ type: "done" });
+    await world.restart();
+    expect((await world.opened()).frames).toMatchObject([{ type: "done", cached: true }]);
+    expect(world.api.calls).toHaveLength(calls + 1);
+  });
+
+  it.each([
+    ["while prg runs", false],
+    ["after a restart", true],
+  ])("that was paid for is not asked for again by a page after a refused button press, %s", async (_name, restart) => {
+    world.api.answer(wrote(longTitle), wrote(longTitle));
+    expect((await world.opened()).error?.code).toBe("check_failed");
+    world.api.answer(refuse(429, "rate_limit_error"));
+    expect((await world.guide()).error?.code).toBe("rate_limited");
+    const calls = world.api.calls.length;
+    if (restart) await world.restart();
+    world.api.answer(wrote(written));
+    expect((await world.opened()).error?.error).toBe(STARTED_BEFORE);
+    expect(world.api.calls).toHaveLength(calls);
+  });
+
+  it("starts by itself after a restart when the commits are new or the earlier call was refused", async () => {
+    world.api.answer(refuse(401, "authentication_error"));
+    expect((await world.opened()).error?.code).toBe("key_refused");
+    await world.restart();
+    world.api.answer(stream(start(), end("refusal")));
+    expect((await world.opened()).error?.code).toBe("model_refused");
+    await world.restart();
+    changed(world, 13095, { headSha: "f".repeat(40) });
+    world.api.answer(wrote(written));
+    await world.opened();
+    expect(world.api.calls.length).toBeGreaterThan(2);
   });
 
   it("that was stopped stays stopped for a page that opens, and Stop reaches every page", async () => {

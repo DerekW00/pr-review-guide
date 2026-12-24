@@ -77,6 +77,17 @@ describe("the built tool on fixtures", () => {
     expect((await fetch(new URL("/api/queue", url.origin))).status).toBe(401);
     expect((await json<QueueView>("/api/queue")).items).toHaveLength(5);
 
+    const stack = ["better-auth/better-auth#13094", "better-auth/better-auth#13095"];
+    const hide = (body: object) => opened.post("/api/queue/hidden", body);
+    expect((await hide({ prs: ["not a pull request"], hidden: true })).status).toBe(400);
+    expect((await hide({ prs: stack, hidden: true })).status).toBe(200);
+    const without = await json<QueueView>("/api/queue");
+    expect(without.items).toHaveLength(4);
+    expect(without.hidden.map(({ id }) => id)).toEqual([UNIT]);
+    expect(await prg(["queue", "--fixtures", "fixtures", "--config-dir", root], env)).toContain("Hidden by you: 1");
+    expect((await hide({ prs: stack, hidden: false })).status).toBe(200);
+    expect((await json<QueueView>("/api/queue")).items).toHaveLength(5);
+
     const view = await json<UnitView>(`/api/unit?ref=${encodeURIComponent(OPENED)}`);
     expect(view.id).toBe(UNIT);
     expect(view.layers).toHaveLength(2);

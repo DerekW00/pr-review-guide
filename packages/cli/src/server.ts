@@ -4,6 +4,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import {
   AskRequest,
   CardAction,
+  HideRequest,
   LiveGuideRequest,
   StopGuideRequest,
   StudyAction,
@@ -156,6 +157,14 @@ const ROUTES: Readonly<Record<string, Route>> = {
   "/api/queue": {
     method: "GET",
     answer: async (workbench) => json(await workbench.queue()),
+  },
+  "/api/queue/hidden": {
+    method: "POST",
+    answer: async (workbench, _query, request) => {
+      const { prs, hidden } = await readJson(request, HideRequest);
+      await workbench.hide(prs.map(refFrom), hidden);
+      return json({});
+    },
   },
   "/api/unit": {
     method: "GET",

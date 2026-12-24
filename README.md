@@ -47,7 +47,7 @@ A unit is one pull request, or one stack of pull requests. With `queue`, `open`,
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `queue` | Lists your open units, deepest first, and shows what fits your day. | `pnpm -s prg queue` |
+| `queue` | Lists your open units, deepest first, and shows what fits your day. It counts the units that you hid. | `pnpm -s prg queue` |
 | `open [owner/repo#number]` | Starts the local page, at the queue or at one unit. | `pnpm -s prg open` |
 | `study` | Starts the local page at a study session. | `pnpm -s prg study` |
 | `today` | Prints one JSON line about what you did today. | `pnpm -s prg today` |
@@ -58,6 +58,12 @@ A unit is one pull request, or one stack of pull requests. With `queue`, `open`,
 The two `guide` examples need `modelRoute` in `../prg-try/settings.json`. See "Settings".
 
 `today` reads only your local records. The other examples without `--fixtures` read your own GitHub account. `tune` has no sample data: we tested it with a replacement for `gh` only. We ran the other commands with sample data. We did not run `gh auth login`.
+
+## Hiding a unit
+
+In the queue of the page, "Hide" takes a unit out of the list and out of the minutes of the day. "Undo" brings it back at once. Hidden units stay in a folded list at the end of the queue, with "Show again". You can still open a hidden unit from that list.
+
+Hiding is only about your queue. It writes nothing to the record of the unit and it is not an end state. The choice is kept in `hidden.jsonl` in the config folder, with the names of the pull requests and no code. New commits do not bring a hidden unit back. A stack comes back when a pull request joins it that you did not hide.
 
 ## Depths
 
@@ -131,7 +137,7 @@ An older guide, without a summary and concepts, still opens.
 
 With the route `cli` or `api`, the page starts to write the guide when you open a unit that has no guide, or an outdated one. **Opening such a unit sends its changed code to the model.** You can also ask a question about a hunk, its file or the whole unit, and the answer comes while the model writes it. Both routes are off until you set one. A unit that you have ended starts nothing by itself.
 
-The guide goes on when you close or reload the page, and it is stored when it is ready. "Stop" ends it, and so do the end of `prg` and a route that you turn off. A second page of the same unit follows the same guide. The guide of another unit waits for its turn. After a stop, or a failure that used tokens, the page starts no new guide by itself while `prg` runs. It asks again when you press the button, or when the pull request changes.
+The guide goes on when you close or reload the page, and it is stored when it is ready. "Stop" ends it, and so do the end of `prg` and a route that you turn off. A second page of the same unit follows the same guide. The guide of another unit waits for its turn. For one set of commits, the page starts at most one guide by itself. A reload, a second tab or a restart of `prg` does not ask again, also when the first guide was stopped or failed. `guide-starts.jsonl` in the config folder keeps this. A call that the model did not accept does not count. The page asks again when you press the button, or when the pull request gets new commits.
 
 To use your own Claude Code:
 
@@ -208,6 +214,8 @@ To let the tool write guides and answer questions for one repository, with your 
 - Records: in the folder that `recordDirs` names. Each unit has an event file and a Markdown page.
 - Study log, stored guides and private rules: in the config folder.
 - `model-usage.jsonl` in the config folder: the time and the token counts of each model call, and nothing else.
+- `hidden.jsonl` in the config folder: the pull requests that you hid or showed again, and when.
+- `guide-starts.jsonl` in the config folder: the unit, the commit ids and the time of each guide that the tool started.
 
 The tool stores no code text. A record holds file paths, commit ids, hashes, line numbers, card ids and your own words. The tool reads code from GitHub again when it shows it.
 

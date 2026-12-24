@@ -1,4 +1,4 @@
-import { showBidi, type QueueView } from "@prg/core";
+import { moveUnit, showBidi, type QueueUnit, type QueueView } from "@prg/core";
 import {
   createContext,
   useCallback,
@@ -99,6 +99,7 @@ interface QueueState {
   readonly loading: boolean;
   readonly tried: boolean;
   readonly error: string | null;
+  readonly lastHidden: QueueUnit | null;
 }
 
 function QueueLoading({
@@ -169,8 +170,16 @@ export function App({
   const onStudy = unit === null && study !== null && isStudy(hash);
   const onQueue = unit === null && !onStudy;
 
-  const [queueState, setQueueState] = useState<QueueState>({ view: null, loading: false, tried: false, error: null });
+  const [queueState, setQueueState] = useState<QueueState>({
+    view: null,
+    loading: false,
+    tried: false,
+    error: null,
+    lastHidden: null,
+  });
   const queueSeq = useRef(0);
+  const queueLoads = useRef(0);
+  const queueLoaded = useRef(0);
   const studySeq = useRef(0);
   const mountedRef = useRef(true);
   const [studyLabel, setStudyLabel] = useState<string | null>(null);
@@ -190,22 +199,48 @@ export function App({
     async (explicit = false) => {
       if (!api) return;
       const seq = ++queueSeq.current;
+      queueLoads.current += 1;
       setQueueState((before) => ({ ...before, loading: true, error: null }));
       try {
         const loaded = await api.queue();
         if (queueSeq.current !== seq) return;
-        setQueueState({ view: loaded, loading: false, tried: true, error: null });
+        setQueueState((before) => ({ ...before, view: loaded, loading: false, tried: true }));
         if (explicit) announce("Queue updated.");
       } catch (error) {
         if (queueSeq.current !== seq) return;
         setQueueState((before) => ({ ...before, loading: false, tried: true, error: messageOf(error) }));
+      } finally {
+        queueLoads.current -= 1;
+        queueLoaded.current += 1;
       }
     },
     [api, announce],
   );
 
+  const hideUnit = useCallback(
+    async (unit: QueueUnit, hidden: boolean) => {
+      if (!api) return;
+      const loadedBefore = queueLoaded.current;
+      try {
+        await api.hide({ prs: unit.prs.map(({ ref }) => `${ref.owner}/${ref.repo}#${ref.number}`), hidden });
+      } catch (error) {
+        setQueueState((before) => ({ ...before, error: messageOf(error) }));
+        return;
+      }
+      setQueueState((before) => ({
+        ...before,
+        view: before.view && moveUnit(before.view, unit.id, hidden),
+        lastHidden: hidden ? unit : null,
+      }));
+      announce(hidden ? `Hidden: ${unit.id}.` : `${unit.id} is in the queue again.`);
+      if (queueLoads.current > 0 || queueLoaded.current !== loadedBefore) void loadQueue();
+    },
+    [api, announce, loadQueue],
+  );
+
   useEffect(() => {
     if (!api || !onQueue) return;
+    setQueueState((before) => ({ ...before, lastHidden: null }));
     void loadQueue();
   }, [api, onQueue, loadQueue]);
 
@@ -395,6 +430,8 @@ export function App({
                   view={queueState.view}
                   refreshing={queueState.loading}
                   error={queueState.error}
+                  lastHidden={queueState.lastHidden}
+                  onHide={(unit, hidden) => void hideUnit(unit, hidden)}
                   onRefresh={() => void loadQueue(true)}
                   onDismissError={() => setQueueState((before) => ({ ...before, error: null }))}
                 />

@@ -1,5 +1,5 @@
-import { showBidi, WAYS_OUT, type Depth, type QueueItem, type QueueView } from "@prg/core";
-import { useId, useRef, type MouseEvent } from "react";
+import { showBidi, WAYS_OUT, type Depth, type QueueItem, type QueueUnit, type QueueView } from "@prg/core";
+import { useEffect, useId, useRef, type MouseEvent } from "react";
 import { unitHash } from "./location.js";
 
 const DEPTH_LEVELS: Readonly<Record<Depth, number>> = {
@@ -32,7 +32,78 @@ function DepthTag({ depth, overridden }: { readonly depth: Depth; readonly overr
   );
 }
 
-function UnitEntry({ item: { id, depth, timeBand, prs, fits, overridden } }: { readonly item: QueueItem }) {
+type OnHide = (unit: QueueUnit, hidden: boolean) => void;
+
+function HideButton({ unit, onHide }: { readonly unit: QueueUnit; readonly onHide: OnHide }) {
+  return (
+    <button
+      type="button"
+      className="btn btn-sm btn-quiet"
+      aria-label={`Hide ${showBidi(unit.id)}`}
+      onClick={(event) => {
+        if (event.detail < 2) onHide(unit, true);
+      }}
+    >
+      Hide
+    </button>
+  );
+}
+
+function JustHidden({ unit, onHide }: { readonly unit: QueueUnit; readonly onHide: OnHide }) {
+  const undoRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => undoRef.current?.focus({ preventScroll: true }), [unit.id]);
+  return (
+    <p className="queue-just-hidden">
+      <span>
+        Hidden: <span className="queue-item-id">{showBidi(unit.id)}</span>
+      </span>
+      <button ref={undoRef} type="button" className="btn btn-sm"
+        onClick={(event) => {
+          if (event.detail < 2) onHide(unit, false);
+        }}
+      >
+        Undo
+      </button>
+    </p>
+  );
+}
+
+function HiddenUnits({ units, onHide }: { readonly units: readonly QueueUnit[]; readonly onHide: OnHide }) {
+  return (
+    <details className="queue-hidden">
+      <summary>Hidden by you · {unitCount(units.length)}</summary>
+      <ul className="queue-list">
+        {units.map((unit) => (
+          <li key={unit.id} className="queue-hidden-row">
+            <div className="queue-item-left">
+              <a className="queue-item-link" href={unitHash(unit.id)}>
+                {showBidi(unit.prs[0]?.title || unit.id)}
+              </a>
+              <div className="queue-item-meta">
+                <DepthTag depth={unit.depth} overridden={unit.overridden} />
+                <span className="queue-item-id">{showBidi(unit.id)}</span>
+                {unit.prs.length > 1 && <span className="queue-stack-note">stack of {unit.prs.length}</span>}
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              aria-label={`Show ${showBidi(unit.id)} again`}
+              onClick={(event) => {
+                if (event.detail < 2) onHide(unit, false);
+              }}
+            >
+              Show again
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
+function UnitEntry({ item, onHide }: { readonly item: QueueItem; readonly onHide: OnHide | undefined }) {
+  const { id, depth, timeBand, prs, fits, overridden } = item;
   const [first, ...rest] = prs;
   const linkRef = useRef<HTMLAnchorElement>(null);
   const title = first?.title ?? "";
@@ -84,6 +155,7 @@ function UnitEntry({ item: { id, depth, timeBand, prs, fits, overridden } }: { r
             {timeBand.lowMinutes} to {timeBand.highMinutes} min
           </span>
           <span className={`queue-fit-state${fits ? " fits" : ""}`}>{fits ? "fits" : "does not fit"}</span>
+          {onHide && <HideButton unit={item} onHide={onHide} />}
         </div>
       </div>
     </li>
@@ -96,14 +168,18 @@ interface QueueScreenProps {
   readonly error?: string | null;
   readonly onRefresh?: () => void;
   readonly onDismissError?: () => void;
+  readonly lastHidden?: QueueUnit | null;
+  readonly onHide?: OnHide;
 }
 
 export function QueueScreen({
-  view: { dailyMinutes, items, closedUnits, unread, searchIncomplete },
+  view: { dailyMinutes, items, hidden, closedUnits, unread, searchIncomplete },
   refreshing = false,
   error = null,
   onRefresh,
   onDismissError,
+  lastHidden = null,
+  onHide,
 }: QueueScreenProps) {
   const fitsHeading = useId();
   const laterHeading = useId();
@@ -138,6 +214,7 @@ export function QueueScreen({
               </button>
             )}
           </div>
+          {lastHidden && onHide && <JustHidden unit={lastHidden} onHide={onHide} />}
         </div>
         <div className="queue-head-right">
           <div className="budget-box">
@@ -191,7 +268,9 @@ export function QueueScreen({
       )}
 
       {items.length === 0 ? (
-        !searchIncomplete && unread === 0 && <p className="queue-empty">No open units.</p>
+        !searchIncomplete && unread === 0 && (
+          <p className="queue-empty">{hidden.length > 0 ? "You hid every open unit." : "No open units."}</p>
+        )
       ) : (
         <>
           {fitsItems.length > 0 && (
@@ -203,7 +282,7 @@ export function QueueScreen({
               </div>
               <ul className="queue-list">
                 {fitsItems.map((item) => (
-                  <UnitEntry key={item.id} item={item} />
+                  <UnitEntry key={item.id} item={item} onHide={onHide} />
                 ))}
               </ul>
             </section>
@@ -218,13 +297,14 @@ export function QueueScreen({
               <p className="ways-out">Ways out: {WAYS_OUT.join(", ")}</p>
               <ul className="queue-list">
                 {laterItems.map((item) => (
-                  <UnitEntry key={item.id} item={item} />
+                  <UnitEntry key={item.id} item={item} onHide={onHide} />
                 ))}
               </ul>
             </section>
           )}
         </>
       )}
+      {hidden.length > 0 && onHide && <HiddenUnits units={hidden} onHide={onHide} />}
     </div>
   );
 }

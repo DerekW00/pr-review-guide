@@ -15,7 +15,7 @@ function item(number: number, fits: boolean, titles: readonly string[] = ["Add a
 }
 
 function render(overrides: Partial<QueueView> = {}): string[] {
-  const view = { dailyMinutes: 60, items: [], closedUnits: 0, unread: 0, searchIncomplete: false, ...overrides };
+  const view = { dailyMinutes: 60, items: [], hidden: [], closedUnits: 0, unread: 0, searchIncomplete: false, ...overrides };
   return renderQueue(view).split("\n");
 }
 

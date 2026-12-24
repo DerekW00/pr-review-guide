@@ -23,6 +23,7 @@ function fakeApi(view: UnitView, act: (action: UnitAction) => Promise<UnitView> 
   const calls: Call[] = [];
   const api: Api = {
     queue: () => Promise.reject(new Error("not used")),
+    hide: () => Promise.reject(new Error("not used")),
     unit: async (id) => {
       calls.push(["unit", id]);
       return view;

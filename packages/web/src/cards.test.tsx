@@ -27,6 +27,7 @@ async function open(view: UnitView, take: (action: CardAction) => Promise<UnitVi
   const sent: CardAction[] = [];
   const api: Api = {
     queue: () => Promise.reject(new Error("not used")),
+    hide: () => Promise.reject(new Error("not used")),
     unit: async () => view,
     act: async () => view,
     cardAct: (_id, action) => {

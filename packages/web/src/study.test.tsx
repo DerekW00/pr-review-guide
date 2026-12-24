@@ -37,10 +37,11 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-const queueView: QueueView = { dailyMinutes: 30, items: [], unread: 0, searchIncomplete: false, closedUnits: 0 };
+const queueView: QueueView = { dailyMinutes: 30, items: [], hidden: [], unread: 0, searchIncomplete: false, closedUnits: 0 };
 
 const api: Api = {
   queue: async () => queueView,
+  hide: async () => {},
   unit: async () => unitView,
   act: async () => unitView,
   cardAct: async () => unitView,

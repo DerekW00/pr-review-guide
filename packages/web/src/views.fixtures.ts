@@ -22,6 +22,7 @@ export const queueView: QueueView = {
       overridden: false,
     },
   ],
+  hidden: [],
   closedUnits: 0,
   unread: 0,
   searchIncomplete: false,

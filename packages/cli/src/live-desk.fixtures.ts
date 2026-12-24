@@ -61,6 +61,7 @@ export interface LiveWorld {
   stopGuide(ref?: string): Promise<void>;
   events(): RecordEvent[];
   kept(): string;
+  restart(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -183,6 +184,10 @@ export async function startWorld(): Promise<LiveWorld> {
         .filter((path) => statSync(path).isFile())
         .map((path) => readFileSync(path, "utf8"))
         .join("\n"),
+    async restart() {
+      await server.close();
+      await serve();
+    },
     async close() {
       await server.close();
       await api.close();
@@ -190,7 +195,10 @@ export async function startWorld(): Promise<LiveWorld> {
     },
   };
   world.settings();
-  const workbench = createWorkbench({ run, configDir, now });
-  ({ server } = await openServer({ workbench, webDir, configDir, ref: null, now }));
+  async function serve(): Promise<void> {
+    const workbench = createWorkbench({ run, configDir, now });
+    ({ server } = await openServer({ workbench, webDir, configDir, ref: null, now }));
+  }
+  await serve();
   return world;
 }

@@ -1,7 +1,8 @@
-import type { CardAction, QueueView, UnitAction, UnitView } from "@prg/core";
+import type { CardAction, HideRequest, QueueView, UnitAction, UnitView } from "@prg/core";
 
 export interface Api {
   queue(): Promise<QueueView>;
+  hide(request: HideRequest): Promise<void>;
   unit(id: string): Promise<UnitView>;
   act(id: string, action: UnitAction): Promise<UnitView>;
   cardAct(id: string, action: CardAction): Promise<UnitView>;
@@ -51,6 +52,9 @@ export function createApi(token: string, fetcher: typeof fetch = fetch): Api {
 
   return {
     queue: () => view<QueueView>("/api/queue"),
+    hide: async (request) => {
+      await send("/api/queue/hidden", request);
+    },
     unit: (id) => view<UnitView>(about("/api/unit", id)),
     act: (id, action) => view<UnitView>("/api/unit/actions", { ref: id, action }),
     cardAct: (id, action) => view<UnitView>("/api/unit/cards", { ref: id, action }),

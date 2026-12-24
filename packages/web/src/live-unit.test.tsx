@@ -115,6 +115,7 @@ async function openUnit(
   );
   const api: Api = {
     queue: () => Promise.reject(new Error("not used")),
+    hide: () => Promise.reject(new Error("not used")),
     unit: async () => current,
     act: async (_id, action) => {
       unitActions.push(action);
@@ -471,6 +472,7 @@ describe("rail scrolling, stack rail headings, stack header and alignment", () =
           id={ID}
           api={{
             queue: () => Promise.reject(new Error("not used")),
+            hide: () => Promise.reject(new Error("not used")),
             unit: async () => stackView,
             act: async () => stackView,
             cardAct: async () => stackView,
@@ -562,7 +564,8 @@ describe("App-level live state, shared Today, and sent focus rules", () => {
     const live = createLiveApi("secret-token", fetcher);
     const viewWithModel: UnitView = { ...stackView, model: MODEL };
     const api: Api = {
-      queue: async () => ({ dailyMinutes: 30, items: [], unread: 0, searchIncomplete: false, closedUnits: 0 }),
+      queue: async () => ({ dailyMinutes: 30, items: [], hidden: [], unread: 0, searchIncomplete: false, closedUnits: 0 }),
+      hide: async () => {},
       unit: async () => viewWithModel,
       act: async () => viewWithModel,
       cardAct: async () => viewWithModel,

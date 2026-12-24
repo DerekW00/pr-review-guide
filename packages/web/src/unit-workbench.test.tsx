@@ -93,6 +93,7 @@ async function open(
   const cardActions: CardAction[] = [];
   const api: Api = {
     queue: () => Promise.reject(new Error("not used")),
+    hide: () => Promise.reject(new Error("not used")),
     unit: async () => (handlers.unit ? handlers.unit() : current),
     act: async (_id, action) => {
       unitActions.push(action);
@@ -418,6 +419,7 @@ describe("responsive widths: 1024 px drawer and 390 px bottom dock", () => {
     window.history.replaceState(null, "", "/#unit=octo%2Fwidgets%237");
     const api: Api = {
       queue: () => Promise.reject(new Error("not used")),
+      hide: () => Promise.reject(new Error("not used")),
       unit: async () => stackView,
       act: async () => stackView,
       cardAct: async () => stackView,
@@ -467,6 +469,7 @@ describe("remaining must.md behaviours", () => {
     let attempts = 0;
     const api: Api = {
       queue: () => Promise.reject(new Error("not used")),
+      hide: () => Promise.reject(new Error("not used")),
       unit: async () => {
         attempts++;
         if (attempts === 1) throw new TypeError("Failed to fetch");

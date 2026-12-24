@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { WAYS_OUT, type QueueView } from "@prg/core";
+import { moveUnit, WAYS_OUT, type HideRequest, type QueueView } from "@prg/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Api } from "./api.js";
 import { App } from "./app.js";
@@ -12,6 +12,7 @@ import { queueView, unitView } from "./views.fixtures.js";
 
 const api: Api = {
   queue: async () => queueView,
+  hide: async () => {},
   unit: async () => unitView,
   act: async () => unitView,
   cardAct: async () => unitView,
@@ -165,6 +166,117 @@ describe("QueueScreen", () => {
     expect(css).not.toContain(".queue-item-id::after");
     const stackRule = /\.queue-stack-note \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(stackRule).not.toContain("border-left");
+  });
+});
+
+describe("hiding a unit", () => {
+  function hidingApi(hide: Api["hide"] = async () => {}) {
+    const sent: HideRequest[] = [];
+    const calls = { queue: 0 };
+    const hiding: Api = {
+      ...api,
+      queue: async () => {
+        calls.queue += 1;
+        return queueView;
+      },
+      hide: async (request) => {
+        sent.push(request);
+        await hide(request);
+      },
+    };
+    return { hiding, sent, calls };
+  }
+
+  it("takes the row away without a new search, and Undo brings it back", async () => {
+    const { hiding, sent, calls } = hidingApi();
+    const user = userEvent.setup();
+    render(<App api={hiding} />);
+    await user.click(await screen.findByRole("button", { name: "Hide octo/widgets#7" }));
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    expect(document.activeElement).toBe(undo);
+    expect(window.location.hash).toBe("");
+    expect(screen.queryByRole("button", { name: "Hide octo/widgets#7" })).toBeNull();
+    expect(screen.getByText("Hidden by you · 1 unit")).toBeDefined();
+    await user.click(undo);
+    expect(await screen.findByRole("button", { name: "Hide octo/widgets#7" })).toBeDefined();
+    expect(screen.queryByText(/Hidden by you/)).toBeNull();
+    expect(sent).toEqual([
+      { prs: ["octo/widgets#7"], hidden: true },
+      { prs: ["octo/widgets#7"], hidden: false },
+    ]);
+    expect(calls.queue).toBe(1);
+  });
+
+  it("hides one unit on a double click", async () => {
+    const { hiding, sent } = hidingApi();
+    const user = userEvent.setup();
+    render(<App api={hiding} />);
+    await user.dblClick(await screen.findByRole("button", { name: "Hide octo/widgets#7" }));
+    await screen.findByRole("button", { name: "Undo" });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("shows one unit again on a double click, also when the next row moves under the pointer", async () => {
+    const { hiding, sent } = hidingApi();
+    const view = moveUnit(moveUnit(queueView, "octo/widgets#7", true), "octo/widgets#9", true);
+    const user = userEvent.setup();
+    render(<App api={{ ...hiding, queue: async () => view }} />);
+    await user.click(await screen.findByText(/Hidden by you/));
+    await user.click(screen.getByRole("button", { name: "Show octo/widgets#7 again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Show octo/widgets#9 again" }), { detail: 2 });
+    await screen.findByRole("button", { name: "Hide octo/widgets#7" });
+    expect(sent).toEqual([{ prs: ["octo/widgets#7"], hidden: false }]);
+  });
+
+  it("keeps the message of a failed hide when a refresh ends after it", async () => {
+    let finish: (view: QueueView) => void = () => {};
+    let loads = 0;
+    const { hiding } = hidingApi(() => Promise.reject(new Error("disk full")));
+    const slow: Api = {
+      ...hiding,
+      queue: () => (loads++ === 0 ? Promise.resolve(queueView) : new Promise((resolve) => (finish = resolve))),
+    };
+    const user = userEvent.setup();
+    render(<App api={slow} />);
+    await user.click(await screen.findByRole("button", { name: "Refresh" }));
+    await user.click(screen.getByRole("button", { name: "Hide octo/widgets#7" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("disk full");
+    finish(queueView);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeDefined());
+    expect(screen.getByRole("alert").textContent).toBe("disk full");
+  });
+
+  it("keeps the row and says why when it cannot be saved", async () => {
+    const { hiding } = hidingApi(() => Promise.reject(new Error("disk full")));
+    const user = userEvent.setup();
+    render(<App api={hiding} />);
+    await user.click(await screen.findByRole("button", { name: "Hide octo/widgets#7" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("disk full");
+    expect(screen.getByRole("button", { name: "Hide octo/widgets#7" })).toBeDefined();
+  });
+
+  it("loads again when a refresh that began before the choice is still running", async () => {
+    const finish: ((view: QueueView) => void)[] = [];
+    const { hiding } = hidingApi();
+    const user = userEvent.setup();
+    const slow: Api = {
+      ...hiding,
+      queue: () => (finish.length === 0 ? hold(queueView) : hold(null)),
+    };
+    function hold(ready: QueueView | null): Promise<QueueView> {
+      return new Promise((resolve) => {
+        finish.push(resolve);
+        if (ready) resolve(ready);
+      });
+    }
+    render(<App api={slow} />);
+    await user.click(await screen.findByRole("button", { name: "Refresh" }));
+    await user.click(screen.getByRole("button", { name: "Hide octo/widgets#7" }));
+    await waitFor(() => expect(finish).toHaveLength(3));
+    finish[1]?.(queueView);
+    finish[2]?.(moveUnit(queueView, "octo/widgets#7", true));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Refresh" })).toBeDefined());
+    expect(screen.queryByRole("button", { name: "Hide octo/widgets#7" })).toBeNull();
   });
 });
 

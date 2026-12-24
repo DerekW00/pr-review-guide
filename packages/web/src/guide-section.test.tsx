@@ -76,6 +76,7 @@ function fakeApi(view: UnitView, act: (action: UnitAction) => Promise<UnitView> 
   const actions: UnitAction[] = [];
   const api: Api = {
     queue: () => Promise.reject(new Error("not used")),
+    hide: () => Promise.reject(new Error("not used")),
     recordPage: () => Promise.reject(new Error("not used")),
     cardAct: () => Promise.reject(new Error("not used")),
     unit: async (id) => {

@@ -11,15 +11,19 @@ export interface PrSummary {
   readonly title: string;
 }
 
-export interface QueueItem extends DayCandidate {
+export interface QueueUnit extends DayCandidate {
   readonly prs: readonly PrSummary[];
-  readonly fits: boolean;
   readonly overridden: boolean;
+}
+
+export interface QueueItem extends QueueUnit {
+  readonly fits: boolean;
 }
 
 export interface QueueView {
   readonly dailyMinutes: number;
   readonly items: readonly QueueItem[];
+  readonly hidden: readonly QueueUnit[];
   readonly closedUnits: number;
   readonly unread: number;
   readonly searchIncomplete: boolean;

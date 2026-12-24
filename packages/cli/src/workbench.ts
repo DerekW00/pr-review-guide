@@ -5,6 +5,7 @@ import {
   deriveState,
   effectiveOverride,
   isCardEvent,
+  isHidden,
   layersOf,
   matchedEvents,
   modelSourceChars,
@@ -32,7 +33,7 @@ import {
   type ModelView,
   type PartKey,
   type PrRef,
-  type QueueItem,
+  type QueueUnit,
   type QueueView,
   type RecordEvent,
   type StoredGuide,
@@ -46,6 +47,7 @@ import { localIso } from "./clock.js";
 import { UserError } from "./errors.js";
 import { GhError, listMyPrs, loadPr, loadStanding, loadThreads, type PrStanding, type Runner } from "./gh.js";
 import { readGuide, writeGuide } from "./guide-store.js";
+import { appendHidden, readHidden } from "./hidden-store.js";
 import { loadPrs, triageUnits, type TriagedLayer, type TriagedUnit } from "./load-units.js";
 import { modelHost } from "./model-client.js";
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
@@ -101,6 +103,7 @@ export interface ModelUnit {
 
 export interface Workbench {
   queue(): Promise<QueueView>;
+  hide(refs: readonly PrRef[], hidden: boolean): Promise<void>;
   unit(ref: PrRef): Promise<UnitView>;
   act(ref: PrRef, action: UnitAction): Promise<UnitView>;
   cardAct(ref: PrRef, action: CardAction): Promise<UnitView>;
@@ -159,7 +162,7 @@ function recordOf(records: readonly RecordFile[], dir: string, triaged: TriagedU
 function candidate(
   { id, unit, layers, depth }: TriagedUnit,
   events: readonly RecordEvent[],
-): Omit<QueueItem, "fits"> {
+): QueueUnit {
   const prs = layersOf(unit);
   const override = effectiveOverride(events, depth);
   return {
@@ -554,23 +557,28 @@ export function createWorkbench({
       for (const ref of refs) await packFor(ref);
       const { loaded, unread } = await loadPrs(run, refs);
       const read = recordReader();
-      const open: Omit<QueueItem, "fits">[] = [];
+      const hiddenKeys = await readHidden(configDir);
+      const open: QueueUnit[] = [];
+      const hidden: QueueUnit[] = [];
       let closedUnits = 0;
       for (const unit of await triageUnits(loaded, packFor)) {
         const [bottom] = refsOf(unit);
         const dir = bottom ? recordDirFor(settings, bottom) : null;
         const events = dir === null ? [] : unitEvents(unit, recordOf(await read(dir), dir, unit).history);
-        if (deriveState(events, currentParts(unit)).endState === null) open.push(candidate(unit, events));
-        else closedUnits++;
+        if (deriveState(events, currentParts(unit)).endState !== null) closedUnits++;
+        else (isHidden(refsOf(unit), hiddenKeys) ? hidden : open).push(candidate(unit, events));
       }
       return {
         dailyMinutes: settings.dailyMinutes,
         items: planDay(open, settings.dailyMinutes),
+        hidden,
         closedUnits,
         unread,
         searchIncomplete: incomplete,
       };
     },
+
+    hide: (refs, hidden) => appendHidden(configDir, now(), refs, hidden),
 
     async unit(ref) {
       const dir = await recordDirOf(ref);

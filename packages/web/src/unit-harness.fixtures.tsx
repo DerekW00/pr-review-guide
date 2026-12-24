@@ -158,10 +158,12 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
     queue: async () => ({
       dailyMinutes: 60,
       items: [],
+      hidden: [],
       closedUnits: 0,
       unread: 0,
       searchIncomplete: false,
     }),
+    hide: () => Promise.reject(new Error("not used")),
     unit: async () => server.view,
     act: (_id, action) => {
       actions.push(action);

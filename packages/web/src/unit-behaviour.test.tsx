@@ -52,6 +52,7 @@ async function open(
   const cardActions: CardAction[] = [];
   const api: Api = {
     queue: () => Promise.reject(new Error("not used")),
+    hide: () => Promise.reject(new Error("not used")),
     unit: async () => current,
     act: async (_id, action) => {
       unitActions.push(action);
@@ -363,6 +364,7 @@ describe("keys dialog", () => {
     const unitActions: UnitAction[] = [];
     const api: Api = {
       queue: () => Promise.reject(new Error("not used")),
+      hide: () => Promise.reject(new Error("not used")),
       unit: async () => current,
       act: async (_id, action) => {
         unitActions.push(action);

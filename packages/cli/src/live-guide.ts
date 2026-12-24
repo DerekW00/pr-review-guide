@@ -19,6 +19,7 @@ import {
 import type { z } from "zod";
 import { localIso } from "./clock.js";
 import { startGuideJob, type GuideJob } from "./guide-job.js";
+import { appendStart, wasStarted } from "./guide-starts.js";
 import type { DeskParts } from "./model-desk.js";
 import { liveSource, type ModelEvent, type ModelTurn } from "./model-client.js";
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
@@ -32,6 +33,8 @@ const TRIES = 2;
 const CUT_OFF = "the guide was cut off at the length limit of one answer";
 const NOT_JSON = "the guide is not JSON";
 const BROKE_OFF = "The last guide for these commits ended with an error. Nothing was stored.";
+export const STARTED_BEFORE =
+  "prg already asked for a guide for these commits, and there is no usable guide here. It does not ask again by itself.";
 
 type Ended = Extract<ModelEvent, { type: "end" }>;
 type Read = { readonly stored: StoredGuide } | { readonly problems: readonly string[] };
@@ -167,6 +170,7 @@ export function createLiveGuide({
     unfinished.delete(unit);
     signal.addEventListener("abort", () => unfinished.set(unit, { commits, frame: { type: "stopped" } }));
     let sent = false;
+    await appendStart(configDir, now(), { unit, commits, state: "started" });
     try {
       for await (const frame of frames) {
         if (frame.type === "sent") sent = true;
@@ -176,6 +180,7 @@ export function createLiveGuide({
     } catch (error) {
       const frame = { type: "error", usage: null, code: "api_error", error: BROKE_OFF } as const;
       if (sent && !signal.aborted) unfinished.set(unit, { commits, frame });
+      if (!sent && !signal.aborted) await appendStart(configDir, now(), { unit, commits, state: "not_sent" });
       throw error;
     }
   }
@@ -219,9 +224,18 @@ export function createLiveGuide({
         return;
       }
       const kept = unfinished.get(id);
-      if (automatic && kept?.commits === JSON.stringify(unit.source.commits)) {
+      const commits = JSON.stringify(unit.source.commits);
+      if (automatic && kept?.commits === commits) {
         yield kept.frame.type === "error" ? { ...kept.frame, today: await today() } : kept.frame;
         return;
+      }
+      if (automatic && !job) {
+        const startedBefore = await wasStarted(configDir, id, commits);
+        if (job || before !== settled) continue;
+        if (startedBefore) {
+          yield { type: "error", usage: null, code: "api_error", error: STARTED_BEFORE, today: await today() };
+          return;
+        }
       }
       if (modelSourceChars(unit.source, "all") > maxContextChars) throw new ModelFailure("too_large");
       const earlier = job;
