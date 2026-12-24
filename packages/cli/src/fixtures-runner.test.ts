@@ -87,6 +87,16 @@ describe("servePrs", () => {
   });
 });
 
+describe("servePrs and the description", () => {
+  it("gives the author and the description of a fixture that has them", async () => {
+    const gh = servePrs([served({ author: "mira-example", body: "Why this change" })]);
+
+    await expect(loadPr(gh, fixtures[0]!.ref)).resolves.toMatchObject({
+      pr: { author: "mira-example", body: "Why this change" },
+    });
+  });
+});
+
 describe("loadThreads", () => {
   it("groups the comments of the fixture into threads, oldest first", async () => {
     const threads = await loadThreads(run, auth);

@@ -153,6 +153,8 @@ const pullSchema = z.object({
   merged_at: z.string().nullable(),
   changed_files: z.number().int(),
   title: z.string(),
+  body: z.string().nullish(),
+  user: z.object({ login: z.string() }).nullish(),
   head: z.object({
     ref: z.string(),
     sha: z.string(),
@@ -383,8 +385,8 @@ export async function loadPr(run: Runner, ref: PrRef): Promise<LoadedPr> {
     pr: {
       ref,
       title: pull.title,
-      author: null,
-      body: null,
+      author: pull.user?.login ?? null,
+      body: pull.body ?? null,
       headOwner: pull.head.repo?.owner.login ?? null,
       headBranch: pull.head.ref,
       baseBranch,
