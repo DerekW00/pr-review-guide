@@ -1,5 +1,6 @@
 import {
   MODEL_LABEL,
+  PROVIDER_NAMES,
   RAISED_LABEL,
   showBidi,
   type CiteView,
@@ -27,6 +28,7 @@ import { MarkState } from "./mark-notes.js";
 import { hunkCountLabel } from "./marks.js";
 import { StopFiles, type HunkSlots } from "./stop-section.js";
 import { sectionPlace } from "./use-unit-screen.js";
+import { ACCESS_NAMES } from "./writer-line.js";
 
 const ORDERS: readonly { order: ReadingOrder; label: string }[] = [
   { order: "model", label: "Order from the model" },
@@ -56,7 +58,7 @@ function Cite({ cite, onShowLine }: { readonly cite: CiteView | null; readonly o
 }
 
 function GuideTop({
-  guide: { summary, raised, concepts, context, question },
+  guide: { summary, raised, concepts, context, question, origin },
   onShowLine,
   onGoToConcept,
   heading,
@@ -67,6 +69,15 @@ function GuideTop({
         <h2 id={heading}>Guide</h2>
         <span className="model-label">{MODEL_LABEL}</span>
       </div>
+      {origin?.provider !== undefined && (
+        <p className="meta">
+          {[
+            `Written by ${PROVIDER_NAMES[origin.provider]}`,
+            ...(origin.access === undefined ? [] : [ACCESS_NAMES[origin.access]]),
+            ...(origin.model === null ? [] : [showBidi(origin.model)]),
+          ].join(" · ")}
+        </p>
+      )}
       {summary !== null && <p className="guide-summary">{showBidi(summary)}</p>}
       {raised && (
         <p className="guide-raised">

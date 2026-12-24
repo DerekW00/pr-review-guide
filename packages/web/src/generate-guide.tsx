@@ -1,6 +1,8 @@
 import {
   MODEL_LABEL,
+  PROVIDER_NAMES,
   showBidi,
+  type GuideOrigin,
   type GuidePhase,
   type ModelError,
   type ModelView,
@@ -20,6 +22,7 @@ import {
 import { formatCount, formatHunks, formatPreGuidePrefix } from "./live-format.js";
 import { STREAM_ENDED, type LiveApi } from "./live-stream.js";
 import { keepStopped, readStopped } from "./stopped-guides.js";
+import { WriterLine } from "./writer-line.js";
 import "./live.css";
 
 type RunPhase = "starting" | "sent" | GuidePhase;
@@ -99,12 +102,14 @@ export interface GuideWriterOptions {
   readonly api: LiveApi | null;
   readonly onDone: () => Promise<void> | void;
   readonly onAnnounce?: ((text: string) => void) | undefined;
+  readonly onWriterChanged?: (() => void) | undefined;
 }
 
 export interface GuideWriter {
   readonly running: boolean;
   readonly progress: string | null;
   readonly sentHost: string | undefined;
+  readonly writingModel: ModelView | undefined;
   readonly outcome: GuideOutcome | null;
   readonly announcement: string | null;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
@@ -121,6 +126,7 @@ export function useGuideWriter({
   api,
   onDone,
   onAnnounce,
+  onWriterChanged,
 }: GuideWriterOptions): GuideWriter {
   const sharedRuns = useContext(GuideRunsContext);
   const ownRuns = useGuideRuns();
@@ -136,6 +142,7 @@ export function useGuideWriter({
   const [phase, setPhase] = useState<RunPhase>("starting");
   const [sentInfo, setSentInfo] = useState<SentGuideInfo | null>(null);
   const [announcement, setAnnouncementState] = useState("");
+  const [startedWith, setStartedWith] = useState<ModelView>();
   const canWrite = model !== undefined && api !== null;
 
   function announce(text: string) {
@@ -188,6 +195,7 @@ export function useGuideWriter({
     const controller = new AbortController();
     controllerRef.current = controller;
     setRunning(true);
+    setStartedWith(model);
     setPhase("starting");
     setSentInfo(null);
     settle(run, null);
@@ -243,6 +251,7 @@ export function useGuideWriter({
               },
             };
             words = frame.error;
+            if (frame.code === "writer_changed") onWriterChanged?.();
             break;
         }
       }
@@ -276,7 +285,7 @@ export function useGuideWriter({
 
   const startRef = useRef(start);
   startRef.current = start;
-  const startsItself = auto && canWrite;
+  const startsItself = auto && canWrite && model.writer.chosen;
 
   useEffect(() => {
     if (!startsItself || has(run)) return;
@@ -293,6 +302,7 @@ export function useGuideWriter({
     running,
     progress: running ? progressText(phase, sentInfo) : null,
     sentHost: running && phase !== "sent" ? sentInfo?.host : undefined,
+    writingModel: running ? startedWith : undefined,
     outcome: outcomes.get(run) ?? null,
     announcement: onAnnounce ? null : announcement,
     triggerRef,
@@ -308,15 +318,21 @@ interface GuideWriterPanelProps {
   readonly writer: GuideWriter;
   readonly model: ModelView;
   readonly hasGuide: boolean;
+  readonly origin?: GuideOrigin | undefined;
+  readonly repository?: string | undefined;
   readonly children?: ReactNode;
 }
 
-export function GuideWriterPanel({ writer, model, hasGuide, children }: GuideWriterPanelProps) {
+export function GuideWriterPanel({ writer, model, hasGuide, origin, repository, children }: GuideWriterPanelProps) {
   const headingId = useId();
   const { running, outcome } = writer;
   const written = outcome?.kind === "written" ? outcome : null;
   const failure = outcome?.kind === "failed" ? outcome : null;
-  const buttonLabel = hasGuide ? "Write it again" : "Write a reading guide";
+  const wroteIt = origin?.provider ?? (origin && origin.route !== "agent" ? "claude" : undefined);
+  const replaced = hasGuide && wroteIt !== model.writer.choice.provider ? wroteIt : undefined;
+  const name = showBidi(model.writer.name);
+  const again = replaced === undefined ? "Write it again" : `Write it again with ${name}`;
+  const buttonLabel = hasGuide ? again : `Write the guide with ${name}`;
 
   return (
     <section className="live-guide" aria-labelledby={headingId}>
@@ -328,6 +344,16 @@ export function GuideWriterPanel({ writer, model, hasGuide, children }: GuideWri
       <p className="live-meta">
         {formatPreGuidePrefix(model)}
       </p>
+
+      <WriterLine model={writer.writingModel ?? model} />
+
+      {!hasGuide && !model.writer.chosen && repository !== undefined && (
+        <>
+          <p className="live-meta">Nothing is sent until you press the button.</p>
+          <p className="live-meta">{`After that, prg starts guides for ${showBidi(repository)} by itself.`}</p>
+        </>
+      )}
+      {replaced !== undefined && <p className="live-meta">{`This replaces the guide by ${PROVIDER_NAMES[replaced]}.`}</p>}
 
       <div className="live-actions">
         <button

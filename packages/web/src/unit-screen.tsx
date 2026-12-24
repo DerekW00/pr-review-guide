@@ -11,16 +11,19 @@ import { UnitRail } from "./unit-rail.js";
 import { UnitStream } from "./unit-stream.js";
 import { useMediaQuery } from "./use-media-query.js";
 import { useUnitScreen } from "./use-unit-screen.js";
+import { useWriterControls, WriterContext } from "./writer-line.js";
+import type { WritersApi } from "./writers-api.js";
 
 interface UnitScreenProps {
   readonly id: string;
   readonly api: Api;
   readonly live?: LiveApi | null;
   readonly context?: ContextApi | null;
+  readonly writers?: WritersApi | null;
   readonly now?: (() => number) | undefined;
 }
 
-export function UnitScreen({ id, api, live = null, context = null, now }: UnitScreenProps) {
+export function UnitScreen({ id, api, live = null, context = null, writers = null, now }: UnitScreenProps) {
   const inShell = useInShell();
   const parentAnnounce = useAnnounce();
   const wrapLines = useWrapLines();
@@ -30,6 +33,13 @@ export function UnitScreen({ id, api, live = null, context = null, now }: UnitSc
   const railId = useId();
   const view = state.view;
   const { closeDrawer, setDrawerOpen } = state;
+  const repository = view?.layers[0]?.ref;
+  const writerControls = useWriterControls(
+    writers,
+    view?.id ?? id,
+    repository ? `${repository.owner}/${repository.repo}` : "",
+    state.onRefresh,
+  );
   const writer = useGuideWriter({
     unitRef: view?.id ?? id,
     run: JSON.stringify([view?.id, view?.layers.map(({ ref, commit }) => [ref.number, commit])]),
@@ -39,6 +49,7 @@ export function UnitScreen({ id, api, live = null, context = null, now }: UnitSc
     api: live,
     onDone: state.onRefresh,
     onAnnounce: state.announce,
+    onWriterChanged: writerControls?.reportChanged,
   });
 
   useEffect(() => {
@@ -48,6 +59,7 @@ export function UnitScreen({ id, api, live = null, context = null, now }: UnitSc
   const locked = view !== null && view.endState !== null && !state.editingEnded;
 
   return (
+    <WriterContext value={writerControls}>
     <div className={isNarrow ? "unit is-narrow" : "unit"}>
       {!parentAnnounce && (
         <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
@@ -183,5 +195,6 @@ export function UnitScreen({ id, api, live = null, context = null, now }: UnitSc
         </>
       )}
     </div>
+    </WriterContext>
   );
 }

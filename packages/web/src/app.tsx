@@ -24,6 +24,7 @@ import { lettersArePaused, useTypingGuard } from "./typing-guard.js";
 import { takesLetters } from "./typing-target.js";
 import { UnitScreen } from "./unit-screen.js";
 import { LiveSessionProvider } from "./use-ask.js";
+import type { WritersApi } from "./writers-api.js";
 
 const SERVER_STOPPED = "The prg server does not answer. Start it again with prg open.";
 
@@ -160,12 +161,14 @@ export function App({
   study = null,
   live = null,
   context = null,
+  writers = null,
   now,
 }: {
   api: Api | null;
   study?: StudyApi | null;
   live?: LiveApi | null;
   context?: ContextApi | null;
+  writers?: WritersApi | null;
   now?: (() => number) | undefined;
 }) {
   const hash = useSyncExternalStore(onHashChange, () => window.location.hash);
@@ -424,7 +427,7 @@ export function App({
             <main className={`app-main ${mainKind}`}>
               {unit !== null && unitApi !== null ? (
                 <DraftScope scope={["unit", unit]}>
-                  <UnitScreen key={unit} id={unit} api={unitApi} live={live} context={context} now={now} />
+                  <UnitScreen key={unit} id={unit} api={unitApi} live={live} context={context} writers={writers} now={now} />
                 </DraftScope>
               ) : onStudy && study ? (
                 <StudyPage study={study} onDueChange={applyStudyDue} />

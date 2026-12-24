@@ -59,7 +59,7 @@ function controlledFetch() {
 }
 
 describe("GenerateGuide", () => {
-  it("shows 'Write a reading guide' or 'Write it again' and sends regenerate accordingly", async () => {
+  it("shows 'Write the guide with Claude' or 'Write it again' and sends regenerate accordingly", async () => {
     const user = userEvent.setup();
     const { fetcher, requests, streams } = controlledFetch();
     const api = createLiveApi("t", fetcher);
@@ -70,7 +70,7 @@ describe("GenerateGuide", () => {
     );
 
     expect(screen.getByText(/Goes to the Claude API: 12 hunks/)).toBeTruthy();
-    const firstBtn = screen.getByRole("button", { name: "Write a reading guide" });
+    const firstBtn = screen.getByRole("button", { name: "Write the guide with Claude" });
     await user.click(firstBtn);
     expect(requests[0]?.body).toEqual({ ref: UNIT_REF, regenerate: false, writer: WRITER.choice });
 
@@ -110,7 +110,7 @@ describe("GenerateGuide", () => {
 
     render(<GenerateGuide unitRef={UNIT_REF} model={MODEL} hasGuide={false} api={api} onDone={onDone} />);
 
-    await user.click(screen.getByRole("button", { name: "Write a reading guide" }));
+    await user.click(screen.getByRole("button", { name: "Write the guide with Claude" }));
     const status = screen.getByRole("status");
     expect(status.textContent).toBe("Writing a reading guide…");
 
@@ -163,7 +163,7 @@ describe("GenerateGuide", () => {
 
     render(<GenerateGuide unitRef={UNIT_REF} model={MODEL} hasGuide={false} api={api} onDone={onDone} />);
 
-    const trigger = screen.getByRole("button", { name: "Write a reading guide" });
+    const trigger = screen.getByRole("button", { name: "Write the guide with Claude" });
     await user.click(trigger);
 
     await act(async () => {
@@ -187,7 +187,7 @@ describe("GenerateGuide", () => {
 
     render(<GenerateGuide unitRef={UNIT_REF} model={MODEL} hasGuide={false} api={api} onDone={onDone} />);
 
-    await user.click(screen.getByRole("button", { name: "Write a reading guide" }));
+    await user.click(screen.getByRole("button", { name: "Write the guide with Claude" }));
 
     await act(async () => {
       streams[0]?.push({
@@ -217,7 +217,7 @@ describe("GenerateGuide", () => {
     const onDone = vi.fn();
 
     render(<GenerateGuide unitRef={UNIT_REF} model={MODEL} hasGuide={false} api={api} onDone={onDone} />);
-    await user.click(screen.getByRole("button", { name: "Write a reading guide" }));
+    await user.click(screen.getByRole("button", { name: "Write the guide with Claude" }));
 
     const stream = streams[0];
     await act(async () => {
@@ -264,7 +264,7 @@ describe("GenerateGuide", () => {
 
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Write a reading guide" }));
+    await user.click(screen.getByRole("button", { name: "Write the guide with Claude" }));
     expect(screen.getByRole("button", { name: "Stop" })).toBeDefined();
 
     await act(async () => {
