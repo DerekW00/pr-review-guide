@@ -1,4 +1,4 @@
-import type { ContentHash, HunkView, LayerView, QueueView, ReviewThread, UnitView } from "@prg/core";
+import type { AboutView, ContentHash, HunkView, LayerView, QueueView, ReviewThread, UnitView } from "@prg/core";
 
 export const queueView: QueueView = {
   dailyMinutes: 60,
@@ -154,4 +154,21 @@ export const stackView: UnitView = {
   layers: [bottomLayer, topLayer],
   openHunks: 3,
   endState: null,
+};
+
+const aboutBody: NonNullable<AboutView["descriptions"][number]["full"]> = {
+  blocks: [
+    { kind: "heading", text: "Why" },
+    { kind: "text", text: "Sessions stay open too long on shared machines." },
+    { kind: "item", text: "Shorten the lifetime", depth: 0 },
+  ],
+  left: { comments: 0, images: 0, html: 0 },
+  cut: false,
+};
+
+export const aboutView: AboutView = {
+  descriptions: [{ pr: 7, author: "mona", preview: aboutBody, full: aboutBody }],
+  folders: [{ path: "src", files: 1, newFiles: 0 }],
+  moreFolders: 0,
+  command: { state: "set", name: "notes", key: "key-1" },
 };

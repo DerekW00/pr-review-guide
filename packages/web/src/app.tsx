@@ -11,6 +11,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type { Api } from "./api.js";
+import type { ContextApi } from "./context-api.js";
 import { DraftScope, DraftsProvider } from "./drafts.js";
 import { GuideRunsProvider } from "./generate-guide.js";
 import { KEYS } from "./keys.js";
@@ -158,11 +159,13 @@ export function App({
   api,
   study = null,
   live = null,
+  context = null,
   now,
 }: {
   api: Api | null;
   study?: StudyApi | null;
   live?: LiveApi | null;
+  context?: ContextApi | null;
   now?: (() => number) | undefined;
 }) {
   const hash = useSyncExternalStore(onHashChange, () => window.location.hash);
@@ -421,7 +424,7 @@ export function App({
             <main className={`app-main ${mainKind}`}>
               {unit !== null && unitApi !== null ? (
                 <DraftScope scope={["unit", unit]}>
-                  <UnitScreen key={unit} id={unit} api={unitApi} live={live} now={now} />
+                  <UnitScreen key={unit} id={unit} api={unitApi} live={live} context={context} now={now} />
                 </DraftScope>
               ) : onStudy && study ? (
                 <StudyPage study={study} onDueChange={applyStudyDue} />

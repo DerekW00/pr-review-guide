@@ -3,6 +3,8 @@ import { AskBox } from "./ask-box.js";
 import { skipWith } from "./card-panel.js";
 import { CardLinks } from "./card-links.js";
 import { CloseForm } from "./close-form.js";
+import type { ContextApi } from "./context-api.js";
+import { ContextBlock } from "./context-block.js";
 import { useDraft, type DraftName } from "./drafts.js";
 import { GuideWriterPanel, type GuideWriter } from "./generate-guide.js";
 import { GuideSection } from "./guide-section.js";
@@ -42,6 +44,7 @@ interface UnitStreamProps {
   readonly view: UnitView;
   readonly state: UnitScreenState;
   readonly live: LiveApi | null;
+  readonly context: ContextApi | null;
   readonly writer: GuideWriter;
   readonly isDrawerMode: boolean;
   readonly isNarrow: boolean;
@@ -54,6 +57,7 @@ export function UnitStream({
   view,
   state,
   live,
+  context,
   writer,
   isDrawerMode,
   isNarrow,
@@ -275,6 +279,8 @@ export function UnitStream({
           </p>
         )}
       </header>
+
+      {view.about && <ContextBlock unitId={view.id} about={view.about} api={context} />}
 
       {guide ? (
         <GuideSection
