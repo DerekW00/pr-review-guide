@@ -166,7 +166,10 @@ function launch(
     child.once("exit", () => {
       gone = true;
       signalGroup(child, "SIGKILL");
-      if (how !== "ended") return letGo();
+      if (how !== "ended") {
+        timers.push(setTimeout(letGo, LET_GO_AFTER_MS));
+        return;
+      }
       timers.push(
         setInterval(() => {
           if (child.stdout.readableLength === 0) letGo();

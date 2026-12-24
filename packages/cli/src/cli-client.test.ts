@@ -15,6 +15,8 @@ import {
   cliStop,
   cliText,
   fakeCli,
+  PLAN_INIT,
+  PLAN_STATUS,
   type CliReply,
   type FakeCli,
 } from "./fake-cli.fixtures.js";
@@ -80,10 +82,38 @@ function last(events: readonly ModelEvent[]) {
   return found;
 }
 
+async function watch(reply: CliReply): Promise<{ seen: ModelEvent[]; thrown: unknown }> {
+  cli.answer(reply);
+  const seen: ModelEvent[] = [];
+  try {
+    for await (const event of call(await request())) seen.push(event);
+  } catch (thrown) {
+    return { seen, thrown };
+  }
+  return { seen, thrown: null };
+}
+
+const PAYING = [
+  "ANTHROPIC_API_KEY",
+  "ANTHROPIC_AUTH_TOKEN",
+  "ANTHROPIC_BASE_URL",
+  "ANTHROPIC_CONFIG_DIR",
+  "ANTHROPIC_CUSTOM_HEADERS",
+  "ANTHROPIC_PROFILE",
+  "AWS_BEARER_TOKEN_BEDROCK",
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "CLAUDE_CODE_USE_BEDROCK",
+  "CLAUDE_CODE_USE_FOUNDRY",
+  "CLAUDE_CODE_USE_VERTEX",
+  "CODEX_API_KEY",
+  "GEMINI_API_KEY",
+  "OPENAI_API_KEY",
+];
+
 const shape = z.strictObject({ stops: z.array(z.string()) });
 
 describe("the command", () => {
-  it("has no tools, no session, no settings of a project and no customizations", async () => {
+  it("has no tools, no session, no settings of the user or a project and no customizations", async () => {
     await collect(cliAnswer("Hi"));
     const [sent] = cli.calls();
     expect(sent?.args).toEqual([
@@ -96,7 +126,7 @@ describe("the command", () => {
       "--safe-mode",
       "--strict-mcp-config",
       "--setting-sources",
-      "user",
+      "",
       "--tools",
       "",
       "--model",
@@ -120,8 +150,40 @@ describe("the command", () => {
     vi.stubEnv("ANTHROPIC_API_KEY", "sk-ant-CANARY");
     vi.stubEnv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9");
     await collect(cliAnswer("Hi"));
-    expect(cli.calls()[0]?.variables).toContain("ANTHROPIC_BASE_URL");
-    expect(cli.calls()[0]?.variables).not.toContain("ANTHROPIC_API_KEY");
+    expect(cli.calls()[0]?.env).not.toHaveProperty("ANTHROPIC_API_KEY");
+    expect(cli.calls()[0]?.env).not.toHaveProperty("ANTHROPIC_BASE_URL");
+  });
+
+  it("gets nothing of the shell that could pay in another way, and an empty folder of profiles", async () => {
+    for (const name of PAYING) vi.stubEnv(name, `${name}-CANARY`);
+    vi.stubEnv("CLAUDE_CONFIG_DIR", undefined);
+    await collect(cliAnswer("Hi"));
+    const started = [...cli.checks(), ...cli.calls()];
+    expect(started).toHaveLength(2);
+    for (const { env, profiles, cwd } of started) {
+      expect(JSON.stringify(env)).not.toContain("CANARY");
+      expect(env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
+      expect(profiles).toEqual([]);
+      expect(env["ANTHROPIC_CONFIG_DIR"]?.startsWith(cwd)).toBe(false);
+      expect(existsSync(env["ANTHROPIC_CONFIG_DIR"] ?? "")).toBe(false);
+    }
+  });
+
+  it("keeps the settings folder that the owner chose for Claude Code", async () => {
+    vi.stubEnv("CLAUDE_CONFIG_DIR", join(configDir, "claude"));
+    await collect(cliAnswer("Hi"));
+    for (const { env } of [...cli.checks(), ...cli.calls()]) {
+      expect(env["CLAUDE_CONFIG_DIR"]).toBe(join(configDir, "claude"));
+    }
+  });
+
+  it("uses the model of the writer and the effort of the request", async () => {
+    const plan = { ...CLAUDE_PLAN, model: "sonnet" };
+    const source = liveSource(await readSettings(configDir), ref, "DIFF", configDir, plan);
+    await collect(cliAnswer("Hi"), { source, effort: "high" });
+    const { args } = cli.calls()[0]!;
+    expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
+    expect(args[args.indexOf("--effort") + 1]).toBe("high");
   });
 
   it("gets the code on its input and never as an argument", async () => {
@@ -150,11 +212,116 @@ describe("the command", () => {
 });
 
 describe("the route", () => {
-  it.each(["off", "agent", "api"])("%s by the time of the call starts nothing", async (value) => {
+  it.each(["off", "agent"])("%s by the time of the call starts nothing", async (value) => {
     const asked = await request();
     route(value);
     await expect(gather(call(asked))).rejects.toMatchObject({ code: "route_off" });
     expect(cli.calls()).toEqual([]);
+    expect(cli.checks()).toEqual([]);
+  });
+
+  it("api allows live calls too, and the writer decides who gets them", async () => {
+    const asked = await request();
+    route("api");
+    cli.answer(cliAnswer("Hi"));
+    expect(last(await gather(call(asked))).text).toBe("Hi");
+  });
+});
+
+describe("the sign-in check", () => {
+  it("comes before each call, with the settings flag and the variables of the call and without the code", async () => {
+    await collect(cliAnswer("Hi"));
+    await collect(cliAnswer("Hi"));
+    expect(cli.checks().map(({ args, input }) => [args, input])).toEqual([
+      [["--setting-sources", "", "auth", "status"], ""],
+      [["--setting-sources", "", "auth", "status"], ""],
+    ]);
+    const [check] = cli.checks();
+    const [sent] = cli.calls();
+    expect(check?.env).toEqual(sent?.env);
+    expect(check?.cwd).toBe(sent?.cwd);
+  });
+
+  it("takes a plan whose key source is null", async () => {
+    cli.signedIn({ status: { ...PLAN_STATUS, apiKeySource: null } });
+    expect(last(await collect(cliAnswer("Hi"))).text).toBe("Hi");
+  });
+
+  it.each([
+    ["a key", { apiKeySource: "ANTHROPIC_API_KEY" }],
+    ["a helper", { apiKeySource: "apiKeyHelper" }],
+    ["a gateway", { authMethod: "api_key" }],
+    ["a cloud provider", { apiProvider: "bedrock" }],
+    ["a Console organisation", { subscriptionType: null }],
+    ["an empty plan name", { subscriptionType: "" }],
+    ["no sign-in", { loggedIn: false, authMethod: "none" }],
+  ])("refuses %s, sends nothing and tells the owner to use key access", async (_name, extra) => {
+    cli.signedIn({ status: { ...PLAN_STATUS, ...extra } });
+    const thrown = await thrownBy(cliAnswer("Hi"));
+    expect(thrown).toBeInstanceOf(ModelRefusal);
+    expect(thrown).toMatchObject({ code: "writer_not_ready", message: expect.stringContaining('the access "API key"') });
+    expect(`${String(thrown)}${JSON.stringify(thrown)}`).not.toContain("SECRET-LINE");
+    expect(cli.calls()).toEqual([]);
+    expect(used).toEqual([]);
+  });
+
+  it.each([
+    ["an answer that is not JSON", { status: null }],
+    ["an answer of another shape", { status: { account: "SECRET-LINE" } }],
+  ])("refuses %s", async (_name, status) => {
+    cli.signedIn(status);
+    const thrown = await thrownBy(cliAnswer("Hi"));
+    expect(thrown).toMatchObject({ code: "writer_not_ready", message: expect.stringContaining("could not check") });
+    expect(String(thrown)).not.toContain("SECRET-LINE");
+    expect(cli.calls()).toEqual([]);
+  });
+
+  it("refuses a plan that the command itself reports as a failure", async () => {
+    cli.signedIn({ status: PLAN_STATUS, exitCode: 1 });
+    expect(await thrownBy(cliAnswer("Hi"))).toMatchObject({ code: "writer_not_ready" });
+    expect(cli.calls()).toEqual([]);
+  });
+
+  it("can be stopped, and then nothing is sent", async () => {
+    cli.signedIn({ status: PLAN_STATUS, hang: true });
+    const stop = new AbortController();
+    const events = gather(call(await request(), stop.signal));
+    await vi.waitFor(() => expect(cli.checks()).toHaveLength(1));
+    stop.abort();
+    expect(await events).toEqual([]);
+    expect(cli.calls()).toEqual([]);
+    expect(cli.running()).toEqual([]);
+    expect(existsSync(cli.checks()[0]?.cwd ?? "")).toBe(false);
+  });
+});
+
+describe("the first event", () => {
+  const hanging = (init: object | null): CliReply => ({ init, lines: [cliStart(), cliText("It")], then: "hang" });
+
+  it.each([
+    ["a key", { ...PLAN_INIT, apiKeySource: "ANTHROPIC_API_KEY" }, "plan sign-in"],
+    ["no word about who pays", { ...PLAN_INIT, apiKeySource: undefined }, "plan sign-in"],
+    ["a tool", { ...PLAN_INIT, tools: ["StructuredOutput", "Bash"] }, "a tool"],
+    ["no list of tools", { ...PLAN_INIT, tools: undefined }, "a tool"],
+    ["an MCP server", { ...PLAN_INIT, mcp_servers: [{ name: "x", status: "connected" }] }, "MCP server"],
+    ["nothing at all", null, "plan sign-in"],
+  ])("with %s ends the command, and says that the call may be counted", async (_name, init, said) => {
+    const { seen, thrown } = await watch(hanging(init));
+    expect(seen.map(({ type }) => type)).toEqual(["start"]);
+    expect(thrown).toMatchObject({ code: "writer_not_ready", message: expect.stringContaining(said) });
+    expect(cli.running()).toEqual([]);
+    expect(used).toEqual([]);
+  });
+
+  it("must be there before an answer without parts counts", async () => {
+    const { seen, thrown } = await watch({ init: null, lines: [cliResult({ result: "It adds." })] });
+    expect(seen.map(({ type }) => type)).toEqual(["start"]);
+    expect(thrown).toMatchObject({ code: "writer_not_ready" });
+  });
+
+  it("may name the tool that gives a guide its shape", async () => {
+    const reply = { ...cliObject('{"stops":[]}'), init: { ...PLAN_INIT, tools: ["StructuredOutput"] } };
+    expect(last(await collect(reply, { kind: "guide", turns: [], json: shape })).text).toBe('{"stops":[]}');
   });
 });
 
@@ -238,6 +405,37 @@ describe("a failure", () => {
     expect(await thrownBy({ lines: [cliStart(), cliText("It")], exitCode: 1 })).toMatchObject({ code: "api_error" });
     expect(await thrownBy({ lines: [], exitCode: 1 })).toMatchObject({ code: "api_error" });
     expect(used).toEqual([{ ...FULL, output: null }]);
+  });
+
+  it("without a clear reason of the provider says that the call may be counted, and a clear one does not", async () => {
+    const unclear = await watch({ lines: [], exitCode: 1 });
+    expect(unclear.seen).toMatchObject([{ type: "start", host: CLI_HOST }]);
+    expect(unclear.thrown).toMatchObject({ code: "api_error" });
+    const clear = await watch({ lines: cliFailure("rate_limit"), exitCode: 1 });
+    expect(clear.seen).toEqual([]);
+    expect(clear.thrown).toMatchObject({ code: "rate_limited" });
+  });
+
+  it.each([
+    ["ask", 5],
+    ["guide", 15],
+  ] as const)("ends the command of kind %s after %i minutes, and says that the call may be counted", async (kind, minutes) => {
+    cli.answer({ lines: [], then: "hang" });
+    const asked = await request({ kind });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const events = call(asked)[Symbol.asyncIterator]();
+      const first = events.next();
+      while (cli.calls().length === 0) await new Promise((resolve) => setImmediate(resolve));
+      vi.advanceTimersByTime(minutes * 60_000 - 1);
+      expect(cli.running()).not.toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(await first).toMatchObject({ value: { type: "start" } });
+      await expect(events.next()).rejects.toMatchObject({ code: "timed_out" });
+      expect(cli.running()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("names the command that is not there", async () => {

@@ -213,11 +213,15 @@ function hostOf(baseUrl: string): string | null {
   return host === API_HOST ? null : host;
 }
 
+function isSafe({ protocol, hostname }: URL): boolean {
+  return protocol === "https:" || THIS_MACHINE.test(hostname);
+}
+
 function guardedFetch(refuse: (host: string) => void): typeof fetch {
   return async (input, init) => {
-    const { protocol, hostname, host } = new URL(input instanceof Request ? input.url : input);
-    if (protocol !== "https:" && !THIS_MACHINE.test(hostname)) {
-      refuse(host);
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (!isSafe(url)) {
+      refuse(url.host);
       throw new Error("refused");
     }
     return fetch(input, { ...init, redirect: "error" });
@@ -230,10 +234,37 @@ function insecureHost(host: string): UserError {
   );
 }
 
-export async function modelHost(): Promise<string | null> {
-  const client = new Anthropic({ ...CLIENT_OPTIONS, fetch: () => Promise.reject(new Error("no request")) });
+function claudeClient(send: typeof fetch): Anthropic {
+  const options = { ...CLIENT_OPTIONS, fetch: send };
+  const key = process.env["ANTHROPIC_API_KEY"]?.trim();
+  return key ? new Anthropic({ ...options, apiKey: key, authToken: null }) : new Anthropic(options);
+}
+
+export type KeyPayer = "ANTHROPIC_API_KEY" | "ANTHROPIC_AUTH_TOKEN" | "profile";
+
+export interface KeyAccess {
+  readonly payer: KeyPayer | null;
+  readonly host: string | null;
+  readonly problem: string | null;
+}
+
+function payerOf({ apiKey, authToken, credentials }: Anthropic): KeyPayer | null {
+  if (apiKey !== null) return "ANTHROPIC_API_KEY";
+  if (authToken !== null) return "ANTHROPIC_AUTH_TOKEN";
+  return credentials === null ? null : "profile";
+}
+
+export async function keyAccess(): Promise<KeyAccess> {
+  const client = claudeClient(() => Promise.reject(new Error("no request")));
   await client.buildRequest({ method: "post", path: "/v1/messages" }).catch(() => undefined);
-  return hostOf(client.baseURL);
+  const { baseURL } = client;
+  const url = URL.canParse(baseURL) ? new URL(baseURL) : null;
+  const problem = url === null || isSafe(url) ? null : insecureHost(url.host).message;
+  return { payer: payerOf(client), host: hostOf(baseURL), problem };
+}
+
+export async function modelHost(): Promise<string | null> {
+  return (await keyAccess()).host;
 }
 
 export function createModelClient(
@@ -242,9 +273,9 @@ export function createModelClient(
 ): ModelClient {
   async function* call(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
     if (signal.aborted) return;
-    const { model } = await liveSettings(configDir, request.source.ref, "api");
+    const { model } = await liveSettings(configDir, request.source.ref);
     const body: Parameters<Anthropic["beta"]["messages"]["stream"]>[0] = {
-      model: model.id,
+      model: request.source.writer.model,
       max_tokens: request.maxTokens,
       system: request.system,
       messages: messagesOf(request),
@@ -256,7 +287,7 @@ export function createModelClient(
     let answered = false;
     const insecure: string[] = [];
     try {
-      const client = new Anthropic({ ...CLIENT_OPTIONS, fetch: guardedFetch((host) => insecure.push(host)) });
+      const client = claudeClient(guardedFetch((host) => insecure.push(host)));
       const stream = client.beta.messages.stream(body, { signal });
       stream.on("connect", () => {
         answered = true;
