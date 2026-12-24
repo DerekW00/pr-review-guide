@@ -43,7 +43,8 @@
 }
 
 .code-pane > .live-guide > .live-error {
-  flex: 1 0 100%;
+  flex: 1 1 24rem;
+  min-width: 0;
   flex-flow: row wrap;
   align-items: baseline;
   gap: 2px var(--s-4);
@@ -509,6 +510,16 @@
   font-size: var(--text-xs);
   color: var(--ink-2);
   overflow-wrap: anywhere;
+}
+
+.code-pane > .live-guide > .live-writer:not(:has(.live-writer-panel, .live-writer-setting)) {
+  flex: 0 1 auto;
+}
+
+.live-writer-line .live-btn {
+  min-height: 24px;
+  padding: 0 var(--s-2);
+  font-size: var(--text-xs);
 }
 
 .live-writer-panel {

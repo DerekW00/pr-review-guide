@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { chmod, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PROVIDER_NAMES, type Access, type AccessView, type ModelChoice } from "@prg/core";
 import { z } from "zod";
@@ -22,9 +22,9 @@ import {
 import { ModelRefusal } from "./model-failure.js";
 import { startProofServer, type ProofAnswer, type ProofReply, type ProofRequest } from "./proof-server.js";
 import type { Destination, ProviderKit } from "./writer.js";
-import { createRun, jsonOf } from "./writer-run.js";
+import { changeChecks, readChecks } from "./writer-checks.js";
+import { createRun } from "./writer-run.js";
 
-export const WRITER_CHECKS_FILE = "writer-checks.json";
 const KEPT_TOOL = "Codex keeps one tool that prg cannot remove, a question to you. It fails here.";
 const OFFERED = ["request_user_input"] as const;
 const READY_MS = 60_000;
@@ -36,8 +36,7 @@ const CHECKED = createHash("sha256")
   .update(JSON.stringify([argsOf("", { model: "", effort: "low", schema: true }), NO_TOOLS, OFFERED]))
   .digest("hex");
 
-const Checks = z.looseObject({ codex: z.record(z.string(), z.string()).catch({}).default({}) });
-type Checks = z.infer<typeof Checks>;
+const Passed = z.record(z.string(), z.string()).catch({});
 
 const Tool = z.object({
   type: z.string(),
@@ -139,23 +138,15 @@ async function offersNoTools(signal: AbortSignal): Promise<boolean> {
   }
 }
 
-async function readChecks(configDir: string): Promise<Checks> {
-  const text = await readFile(join(configDir, WRITER_CHECKS_FILE), "utf8").catch(() => "");
-  return Checks.safeParse(jsonOf(text)).data ?? { codex: {} };
+async function passedVersions(configDir: string): Promise<Readonly<Record<string, string>>> {
+  return Passed.parse((await readChecks(configDir))["codex"]);
 }
 
-async function keepCheck(configDir: string, version: string): Promise<void> {
-  const checks = await readChecks(configDir);
-  const path = join(configDir, WRITER_CHECKS_FILE);
-  const draft = `${path}.${randomUUID()}.tmp`;
-  await mkdir(configDir, { recursive: true });
-  try {
-    await writeFile(draft, JSON.stringify({ ...checks, codex: { ...checks.codex, [version]: CHECKED } }), { mode: 0o600 });
-    await chmod(draft, 0o600);
-    await rename(draft, path);
-  } finally {
-    await rm(draft, { force: true });
-  }
+function keepCheck(configDir: string, version: string): Promise<void> {
+  return changeChecks(configDir, (checks) => ({
+    ...checks,
+    codex: { ...Passed.parse(checks["codex"]), [version]: CHECKED },
+  }));
 }
 
 function notConfirmed(version: string): ModelRefusal {
@@ -187,8 +178,7 @@ export function createCodexKit(configDir: string): ProviderKit {
 
   const guards: CodexGuards = {
     async confirmTools(version, signal) {
-      const { codex } = await readChecks(configDir);
-      if (codex[version] === CHECKED) return;
+      if ((await passedVersions(configDir))[version] === CHECKED) return;
       if (!(await offersNoTools(signal))) throw notConfirmed(version);
       await keepCheck(configDir, version);
     },

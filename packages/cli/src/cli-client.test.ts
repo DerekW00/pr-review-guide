@@ -181,7 +181,7 @@ describe("the command", () => {
     const plan = { ...CLAUDE_PLAN, model: "sonnet" };
     const source = liveSource(await readSettings(configDir), ref, "DIFF", configDir, plan);
     await collect(cliAnswer("Hi"), { source, effort: "high" });
-    const { args } = cli.calls()[0]!;
+    const args = cli.calls()[0]?.args ?? [];
     expect(args[args.indexOf("--model") + 1]).toBe("sonnet");
     expect(args[args.indexOf("--effort") + 1]).toBe("high");
   });

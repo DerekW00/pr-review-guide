@@ -2,7 +2,6 @@ import { lstat, mkdir, symlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import {
-  earlierAnswerText,
   EFFORTS,
   tokenTotal,
   type Access,
@@ -12,7 +11,7 @@ import {
   type TokenUsage,
 } from "@prg/core";
 import { z } from "zod";
-import { replayText, textReplay, type ModelClient, type ModelEvent, type ModelRequest } from "./model-client.js";
+import { promptOf, textReplay, type ModelClient, type ModelEvent, type ModelRequest } from "./model-client.js";
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { liveSettings } from "./settings.js";
 import {
@@ -306,11 +305,6 @@ export async function writeCallFiles(
   if (json === null) return;
   const { $schema: _, ...schema } = z.toJSONSchema(json, { target: "draft-7" });
   await writeFile(join(dir, "schema.json"), JSON.stringify(schema));
-}
-
-function promptOf({ source, turns }: ModelRequest): string {
-  const said = turns.map((turn) => (turn.role === "user" ? turn.text : earlierAnswerText(replayText(turn.replay))));
-  return [source.text, ...said].join("\n").replaceAll("@", "\\u0040");
 }
 
 interface Ending {

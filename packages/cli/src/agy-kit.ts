@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   EFFORTS,
@@ -31,12 +31,11 @@ import {
 import { ModelRefusal } from "./model-failure.js";
 import { startProofServer, type ProofReply, type ProofRequest } from "./proof-server.js";
 import type { Destination, ProviderKit } from "./writer.js";
-import { createRun, jsonOf, type WriterRun } from "./writer-run.js";
+import { changeChecks, readChecks } from "./writer-checks.js";
+import { createRun, type WriterRun } from "./writer-run.js";
 
-export const WRITER_CHECKS_FILE = "writer-checks.json";
 const VIEW_KEPT_MS = 60_000;
 const MODELS_KEPT_MS = 10 * 60_000;
-const OWNER_ONLY = 0o600;
 const VERSION = /^\d[\w.+-]{0,39}$/;
 const MODEL_LINE = /^(\S+)-(low|medium|high|xhigh)(?:\t(.*))?$/;
 
@@ -164,7 +163,7 @@ export async function runsWithoutTools(agent: AgentFile = agentFile): Promise<bo
   return results.every(Boolean);
 }
 
-const Checks = z.looseObject({ antigravity: z.array(z.string()).catch([]) });
+const Passed = z.array(z.string()).catch([]);
 
 function checkedForm(version: string): string {
   const form = [false, true].map((withSchema) => [
@@ -174,25 +173,16 @@ function checkedForm(version: string): string {
   return `${version} ${createHash("sha256").update(JSON.stringify(form)).digest("hex").slice(0, 16)}`;
 }
 
-async function readChecks(path: string): Promise<z.infer<typeof Checks>> {
-  const source = await readFile(path, "utf8").catch(() => "");
-  return Checks.catch({ antigravity: [] }).parse(jsonOf(source));
-}
-
-async function keepCheck(configDir: string, passed: string): Promise<void> {
-  const path = join(configDir, WRITER_CHECKS_FILE);
-  await mkdir(configDir, { recursive: true });
-  const checks = await readChecks(path);
-  const antigravity = [...checks.antigravity.filter((each) => each !== passed), passed].slice(-10);
-  const draft = `${path}.${process.pid}.${randomUUID()}.tmp`;
-  await writeFile(draft, `${JSON.stringify({ ...checks, antigravity }, null, 2)}\n`, { mode: OWNER_ONLY });
-  await rename(draft, path);
+function keepCheck(configDir: string, passed: string): Promise<void> {
+  return changeChecks(configDir, (checks) => {
+    const earlier = Passed.parse(checks["antigravity"]).filter((each) => each !== passed);
+    return { ...checks, antigravity: [...earlier, passed].slice(-10) };
+  });
 }
 
 async function passes(configDir: string, version: string): Promise<boolean> {
   const form = checkedForm(version);
-  const { antigravity } = await readChecks(join(configDir, WRITER_CHECKS_FILE));
-  if (antigravity.includes(form)) return true;
+  if (Passed.parse((await readChecks(configDir))["antigravity"]).includes(form)) return true;
   if (!(await runsWithoutTools())) return false;
   await keepCheck(configDir, form);
   return true;

@@ -540,7 +540,7 @@ describe("the model part of the view", () => {
       writer: {
         choice: { provider: "claude", access: "key", model: null },
         name: "Claude",
-        paidBy: "your Claude API key or profile",
+        paidBy: "the key in ANTHROPIC_API_KEY",
         chosen: false,
       },
       model: "claude-opus-5-6",

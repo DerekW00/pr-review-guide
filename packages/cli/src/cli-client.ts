@@ -1,9 +1,9 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
-import { addUsage, earlierAnswerText, tokenTotal, type ModelErrorCode, type TokenUsage } from "@prg/core";
+import { addUsage, tokenTotal, type ModelErrorCode, type TokenUsage } from "@prg/core";
 import { z } from "zod";
 import {
-  replayText,
+  promptOf,
   textReplay,
   type ModelClient,
   type ModelEvent,
@@ -162,11 +162,6 @@ function argsOf({ source, system, effort, json }: ModelRequest): string[] {
     system,
     ...(json === null ? [] : ["--json-schema", JSON.stringify(z.toJSONSchema(json, { target: "draft-7" }))]),
   ];
-}
-
-function promptOf({ source, turns }: ModelRequest): string {
-  const said = turns.map((turn) => (turn.role === "user" ? turn.text : earlierAnswerText(replayText(turn.replay))));
-  return [source.text, ...said].join("\n").replaceAll("@", "\\u0040");
 }
 
 function startedWrong(init: unknown): Refused | null {

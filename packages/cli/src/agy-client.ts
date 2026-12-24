@@ -3,7 +3,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   addUsage,
-  earlierAnswerText,
   tokenTotal,
   type Access,
   type ModelErrorCode,
@@ -11,7 +10,7 @@ import {
 } from "@prg/core";
 import { z } from "zod";
 import {
-  replayText,
+  promptOf,
   textReplay,
   type ModelClient,
   type ModelEvent,
@@ -236,11 +235,6 @@ export function callArgs(
 
 export function inputLine(content: string): string {
   return `${JSON.stringify({ event: "user", message: { role: "user", content } })}\n`;
-}
-
-function promptOf({ source, turns }: ModelRequest): string {
-  const said = turns.map((turn) => (turn.role === "user" ? turn.text : earlierAnswerText(replayText(turn.replay))));
-  return [source.text, ...said].join("\n").replaceAll("@", "\\u0040");
 }
 
 function usageOf(usage: z.infer<typeof Usage>): TokenUsage {

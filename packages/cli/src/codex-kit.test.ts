@@ -1,12 +1,12 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Access } from "@prg/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openCodexDesk, SENTINEL, type CodexDesk } from "./codex-desk.fixtures.js";
-import { createCodexKit, WRITER_CHECKS_FILE } from "./codex-kit.js";
+import { createCodexKit } from "./codex-kit.js";
 import { CODEX_KEY, codexAnswer, KEPT_TOOL, type FakeCodexState } from "./fake-codex.fixtures.js";
 import { ModelRefusal } from "./model-failure.js";
 import { readSettings } from "./settings.js";
+import { checksPath } from "./writer-checks.js";
 
 const SHELL = { type: "function", name: "shell" };
 const MINUTE = 60_000;
@@ -28,10 +28,6 @@ async function look(access: Access = "plan", again = false, kit = desk.kit) {
 
 function count(...args: readonly string[]): number {
   return desk.codex.calls().filter((call) => call.args.join(" ") === args.join(" ")).length;
-}
-
-function checksPath(): string {
-  return join(desk.configDir, WRITER_CHECKS_FILE);
 }
 
 describe("an access", () => {
@@ -56,7 +52,7 @@ describe("an access", () => {
     expect(view).toMatchObject({ ready: true, goesTo: "OpenAI", paidBy: "the key in OPENAI_API_KEY" });
     expect(view.ready && view.models.map(({ id }) => id)).toEqual(["gpt-9-large"]);
     expect(JSON.stringify(view)).not.toContain(SENTINEL);
-    expect(readFileSync(checksPath(), "utf8")).not.toContain(SENTINEL);
+    expect(readFileSync(checksPath(desk.configDir), "utf8")).not.toContain(SENTINEL);
   });
 
   it("by key without a key says which variables to set, and starts no command", async () => {
@@ -137,18 +133,18 @@ describe("the tool check", () => {
   });
 
   it("is kept in a file for the owner only, next to the checks of other writers", async () => {
-    writeFileSync(checksPath(), JSON.stringify({ antigravity: { "1.0.0": "kept" }, codex: { "9.0.0": "old" } }));
+    writeFileSync(checksPath(desk.configDir), JSON.stringify({ antigravity: { "1.0.0": "kept" }, codex: { "9.0.0": "old" } }));
     await look();
-    const checks: unknown = JSON.parse(readFileSync(checksPath(), "utf8"));
+    const checks: unknown = JSON.parse(readFileSync(checksPath(desk.configDir), "utf8"));
     expect(checks).toEqual({
       antigravity: { "1.0.0": "kept" },
       codex: { "9.0.0": "old", "9.1.0": expect.stringMatching(/^[0-9a-f]{64}$/) },
     });
-    expect(statSync(checksPath()).mode & 0o777).toBe(0o600);
+    expect(statSync(checksPath(desk.configDir)).mode & 0o777).toBe(0o600);
   });
 
   it("runs again when the kept check was made with other arguments", async () => {
-    writeFileSync(checksPath(), JSON.stringify({ codex: { "9.1.0": "other" } }));
+    writeFileSync(checksPath(desk.configDir), JSON.stringify({ codex: { "9.1.0": "other" } }));
     await look();
     expect(desk.codex.checks()).toHaveLength(1);
   });
@@ -174,7 +170,7 @@ describe("the tool check", () => {
     expect(events).toEqual([]);
     expect(error instanceof ModelRefusal && error.code).toBe("writer_not_ready");
     expect(desk.codex.sent()).toEqual([]);
-    expect(existsSync(checksPath())).toBe(false);
+    expect(existsSync(checksPath(desk.configDir))).toBe(false);
     expect(desk.runsLeft()).toEqual([]);
   });
 });

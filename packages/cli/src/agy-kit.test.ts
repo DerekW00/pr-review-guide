@@ -12,11 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Access } from "@prg/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAgyKit, modelsOf, offeredTools, WRITER_CHECKS_FILE } from "./agy-kit.js";
+import { createAgyKit, modelsOf, offeredTools } from "./agy-kit.js";
 import { ACCOUNT, AGY_KEY, AGY_PLAN, agyAnswer, fakeAgy, type FakeAgy } from "./fake-agy.fixtures.js";
 import { gather } from "./fake-api.fixtures.js";
 import { liveSource, type ModelRequest } from "./model-client.js";
 import { readSettings } from "./settings.js";
+import { checksPath } from "./writer-checks.js";
 import type { ProviderKit, Writer } from "./writer.js";
 
 const ref = { owner: "octo", repo: "widgets", number: 7 };
@@ -140,7 +141,7 @@ describe("the tool check", () => {
       expect(links).toEqual({});
       expect(args).toContain('{"modelProvider":"gemini"}');
     }
-    const path = join(configDir, WRITER_CHECKS_FILE);
+    const path = checksPath(configDir);
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect(readFileSync(path, "utf8")).toContain("9.8.7");
     await view("plan", true, createAgyKit(configDir));
@@ -151,7 +152,7 @@ describe("the tool check", () => {
   });
 
   it("keeps what another provider wrote to the file", async () => {
-    const path = join(configDir, WRITER_CHECKS_FILE);
+    const path = checksPath(configDir);
     writeFileSync(path, JSON.stringify({ codex: ["1.2.3"] }));
     await view("plan");
     expect(JSON.parse(readFileSync(path, "utf8"))).toMatchObject({ codex: ["1.2.3"] });

@@ -505,7 +505,7 @@ describe("a unit with no valid guide", () => {
     await app.user.click(screen.getByRole("button", { name: "Stop" }));
     expect(app.stops.map((body) => JSON.parse(body))).toEqual([{ ref: live.id }]);
     await app.user.click(screen.getByRole("button", { name: "Write the guide with Claude" }));
-    expect(JSON.parse(app.guides[1]!.body)).toEqual({ ref: live.id, regenerate: false, writer: WRITER.choice });
+    expect(JSON.parse(app.guides[1]?.body ?? "null")).toEqual({ ref: live.id, regenerate: false, writer: WRITER.choice });
   });
 
   it("does not say that it was stopped when prg did not take the stop", async () => {

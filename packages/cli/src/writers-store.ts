@@ -82,7 +82,7 @@ export async function readWriter(configDir: string, ref: PrRef, route: LiveRoute
 
 const writing = new Map<string, Promise<unknown>>();
 
-async function inTurn<T>(path: string, turn: () => Promise<T>): Promise<T> {
+export async function inTurn<T>(path: string, turn: () => Promise<T>): Promise<T> {
   const result = (writing.get(path) ?? Promise.resolve()).then(turn, turn);
   writing.set(path, result);
   try {

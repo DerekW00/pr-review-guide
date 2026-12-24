@@ -121,13 +121,14 @@ A guide has these parts:
 - Up to 3 concepts: general engineering knowledge that this change is an example of. Each one says what the idea is, when it fails and where this change shows it. Then it asks you a question and gives 2 to 4 points to compare your answer with. The explanation is general. It is not a fact about the repository.
 - Context, and one question about the whole change.
 
-There are three ways to get one. You choose with `modelRoute`:
+You choose with `modelRoute` how a repository gets its guides:
 
 | Route | Who writes the guide | What you need |
 | --- | --- | --- |
-| `cli` | The tool runs your own Claude Code on this machine | `claude`, signed in |
-| `api` | The tool calls the Claude API | An API key or `ant auth login` |
+| `cli` or `api` | The writer that you choose on the page: Claude, Codex or Antigravity | A plan sign-in or an API key. See "Choose the writer" |
 | `agent` | Your coding agent, in a new session, when you ask it to follow `skills/prg-guide/SKILL.md` | Any coding agent |
+
+`cli` and `api` both mean that live calls are allowed. They differ only in the writer that the page starts with: `cli` starts with Claude and your plan sign-in, `api` with Claude and an API key.
 
 A program checks each guide before you see it. Each hunk must be in exactly one section, each cited line must be in the diff, and verdict words are refused. A concept that breaks one of these rules is left out, and the rest of the guide stays. The check cannot tell if an explanation is correct. The page labels the text "Written by a model". A guide can raise a depth with a cited line. It cannot lower one. When the pull request changes, the old guide is outdated and is not shown.
 
@@ -135,34 +136,48 @@ An older guide, without a summary and concepts, still opens.
 
 ## Live questions and live guide
 
-With the route `cli` or `api`, the page starts to write the guide when you open a unit that has no guide, or an outdated one. **Opening such a unit sends its changed code to the model.** You can also ask a question about a hunk, its file or the whole unit, and the answer comes while the model writes it. Both routes are off until you set one. A unit that you have ended starts nothing by itself.
+With the route `cli` or `api`, you can let a model write the guide on the page. You can also ask a question about a hunk, its file or the whole unit. Both routes are off until you set one.
+
+The first time, nothing is sent until you press "Write the guide with …", save a writer or ask a question. After you press that button or save a writer, **opening a unit of that repository that has no guide, or an outdated one, sends its changed code to the model.** A unit that you have ended starts nothing by itself.
 
 The guide goes on when you close or reload the page, and it is stored when it is ready. "Stop" ends it, and so do the end of `prg` and a route that you turn off. A second page of the same unit follows the same guide. The guide of another unit waits for its turn. For one set of commits, the page starts at most one guide by itself. A reload, a second tab or a restart of `prg` does not ask again, also when the first guide was stopped or failed. `guide-starts.jsonl` in the config folder keeps this. A call that the model did not accept does not count. The page asks again when you press the button, or when the pull request gets new commits.
 
-To use your own Claude Code:
+### Choose the writer
 
-1. Run `claude` in a terminal once and sign in. It must be on the `PATH` where you start `prg`.
-2. Set `"modelRoute": { "<owner>/<repo>": "cli" }`. See "Settings".
+The page shows a line such as "Writer: Claude · plan sign-in · claude-opus-5-6". "Change" opens the choice of provider, access and model. The page asks once for each repository and each new pair of provider and access before code goes there.
 
-To use the Claude API:
+The choice is for one repository. It counts for the next guide and the next question. A running guide keeps its writer, and a question thread ends when the writer changes. A stored guide stays and names its writer until you write it again. If you change `modelRoute` between `cli` and `api`, the choice starts again.
 
-1. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`, and start `prg` again. The tool never reads or stores the key.
-2. Set `"modelRoute": { "<owner>/<repo>": "api" }`.
+Each access is ready after one step, on the machine where `prg` runs:
 
-With `cli`, the tool runs `claude --print` once for each guide try and each question. The run has no tools, starts in an empty temporary folder, saves no session, and loads no project settings, hooks, plugins, MCP servers or `CLAUDE.md`. The code goes to its input, not to its command line. It takes the same way as in your coding sessions, with the same account. These things differ from `api`:
+| Provider | Plan sign-in | API key |
+| --- | --- | --- |
+| Claude | Run `claude` and use `/login` | Set `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN`, or run `ant auth login` |
+| Codex | Run `codex login` | Set `CODEX_API_KEY` or `OPENAI_API_KEY`. The first one wins |
+| Antigravity | Run `agy` and sign in | Set `GEMINI_API_KEY` |
 
-- Your user settings of Claude Code still count, and so do the rules that your organization sets for it. The tool does not pass `ANTHROPIC_API_KEY` on, so Claude Code uses the account that you signed in with. If your Claude Code works only with that key, use the route `api`.
-- There is no limit for the length of one answer, and `model.fallback` has no effect.
+The programs `claude`, `codex` and `agy` must be on the `PATH` where you start `prg`. Claude with a key needs no program. Set a key before you start `prg`. "Check again" repeats the check of a sign-in. An access that is not ready cannot be chosen, and the page says why.
+
+**What we tested:** key access ran only against a fake server on this machine, never with a real key. The automated tests of plan access use replacements for the three programs.
+
+With a command line, the tool starts it once for each guide try and each question:
+
+- It runs in a new private folder with an empty working folder. The folder is removed after the call. The code goes to its input, not to its command line. It gets only the environment variables that it needs, so a key does not reach a plan call.
+- Before each call, the tool checks that the sign-in is the one you chose. If not, it sends nothing.
+- Claude runs without tools. Codex keeps one tool that `prg` cannot remove, a question to you. It fails here. Antigravity keeps one tool that `prg` cannot remove, for background tasks. It has none to work on. For each version of `codex` and `agy`, `prg` checks this once against its own server on this machine, with a fake key, before it offers that provider. If the check fails, that provider is not offered.
+- The time limit is 15 minutes for a guide and 5 minutes for a question. `model.fallback` has no effect.
+- Codex gives its answer whole, at the end. It repeats a cut request by itself, so one call can be billed more than once.
 - A follow-up sends the earlier answers as text. The model does not get its earlier thinking back.
-- The token counts are the ones that Claude Code reports.
 
-For both routes:
+**Changed for users of `cli`:** the tool no longer reads your user settings of Claude Code. A Claude Code that works through Bedrock, Vertex, a gateway or `apiKeyHelper` is refused as a plan sign-in. Use Claude with an API key instead. There, `ANTHROPIC_BASE_URL` still counts.
+
+For every writer:
 
 - What is sent: the changed code of the hunk, the file or the unit that you ask about, the file paths, commit ids and line numbers, the rule hits, and your question. The paths and line ranges of the other hunks go too. So do the earlier turns of the same thread, and the text of a question that the tool has asked you and that is still open. A guide sends the whole unit. The first line of an answer says how much was sent.
 - The model gives no verdict. The page hides a sentence that holds a verdict word, and it marks a cited line that was not sent. A follow-up question sends the earlier answers in full, hidden sentences too.
 - What is kept: the record gets one event for each question, with the place, the scope and the turn. It holds no question and no answer. A thread is only in the memory of `prg`. It ends after 8 answers, after 30 minutes without a question, when the pull request changes, or when you stop `prg`. A guide that passes the check is stored in the config folder, like an imported one.
 - A guide that fails the check gets one more try. If that fails too, nothing is stored and the page says why.
-- Daily limit: `model.dailyTokens` counts all tokens that the route reports. One question and one guide can run at the same time. The tool does not cut a running call, so one call can pass the limit. If a question and a guide start together, they can pass it by one more call.
+- Daily limit: `model.dailyTokens` counts the tokens of calls with an API key. If the provider reports none, the tool counts an estimate. For a plan sign-in, the limit of the provider applies. `prg` cannot see paid extra usage or credits on a plan. `0` blocks every call, with a plan too. One question and one guide can run at the same time. The tool does not cut a running call, so one call can pass the limit. If a question and a guide start together, they can pass it by one more call.
 
 ## Settings
 
@@ -179,7 +194,7 @@ The settings file is `~/.config/prg/settings.json`. It is optional, but the tool
 }
 ```
 
-To let the tool write guides and answer questions for one repository, with your own Claude Code:
+To allow live guides and questions for one repository, starting with your plan sign-in of Claude Code:
 
 ```json
 {
@@ -196,17 +211,17 @@ To let the tool write guides and answer questions for one repository, with your 
 - `modelRoute` has one value for each repository. The default is `off`.
   - `off`: no guide and no questions.
   - `agent`: you can export a unit and import a guide that your own agent wrote. The tool makes no call.
-  - `cli`: the same as `agent`, and the tool may give changed code of this repository to your own Claude Code.
-  - `api`: the same as `agent`, and the tool may send changed code of this repository to the Claude API.
+  - `cli`: the same as `agent`, and the tool may send changed code of this repository to the writer that you choose on the page. The page starts with Claude and your plan sign-in.
+  - `api`: the same as `cli`, but the page starts with Claude and an API key.
   - The case of the name does not matter. If two entries name the same repository, one `off` turns it off. If they differ in another way, the value is `agent`. The tool refuses a settings file that has exactly the same key twice in `modelRoute`.
   - If GitHub has renamed or moved the repository, the entry of the old name does not count. The tool tells you the new name.
 - `model` is only for the routes `cli` and `api`. All its fields are optional.
-  - `id`: the model. The default is `claude-opus-5-6`. This model needs 30-day data retention. If your organization has zero data retention, use `claude-opus-5-5`.
-  - `askEffort` (default `low`) and `guideEffort` (default `medium`): `low`, `medium`, `high`, `xhigh` or `max`.
-  - `dailyTokens`: the limit for one local day, default 1,000,000. The tool checks it before each call. `0` blocks all calls.
+  - `id`: the model for Claude, when you choose no other on the page. The default is `claude-opus-5-6`. This model needs 30-day data retention. If your organization has zero data retention, use `claude-opus-5-5`. The models of Codex and Antigravity come from their command lines.
+  - `askEffort` (default `low`) and `guideEffort` (default `medium`): `low`, `medium`, `high`, `xhigh` or `max`. If the model does not have that effort, the tool uses a lower one.
+  - `dailyTokens`: the limit of calls with an API key for one local day, default 1,000,000. The tool checks it before each call. `0` blocks all calls, with a plan too.
   - `maxContextChars`: the most characters of code in one call, default 240,000.
-  - `fallback`: with `default`, the API can use another model when this one declines. `off` stops that. Only for `api`.
-- The settings file holds no API key, and the tool refuses one there. With `api`, the Anthropic SDK finds the key itself: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. The SDK also follows its other variables, for example `ANTHROPIC_BASE_URL`, which changes where the code goes. The tool shows the host when it is not `api.anthropic.com`, and it refuses `http` except on this machine.
+  - `fallback`: with `default`, the API can use another model when this one declines. `off` stops that. Only for Claude with an API key.
+- The settings file holds no API key, and the tool refuses one there. For Claude with an API key, the key comes from the environment or from your Anthropic profile: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. The SDK also follows its other variables, for example `ANTHROPIC_BASE_URL`, which changes where the code goes. The tool shows the host when it is not `api.anthropic.com`, and it refuses `http` except on this machine.
 - The tool refuses a setting that it does not know.
 - You can add private rules in `~/.config/prg/rules/<owner>__<repo>.json`.
 
@@ -295,10 +310,14 @@ The program reads one JSON object on its input. Pull request text reaches it onl
 - Records: in the folder that `recordDirs` names. Each unit has an event file and a Markdown page.
 - Study log, stored guides and private rules: in the config folder.
 - `model-usage.jsonl` in the config folder: the time and the token counts of each model call, and nothing else.
+- `writers.json` in the config folder: the writer of each repository, and the providers that you confirmed for it. It holds no key.
+- `writer-checks.json` in the config folder: the versions of `codex` and `agy` that passed the tool check.
 - `hidden.jsonl` in the config folder: the pull requests that you hid or showed again, and when.
 - `guide-starts.jsonl` in the config folder: the unit, the commit ids and the time of each guide that the tool started.
 
-The tool stores no code text. A record holds file paths, commit ids, hashes, line numbers, card ids and your own words. The tool reads code from GitHub again when it shows it.
+Update `prg` on every machine that shares these files: an older `prg` cannot read a guide that names its provider and access.
+
+The tool stores no code text. The private folder of a command line exists for one call only. A record holds file paths, commit ids, hashes, line numbers, card ids and your own words. The tool reads code from GitHub again when it shows it.
 
 The output of `guide export` does contain code. So can the file that your agent writes. The tool does not keep either one. Delete them when you finish.
 
@@ -306,8 +325,17 @@ The output of `guide export` does contain code. So can the file that your agent 
 
 - The tool reads from GitHub through `gh`, with GET requests only.
 - The local page listens on `127.0.0.1` and needs a token.
-- The tool calls a model only for a repository that you set to `cli` or `api`. It does so when you ask a question, when you ask for a guide, and when you open a unit that has no valid guide.
-- Then the changed code, the file paths, the rule hits and your questions leave the tool. With `api`, they go to the Claude API, or to the host that the Anthropic SDK is set to. With `cli`, they go to Claude Code on this machine, which sends them to the service that you set it up with.
+- The tool calls a model only for a repository that you set to `cli` or `api`. It does so when you ask a question and when you ask for a guide. After you have pressed the guide button or saved a writer for that repository, it also does so when you open a unit that has no valid guide.
+- Then the changed code, the file paths, the rule hits and your questions go to the provider of the writer that the page names:
+
+| Provider | With a plan sign-in | With an API key |
+| --- | --- | --- |
+| Claude | Anthropic, through `claude` on this machine | Anthropic, or the host in `ANTHROPIC_BASE_URL`. The page shows that host |
+| Codex | OpenAI, through `codex` on this machine | OpenAI, through `codex` on this machine |
+| Antigravity | Google, through `agy` on this machine | Google, through `agy` on this machine |
+
+- A plan call is paid by that sign-in. A key call is billed to the key. The page names the variable, and never shows or stores the key.
+- To check a sign-in or list models, the tool runs status commands of `claude`, `codex` and `agy`. It sends no code with them.
 - With `off` and `agent`, the tool calls no model. `guide export` runs only when you run it or ask your agent to run it. If an agent reads the output, the agent sends it to its model provider.
 - Check your employer's rules before you use `agent`, `cli` or `api` on work code.
 - Opening a unit of a repository with a `contextCommand` runs that program. It gets the titles, descriptions, authors, branches, commit ids and file paths. `prg` does not limit what it does with them. Check your employer's rules first.

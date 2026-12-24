@@ -8,6 +8,7 @@ import { fixturesRunner } from "./fixtures-runner.js";
 import { ghRunner, type Runner } from "./gh.js";
 import { exportGuide, importGuide } from "./guide-command.js";
 import { openServer } from "./open.js";
+import { providerKits } from "./provider-kits.js";
 import { renderQueue } from "./queue.js";
 import { createStudyDesk } from "./study-desk.js";
 import { runToday } from "./today.js";
@@ -42,6 +43,7 @@ async function execute(command: Command): Promise<Outcome> {
         run: await runnerFor(fixtures),
         configDir,
         now: clockFrom(command.now),
+        kits: providerKits(configDir),
         ...(cards === undefined ? {} : { cardsDir: cards }),
       };
       const { url } = await openServer({
@@ -50,6 +52,7 @@ async function execute(command: Command): Promise<Outcome> {
         webDir,
         configDir,
         now: options.now,
+        kits: options.kits,
         ...(command.name === "open" ? { ref: command.ref } : { ref: null, screen: "study" }),
       });
       return { exitCode: 0, text: url, note: "Press Ctrl-C to stop." };

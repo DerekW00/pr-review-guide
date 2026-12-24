@@ -1,6 +1,6 @@
 import Anthropic, { APIConnectionError, APIError } from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import type { Effort, ModelErrorCode, PrRef, TokenUsage } from "@prg/core";
+import { earlierAnswerText, type Effort, type ModelErrorCode, type PrRef, type TokenUsage } from "@prg/core";
 import type { z } from "zod";
 import { UserError } from "./errors.js";
 import { ModelFailure } from "./model-failure.js";
@@ -82,6 +82,11 @@ export function textReplay(ref: PrRef, text: string): ModelReplay {
 
 export function replayText({ blocks }: ModelReplay): string {
   return blocks.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+}
+
+export function promptOf({ source, turns }: ModelRequest): string {
+  const said = turns.map((turn) => (turn.role === "user" ? turn.text : earlierAnswerText(replayText(turn.replay))));
+  return [source.text, ...said].join("\n").replaceAll("@", "\\u0040");
 }
 
 export type ModelTurn =
