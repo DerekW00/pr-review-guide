@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
-import { Effort, plainLine, type PrRef } from "@prg/core";
+import { basename, isAbsolute, join } from "node:path";
+import { Effort, plainLine, type CommandState, type PrRef } from "@prg/core";
 import { z } from "zod";
 import { isMissingFile, UserError } from "./errors.js";
 import { ModelRefusal } from "./model-failure.js";
@@ -11,20 +11,26 @@ import { teachingFields } from "./teaching-settings.js";
 
 const repoName = z.string().regex(/^[^/\s]+\/[^/\s]+$/);
 
+const homeOrAbsolute = z
+  .string()
+  .refine((value) => value.startsWith("~/") || isAbsolute(value), "not an absolute or ~/ path");
+
+const contextEntry = z.strictObject({
+  command: z.tuple([homeOrAbsolute], z.string()),
+  name: z.string().min(1).max(40).optional(),
+  timeoutMs: z.int().min(500).max(30_000).default(8000),
+});
+
 const LIVE_ROUTES = ["api", "cli"] as const;
 export type LiveRoute = (typeof LIVE_ROUTES)[number];
 
 const settingsShape = z.strictObject({
   port: z.int().min(1024).max(65535).optional(),
   dailyMinutes: z.int().min(1).max(1440).default(60),
-  recordDirs: z
-    .record(
-      repoName,
-      z.string().refine((dir) => dir.startsWith("~/") || isAbsolute(dir), "not an absolute or ~/ path"),
-    )
-    .default({}),
+  recordDirs: z.record(repoName, homeOrAbsolute).default({}),
   ...teachingFields,
   modelRoute: z.record(repoName, z.enum(["off", "agent", ...LIVE_ROUTES])).default({}),
+  contextCommand: z.record(repoName, contextEntry).default({}),
   model: z
     .strictObject({
       id: z
@@ -63,11 +69,13 @@ export async function readSettings(configDir: string): Promise<Settings> {
   } catch {
     throw new UserError(`settings file ${path} is not JSON`);
   }
-  const repeated = repeatedKeyIn("modelRoute", source);
-  if (repeated !== null) {
-    throw new UserError(
-      plainLine(`settings file ${path} is not valid: modelRoute: the key "${repeated}" is there more than once`),
-    );
+  for (const field of ["modelRoute", "contextCommand"]) {
+    const repeated = repeatedKeyIn(field, source);
+    if (repeated !== null) {
+      throw new UserError(
+        plainLine(`settings file ${path} is not valid: ${field}: the key "${repeated}" is there more than once`),
+      );
+    }
   }
   const result = settingsShape.safeParse(json);
   if (result.success) return result.data;
@@ -143,4 +151,36 @@ export function otherRepository(configDir: string, { owner, repo, number }: PrRe
           `${asked} is now ${repository} on GitHub, and the route of ${repository} decides. Set it under "modelRoute" in ${settingsPath(configDir)}, then open ${repository}#${number}.`,
         ),
   );
+}
+
+export interface ContextProgram {
+  readonly command: readonly [string, ...string[]];
+  readonly name: string;
+  readonly timeoutMs: number;
+}
+
+export type ContextCommandFound =
+  | Exclude<CommandState, { state: "set" }>
+  | { readonly state: "set"; readonly program: ContextProgram };
+
+export interface NamedLayer {
+  readonly pr: { readonly ref: PrRef };
+  readonly repository: string | null;
+}
+
+export function contextCommandFor({ contextCommand }: Settings, layers: readonly NamedLayer[]): ContextCommandFound {
+  const [found, second] = Object.entries(contextCommand).filter(([name]) =>
+    layers.some(({ pr }) => namesRepository(pr.ref, name)),
+  );
+  if (!found) return { state: "none" };
+  if (second) return { state: "refused", reason: "two_entries" };
+  if (!layers.every(({ pr, repository }) => namesRepository(pr.ref, repository))) {
+    return { state: "refused", reason: "other_repository" };
+  }
+  const [, { command, name, timeoutMs }] = found;
+  const [program, ...args] = command;
+  return {
+    state: "set",
+    program: { command: [expandHome(program), ...args], name: name ?? basename(program), timeoutMs },
+  };
 }

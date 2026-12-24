@@ -1,5 +1,3 @@
-import { spawn, type ChildProcess } from "node:child_process";
-import { rmSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,13 +14,13 @@ import {
   type ModelStop,
 } from "./model-client.js";
 import { ModelRefusal } from "./model-failure.js";
+import { signalGroup, spawnGroup } from "./process-group.js";
 import { liveSettings } from "./settings.js";
 
 export const CLI_HOST = "your own Claude Code";
 const COMMAND = "claude";
 const KILL_AFTER_MS = 2000;
 const LET_GO_AFTER_MS = 500;
-const ENDINGS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
 type Refused = readonly [code: ModelErrorCode, message: string];
 
@@ -232,38 +230,9 @@ interface Running {
   readonly closed: Promise<void>;
 }
 
-function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
-  if (child.pid === undefined) return;
-  try {
-    process.kill(-child.pid, signal);
-  } catch {
-    child.kill(signal);
-  }
-}
-
-function endWithPrg(child: ChildProcess, cwd: string): () => void {
-  const onExit = () => {
-    signalGroup(child, "SIGKILL");
-    rmSync(cwd, { recursive: true, force: true });
-  };
-  const onSignal = (signal: NodeJS.Signals) => {
-    release();
-    onExit();
-    process.kill(process.pid, signal);
-  };
-  function release(): void {
-    process.off("exit", onExit);
-    for (const each of ENDINGS) process.off(each, onSignal);
-  }
-  process.once("exit", onExit);
-  for (const each of ENDINGS) process.once(each, onSignal);
-  return release;
-}
-
 function run(args: readonly string[], cwd: string, prompt: string): Running {
   const { ANTHROPIC_API_KEY: _, ...env } = process.env;
-  const child = spawn(COMMAND, args, { cwd, env, detached: true, stdio: ["pipe", "pipe", "ignore"] });
-  const release = endWithPrg(child, cwd);
+  const { child, release } = spawnGroup(COMMAND, args, { cwd, env, stderr: "ignore" });
   let missing = false;
   let open = true;
   child.on("error", (error) => {
