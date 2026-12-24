@@ -22,6 +22,7 @@ import { servePrs } from "./fixtures-runner.js";
 import { createLiveModel } from "./live-model.js";
 import { liveSource } from "./model-client.js";
 import { ModelFailure } from "./model-failure.js";
+import { providerKits } from "./provider-kits.js";
 import { startServer, TOKEN_HEADER, type ModelDesk, type RunningServer } from "./server.js";
 import { readSettings } from "./settings.js";
 import { createWorkbench } from "./workbench.js";
@@ -54,7 +55,7 @@ const DONE = {
 const liveDesk: ModelDesk = {
   async *ask(ref, { question }, signal) {
     const source = liveSource(await readSettings(configDir), ref, "DIFF", configDir, CLAUDE_KEY);
-    const events = createLiveModel(configDir, now).call(
+    const events = createLiveModel(configDir, now, providerKits(configDir)).call(
       {
         kind: "ask",
         system: "You answer.",

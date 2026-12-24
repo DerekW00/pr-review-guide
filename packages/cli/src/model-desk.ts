@@ -6,11 +6,13 @@ import { createLiveModel, type LiveModel } from "./live-model.js";
 import { ModelFailure } from "./model-failure.js";
 import type { ModelDesk } from "./server.js";
 import type { Workbench } from "./workbench.js";
+import type { Kits } from "./writer.js";
 
 interface ModelDeskOptions {
   readonly workbench: Workbench;
   readonly configDir: string;
   readonly now: () => Date;
+  readonly kits: Kits;
 }
 
 export interface DeskParts extends ModelDeskOptions {
@@ -37,7 +39,7 @@ export function createModelDesk(options: ModelDeskOptions): ModelDesk {
   const secret = randomBytes(32);
   const parts: DeskParts = {
     ...options,
-    live: createLiveModel(options.configDir, options.now),
+    live: createLiveModel(options.configDir, options.now, options.kits),
     blockKey: ({ unit, commits }) =>
       createHmac("sha256", secret).update(JSON.stringify([unit, commits])).digest("hex").slice(0, MODEL_KEY_LENGTH),
   };

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { dayOf, tokenTotal, type DayUsage, type TokenUsage } from "@prg/core";
+import { ACCESSES, dayOf, tokenTotal, type Access, type DayUsage, type TokenUsage } from "@prg/core";
 import { z } from "zod";
 import { localIso } from "./clock.js";
 import { isMissingFile, UserError } from "./errors.js";
@@ -16,6 +16,7 @@ const UsageLine = z.object({
   cacheRead: count,
   cacheWrite: count,
   output: count.nullable(),
+  access: z.enum(ACCESSES).optional(),
 });
 type UsageLine = z.infer<typeof UsageLine>;
 
@@ -32,12 +33,16 @@ async function readUsage(configDir: string): Promise<UsageLine[]> {
   }
 }
 
-export async function appendUsage(configDir: string, at: Date, usage: TokenUsage): Promise<void> {
+export interface CallUsage extends TokenUsage {
+  readonly access?: Access;
+}
+
+export async function appendUsage(configDir: string, at: Date, usage: CallUsage): Promise<void> {
   await appendJsonLines(modelUsagePath(configDir), [UsageLine.parse({ at: localIso(at), ...usage })], OWNER_ONLY);
 }
 
 export async function usageToday(configDir: string, limit: number, now: Date): Promise<DayUsage> {
   const today = dayOf(localIso(now));
-  const lines = (await readUsage(configDir)).filter((line) => dayOf(line.at) === today);
+  const lines = (await readUsage(configDir)).filter((line) => dayOf(line.at) === today && line.access !== "plan");
   return { tokens: lines.reduce((sum, line) => sum + tokenTotal(line), 0), limit };
 }

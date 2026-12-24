@@ -21,7 +21,7 @@ const contextEntry = z.strictObject({
   timeoutMs: z.int().min(500).max(30_000).default(8000),
 });
 
-const LIVE_ROUTES = ["api", "cli"] as const;
+export const LIVE_ROUTES = ["api", "cli"] as const;
 export type LiveRoute = (typeof LIVE_ROUTES)[number];
 
 const settingsShape = z.strictObject({
@@ -120,7 +120,7 @@ export class LiveRouteOff extends ModelRefusal {
   constructor(configDir: string, { owner, repo }: PrRef) {
     super(
       "route_off",
-      `live model calls are off for ${owner}/${repo}. To allow them, set "modelRoute": {"${owner}/${repo}": "cli"} in ${settingsPath(configDir)} to use your own Claude Code, or "api" to use the Claude API`,
+      `live model calls are off for ${owner}/${repo}. To allow them, set "modelRoute": {"${owner}/${repo}": "cli"} in ${settingsPath(configDir)} to start with your own Claude Code, or "api" to start with the Claude API. The page can then change the writer`,
     );
   }
 }

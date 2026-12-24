@@ -2,9 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASK_SYSTEM, GUIDE_SYSTEM, StoredGuide, type PartKey } from "@prg/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CLI_HOST } from "./cli-client.js";
 import { cliAnswer, cliFailure, cliObject, fakeCli, type FakeCli } from "./fake-cli.fixtures.js";
 import { partOf, startWorld, STORED, wireOf, writtenGuide, type LiveWorld } from "./live-desk.fixtures.js";
+import { CLAUDE_PLAN } from "./writers.fixtures.js";
 
 const written = writtenGuide();
 const USED = { input: 120, cacheRead: 30, cacheWrite: 40, output: 50 };
@@ -34,15 +34,15 @@ function flag(name: string, call = 0): string | undefined {
 
 describe("the route cli", () => {
   it("tells the page the model and where the code goes", async () => {
-    expect((await world.unit()).model).toMatchObject({ model: "claude-opus-5-6", hunks: 21, host: CLI_HOST });
+    expect((await world.unit()).model).toMatchObject({ model: "claude-opus-5-6", hunks: 21, host: CLAUDE_PLAN.goesTo });
     expect(cli.calls()).toEqual([]);
   });
 
   it("writes a guide that is checked, stored and open", async () => {
     cli.answer(cliObject(wireOf(written)));
     const { frames } = await world.guide();
-    expect(frames[0]).toMatchObject({ type: "sent", hunks: 21, effort: "medium", host: CLI_HOST });
-    expect(frames.at(-1)).toMatchObject({ type: "done", cached: false, usage: USED, today: { tokens: 240 } });
+    expect(frames[0]).toMatchObject({ type: "sent", hunks: 21, effort: "medium", host: CLAUDE_PLAN.goesTo });
+    expect(frames.at(-1)).toMatchObject({ type: "done", cached: false, usage: USED, today: { tokens: 0 } });
     expect(flag("--system-prompt")).toBe(GUIDE_SYSTEM);
     const stored = StoredGuide.parse(JSON.parse(readFileSync(join(world.configDir, "guides", STORED), "utf8")));
     expect(stored.origin).toMatchObject({ route: "cli", model: "claude-opus-5-6" });
@@ -52,7 +52,7 @@ describe("the route cli", () => {
   it("gives a guide that fails the check one more try, with the problems", async () => {
     cli.answer(cliObject(wireOf({ ...written, summary: "s".repeat(601) })), cliObject(wireOf(written)));
     const { frames } = await world.guide();
-    expect(frames.at(-1)).toMatchObject({ type: "done", usage: { input: 240, output: 100 }, today: { tokens: 480 } });
+    expect(frames.at(-1)).toMatchObject({ type: "done", usage: { input: 240, output: 100 }, today: { tokens: 0 } });
     const again = cli.calls()[1]?.input ?? "";
     expect(again).toContain("<earlier_answer>");
     expect(again).toContain("- summary: longer than 600 characters");
@@ -63,7 +63,7 @@ describe("the route cli", () => {
     const first = await world.ask(part);
     const [sent] = first.frames;
     if (sent?.type !== "sent") throw new Error("no sent frame");
-    expect(sent).toMatchObject({ host: CLI_HOST, turn: 1 });
+    expect(sent).toMatchObject({ host: CLAUDE_PLAN.goesTo, turn: 1 });
     expect(first.frames.at(-1)).toMatchObject({ type: "done", end: "complete" });
     expect(flag("--system-prompt")).toBe(ASK_SYSTEM);
     const second = await world.ask(part, { thread: sent.thread, question: "Is that all?" });

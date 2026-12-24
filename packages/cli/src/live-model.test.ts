@@ -15,11 +15,14 @@ import {
   useKey,
   type FakeApi,
 } from "./fake-api.fixtures.js";
+import { breaks, fakeKit, says, USED, type Script } from "./fake-kit.fixtures.js";
 import { createLiveModel, type LiveRequest } from "./live-model.js";
-import { liveSource } from "./model-client.js";
+import { liveSource, type ModelEvent } from "./model-client.js";
+import { ModelFailure } from "./model-failure.js";
 import { modelUsagePath } from "./model-usage.js";
+import { providerKits } from "./provider-kits.js";
 import { LiveRouteOff, readSettings } from "./settings.js";
-import { CLAUDE_KEY } from "./writers.fixtures.js";
+import { CLAUDE_KEY, CLAUDE_PLAN } from "./writers.fixtures.js";
 
 const ref = { owner: "octo", repo: "widgets", number: 7 };
 const now = () => new Date(2026, 11, 23, 10);
@@ -58,7 +61,7 @@ async function request(): Promise<LiveRequest> {
 }
 
 function call(asked: LiveRequest, signal = new AbortController().signal) {
-  return createLiveModel(configDir, now).call(asked, signal);
+  return createLiveModel(configDir, now, providerKits(configDir)).call(asked, signal);
 }
 
 function logged(): unknown[] {
@@ -129,7 +132,7 @@ describe("the daily limit", () => {
     settings({ "octo/widgets": "api" }, { dailyTokens: 190 });
     api.answer(open(start(), text(0, "It")));
     const stop = new AbortController();
-    const live = createLiveModel(configDir, now);
+    const live = createLiveModel(configDir, now, providerKits(configDir));
     const running = live.call(await request(), stop.signal)[Symbol.asyncIterator]();
     await running.next();
     const second = live.call({ ...(await request()), kind: "guide" }, stop.signal);
@@ -194,5 +197,64 @@ describe("the usage log", () => {
     api.answer(refuse(401, "authentication_error"));
     await expect(gather(call(await request()))).rejects.toMatchObject({ code: "key_refused" });
     expect(logged()).toEqual([]);
+  });
+});
+
+describe("the daily limit and who pays", () => {
+  const kit = fakeKit("claude", "Claude");
+  const SENT = { input: Math.ceil("You answer.DIFFWhy?".length / 4), cacheRead: 0, cacheWrite: 0, output: null };
+
+  async function asked(access: "plan" | "key"): Promise<LiveRequest> {
+    const writer = access === "plan" ? CLAUDE_PLAN : CLAUDE_KEY;
+    return { ...(await request()), source: liveSource(await readSettings(configDir), ref, "DIFF", configDir, writer) };
+  }
+
+  async function run(access: "plan" | "key", ...scripts: Script[]): Promise<ModelEvent[]> {
+    kit.answer(...scripts);
+    return gather(createLiveModel(configDir, now, [kit]).call(await asked(access), new AbortController().signal));
+  }
+
+  it("counts calls with a key only", async () => {
+    settings({ "octo/widgets": "api" }, { dailyTokens: 150 });
+    await run("plan", says("It."));
+    await run("plan", says("It."));
+    await run("key", says("It."));
+    await expect(run("key", says("It."))).rejects.toMatchObject({ code: "daily_limit" });
+    expect((await run("plan", says("It."))).at(-1)).toMatchObject({ type: "end" });
+    expect(logged()).toMatchObject(["plan", "plan", "key", "plan"].map((access) => ({ ...USED, access })));
+  });
+
+  it("of 0 blocks a plan too", async () => {
+    settings({ "octo/widgets": "api" }, { dailyTokens: 0 });
+    const before = kit.calls.length;
+    await expect(run("plan", says("It."))).rejects.toMatchObject({ code: "daily_limit" });
+    expect(kit.calls).toHaveLength(before);
+  });
+
+  it.each<[string, "plan" | "key", Error, boolean, readonly unknown[]]>([
+    ["stays when no usage arrives", "key", new ModelFailure("timed_out"), true, [{ ...SENT, access: "key" }]],
+    ["stays when it is not clear what the provider did", "key", new ModelFailure("network"), false, [SENT]],
+    ["stays when a refusal comes after the start", "key", new ModelFailure("rate_limited"), true, [SENT]],
+    ["is dropped when the provider refused the call", "key", new ModelFailure("key_refused"), false, []],
+    ["is not made for a plan", "plan", new ModelFailure("timed_out"), true, []],
+  ])("starts with an estimate that %s", async (_name, access, error, billed, lines) => {
+    await expect(run(access, breaks(error, billed))).rejects.toBe(error);
+    expect(logged()).toHaveLength(lines.length);
+    expect(logged()).toMatchObject(lines);
+  });
+
+  it("counts the estimate of a call that has reported nothing yet", async () => {
+    settings({ "octo/widgets": "api" }, { dailyTokens: SENT.input });
+    const live = createLiveModel(configDir, now, [kit]);
+    const stop = new AbortController();
+    kit.answer(async function* () {
+      yield { type: "restart" };
+      await new Promise((resolve) => stop.signal.addEventListener("abort", resolve));
+    }, says("It."));
+    const running = live.call(await asked("key"), stop.signal)[Symbol.asyncIterator]();
+    await running.next();
+    await expect(gather(live.call(await asked("key"), stop.signal))).rejects.toMatchObject({ code: "daily_limit" });
+    stop.abort();
+    await running.return?.();
   });
 });

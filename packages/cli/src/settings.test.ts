@@ -237,7 +237,7 @@ describe("model route", () => {
     const error = new LiveRouteOff(configDir, ref);
     expect(error).toBeInstanceOf(UserError);
     expect(error.message).toBe(
-      `live model calls are off for octo/widgets. To allow them, set "modelRoute": {"octo/widgets": "cli"} in ${join(configDir, "settings.json")} to use your own Claude Code, or "api" to use the Claude API`,
+      `live model calls are off for octo/widgets. To allow them, set "modelRoute": {"octo/widgets": "cli"} in ${join(configDir, "settings.json")} to start with your own Claude Code, or "api" to start with the Claude API. The page can then change the writer`,
     );
   });
 });

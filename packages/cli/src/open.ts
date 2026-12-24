@@ -1,11 +1,15 @@
 import type { PrRef } from "@prg/core";
 import { UserError } from "./errors.js";
 import { createModelDesk } from "./model-desk.js";
+import { providerKits } from "./provider-kits.js";
 import { startServer, type RunningServer } from "./server.js";
 import { noRecordLocation, readSettings, recordDirFor } from "./settings.js";
 import { readStaticFiles } from "./static-files.js";
 import type { StudyDesk } from "./study-desk.js";
 import type { Workbench } from "./workbench.js";
+import { sweepRuns } from "./writer-run.js";
+import type { Kits } from "./writer.js";
+import { createWritersDesk } from "./writers-desk.js";
 
 export function pageUrl({ origin, token }: RunningServer, ref: PrRef | null, screen?: "study"): string {
   const unit = ref ? `&unit=${encodeURIComponent(`${ref.owner}/${ref.repo}#${ref.number}`)}` : "";
@@ -20,6 +24,7 @@ export async function openServer({
   study,
   screen,
   now = () => new Date(),
+  kits = providerKits(configDir),
 }: {
   workbench: Workbench;
   webDir: string;
@@ -28,6 +33,7 @@ export async function openServer({
   study?: StudyDesk;
   screen?: "study";
   now?: () => Date;
+  kits?: Kits;
 }): Promise<{ url: string; server: RunningServer }> {
   const files = await readStaticFiles(webDir);
   if (!files.has("/")) throw new UserError("The page is not built. Run: pnpm build");
@@ -35,6 +41,15 @@ export async function openServer({
   if (ref && recordDirFor(settings, ref) === null) {
     throw noRecordLocation(configDir, ref);
   }
-  const server = await startServer(workbench, files, study, settings.port, createModelDesk({ workbench, configDir, now }));
+  await sweepRuns();
+  const parts = { workbench, configDir, now, kits };
+  const server = await startServer(
+    workbench,
+    files,
+    study,
+    settings.port,
+    createModelDesk(parts),
+    createWritersDesk(parts),
+  );
   return { url: pageUrl(server, ref, screen), server };
 }
