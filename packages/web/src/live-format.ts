@@ -1,4 +1,4 @@
-import { showBidi, type AskScope, type DayUsage, type LineRange, type ModelView, type TokenUsage } from "@prg/core";
+import { showBidi, type AskScope, type LineRange, type ModelView } from "@prg/core";
 
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
@@ -41,15 +41,6 @@ export function formatDestination(host: string | undefined): string {
   return host === undefined ? "the Claude API" : showBidi(host);
 }
 
-export function formatDayUsage({ tokens, limit }: DayUsage): string {
-  return `Today: ${formatCount(tokens)} of ${formatCount(limit)} tokens`;
-}
-
-export function formatTokenUsage({ input, cacheRead, cacheWrite, output }: TokenUsage): string {
-  const out = output === null ? "output not reported" : `output ${formatCount(output)} tokens`;
-  return `Input ${formatCount(input)} · cache read ${formatCount(cacheRead)} · cache write ${formatCount(cacheWrite)} · ${out}, as the route reported`;
-}
-
 export function formatPreAskPrefix(
   model: ModelView,
   scope: AskScope = "hunk",
@@ -64,22 +55,9 @@ export function formatPreAskPrefix(
   return `Goes to ${where}: ${scopeCode}, the files that were not checked, rule hits${openQuestion} and your question. The record keeps only that you asked.`;
 }
 
-export function formatPreAskLine(
-  model: ModelView,
-  today: DayUsage,
-  scope: AskScope = "hunk",
-  pendingQuestion = false,
-): string {
-  return `${formatPreAskPrefix(model, scope, pendingQuestion)} · ${showBidi(model.model)} (${model.askEffort}) · ${formatDayUsage(today)}`;
-}
-
 export function formatPreGuidePrefix(model: ModelView): string {
   const where = formatDestination(model.host);
-  return `Goes to ${where}: ${formatHunks(model.hunks)} (${formatCount(model.chars)} characters) · ${showBidi(model.model)} (${model.guideEffort})`;
-}
-
-export function formatPreGuideLine(model: ModelView, today: DayUsage): string {
-  return `${formatPreGuidePrefix(model)} · ${formatDayUsage(today)}`;
+  return `Goes to ${where}: ${formatHunks(model.hunks)} · ${showBidi(model.model)} (${model.guideEffort})`;
 }
 
 export function formatSentLine(

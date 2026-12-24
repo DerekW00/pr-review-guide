@@ -285,12 +285,12 @@ export function sentFrame(scope: "hunk" | "file" | "unit" = "hunk", thread = "t1
   return { type: "sent", thread, turn: 1, scope, hunks: 1, listedOnly: 2, chars: 100, model: MODEL.model, effort: "low" };
 }
 
-export function doneFrame(tokens = 1100): AskFrame {
+export function doneFrame(): AskFrame {
   return {
     type: "done",
     end: "complete",
     model: MODEL.model,
     usage: { input: 10, cacheRead: 0, cacheWrite: 0, output: 5 },
-    today: { tokens, limit: 1_000_000 },
+    today: { tokens: 1100, limit: 1_000_000 },
   };
 }

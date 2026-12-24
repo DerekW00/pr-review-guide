@@ -300,13 +300,6 @@
   color: var(--ink-muted);
 }
 
-.live-usage {
-  margin: 0;
-  font-size: var(--text-xs);
-  color: var(--ink-muted);
-  font-variant-numeric: tabular-nums;
-}
-
 .live-progress {
   margin: 0;
   font-size: var(--text-sm);

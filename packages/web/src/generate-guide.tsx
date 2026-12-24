@@ -4,7 +4,6 @@ import {
   type GuidePhase,
   type ModelError,
   type ModelView,
-  type TokenUsage,
 } from "@prg/core";
 import {
   createContext,
@@ -18,14 +17,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
-import { useSharedToday } from "./drafts.js";
-import {
-  formatCount,
-  formatDayUsage,
-  formatHunks,
-  formatPreGuidePrefix,
-  formatTokenUsage,
-} from "./live-format.js";
+import { formatCount, formatHunks, formatPreGuidePrefix } from "./live-format.js";
 import { STREAM_ENDED, type LiveApi } from "./live-stream.js";
 import { keepStopped, readStopped } from "./stopped-guides.js";
 import "./live.css";
@@ -36,7 +28,6 @@ const NOT_STOPPED = "prg did not answer to Stop. The guide may still be written.
 
 interface SentGuideInfo {
   readonly hunks: number;
-  readonly chars: number;
   readonly model: string;
   readonly host?: string;
 }
@@ -44,21 +35,20 @@ interface SentGuideInfo {
 interface GuideResult {
   readonly cached: boolean;
   readonly model: string | null;
-  readonly usage: TokenUsage | null;
 }
 
-function progressText(phase: RunPhase, chars: number, sent: SentGuideInfo | null): string {
+function progressText(phase: RunPhase, sent: SentGuideInfo | null): string {
   switch (phase) {
     case "starting":
       return "Starting…";
     case "sent":
       return sent
-        ? `Sent ${formatHunks(sent.hunks)} (${formatCount(sent.chars)} characters) to ${showBidi(sent.model)}${sent.host === undefined ? "" : ` at ${showBidi(sent.host)}`}…`
+        ? `Sent ${formatHunks(sent.hunks)} to ${showBidi(sent.model)}${sent.host === undefined ? "" : ` at ${showBidi(sent.host)}`}…`
         : "Starting…";
     case "waiting":
       return "Waiting for the guide of another unit…";
     case "writing":
-      return chars > 0 ? `Writing the guide (${formatCount(chars)} characters)…` : "Writing the guide…";
+      return "Writing the guide…";
     case "checking":
       return "Checking the guide…";
     case "retrying":
@@ -69,7 +59,7 @@ function progressText(phase: RunPhase, chars: number, sent: SentGuideInfo | null
 type GuideOutcome =
   | { readonly kind: "stopped" }
   | { readonly kind: "written"; readonly result: GuideResult; readonly sent: SentGuideInfo | null }
-  | { readonly kind: "failed"; readonly error: ModelError; readonly usage: TokenUsage | null };
+  | { readonly kind: "failed"; readonly error: ModelError };
 
 interface GuideRuns {
   readonly outcomes: ReadonlyMap<string, GuideOutcome>;
@@ -116,7 +106,6 @@ export interface GuideWriter {
   readonly progress: string | null;
   readonly sentHost: string | undefined;
   readonly outcome: GuideOutcome | null;
-  readonly today: string;
   readonly announcement: string | null;
   readonly triggerRef: RefObject<HTMLButtonElement | null>;
   readonly start: () => void;
@@ -143,10 +132,8 @@ export function useGuideWriter({
   const focusTriggerRef = useRef(false);
   const mountedRef = useRef(true);
 
-  const [today, recordToday] = useSharedToday(model?.today);
   const [running, setRunning] = useState(false);
   const [phase, setPhase] = useState<RunPhase>("starting");
-  const [writtenChars, setWrittenChars] = useState(0);
   const [sentInfo, setSentInfo] = useState<SentGuideInfo | null>(null);
   const [announcement, setAnnouncementState] = useState("");
   const canWrite = model !== undefined && api !== null;
@@ -180,7 +167,7 @@ export function useGuideWriter({
     const stopping = api?.stopGuide(unitRef).catch(async () => {
       await ending;
       if (!mountedRef.current || controllerRef.current) return;
-      settle(run, { kind: "failed", error: { code: "network", error: NOT_STOPPED }, usage: null });
+      settle(run, { kind: "failed", error: { code: "network", error: NOT_STOPPED } });
       announce(NOT_STOPPED);
     });
     stoppingRef.current = stopping ?? null;
@@ -202,7 +189,6 @@ export function useGuideWriter({
     controllerRef.current = controller;
     setRunning(true);
     setPhase("starting");
-    setWrittenChars(0);
     setSentInfo(null);
     settle(run, null);
     announce("Writing a reading guide…");
@@ -220,7 +206,6 @@ export function useGuideWriter({
           case "sent":
             sent = {
               hunks: frame.hunks,
-              chars: frame.chars,
               model: frame.model,
               ...(frame.host === undefined ? {} : { host: frame.host }),
             };
@@ -229,13 +214,11 @@ export function useGuideWriter({
             break;
           case "progress":
             setPhase(frame.phase);
-            setWrittenChars(frame.chars);
             break;
           case "done":
-            recordToday(frame.today);
             outcome = {
               kind: "written",
-              result: { cached: frame.cached, model: frame.model, usage: frame.usage },
+              result: { cached: frame.cached, model: frame.model },
               sent,
             };
             words = "Reading guide ready.";
@@ -245,7 +228,6 @@ export function useGuideWriter({
             words = "Stopped.";
             break;
           case "error":
-            if (frame.today) recordToday(frame.today);
             outcome = {
               kind: "failed",
               error: {
@@ -254,7 +236,6 @@ export function useGuideWriter({
                 ...(frame.retryAfterSeconds === undefined ? {} : { retryAfterSeconds: frame.retryAfterSeconds }),
                 ...(frame.problems === undefined ? {} : { problems: frame.problems }),
               },
-              usage: frame.usage,
             };
             words = frame.error;
             break;
@@ -267,7 +248,7 @@ export function useGuideWriter({
           outcome = { kind: "stopped" };
           words = "Stopped.";
         }
-        settle(run, outcome ?? { kind: "failed", error: { code: "network", error: STREAM_ENDED }, usage: null });
+        settle(run, outcome ?? { kind: "failed", error: { code: "network", error: STREAM_ENDED } });
         announce(words);
         setRunning(false);
       }
@@ -279,7 +260,7 @@ export function useGuideWriter({
     } catch (error) {
       if (!mountedRef.current) return;
       const message = error instanceof Error ? error.message : String(error);
-      settle(run, { kind: "failed", error: { code: "api_error", error: message }, usage: null });
+      settle(run, { kind: "failed", error: { code: "api_error", error: message } });
       announce(message);
     }
   }
@@ -305,10 +286,9 @@ export function useGuideWriter({
 
   return {
     running,
-    progress: running ? progressText(phase, writtenChars, sentInfo) : null,
+    progress: running ? progressText(phase, sentInfo) : null,
     sentHost: running && phase !== "sent" ? sentInfo?.host : undefined,
     outcome: outcomes.get(run) ?? null,
-    today: formatDayUsage(today),
     announcement: onAnnounce ? null : announcement,
     triggerRef,
     start: () => start(false),
@@ -341,7 +321,7 @@ export function GuideWriterPanel({ writer, model, hasGuide, children }: GuideWri
       {children}
 
       <p className="live-meta">
-        {formatPreGuidePrefix(model)} · <span>{writer.today}</span>
+        {formatPreGuidePrefix(model)}
       </p>
 
       <div className="live-actions">
@@ -380,7 +360,6 @@ export function GuideWriterPanel({ writer, model, hasGuide, children }: GuideWri
               )}
             </p>
           )}
-          {written.result.usage && <p className="live-usage">{formatTokenUsage(written.result.usage)}</p>}
         </div>
       )}
 
@@ -399,7 +378,6 @@ export function GuideWriterPanel({ writer, model, hasGuide, children }: GuideWri
               ))}
             </ul>
           )}
-          {failure.usage && <p className="live-usage">{formatTokenUsage(failure.usage)}</p>}
         </div>
       )}
 

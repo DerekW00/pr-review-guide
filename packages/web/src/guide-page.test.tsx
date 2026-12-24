@@ -367,7 +367,7 @@ describe("a unit with no valid guide", () => {
       { ref: live.id, regenerate: false, automatic: true },
     ]);
     await app.guides[0]!.send({ type: "progress", phase: "writing", chars: 420 });
-    const progress = screen.getByText("Writing the guide (420 characters)…");
+    const progress = screen.getByText("Writing the guide…");
     expect(progress.compareDocumentPosition(hunkEl(session)) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(screen.getByRole("button", { name: /^auth \(/ })).toBeDefined();
   });
@@ -534,13 +534,6 @@ describe("a unit with no valid guide", () => {
     const app = await openApp(live);
     await app.guides[0]!.send({ type: "progress", phase: "waiting", chars: 0 });
     expect(screen.getByText("Waiting for the guide of another unit…")).toBeDefined();
-  });
-
-  it("counts the tokens of a guide that failed", async () => {
-    const app = await openApp(live);
-    await app.guides[0]!.send({ ...guideFailed, today: { tokens: 1480, limit: 1_000_000 } });
-    await app.guides[0]!.end();
-    expect(screen.getByText("Today: 1,480 of 1,000,000 tokens")).toBeDefined();
   });
 
   it("starts nothing for a unit that has ended", async () => {

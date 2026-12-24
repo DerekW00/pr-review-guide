@@ -12,13 +12,11 @@ import { useCallback, useEffect, useId, useRef, type FormEvent, type KeyboardEve
 import { CiteChip, type CiteTarget } from "./cite-chip.js";
 import {
   formatCount,
-  formatDayUsage,
   formatLines,
   formatListedOnlyLine,
   formatPreAskPrefix,
   formatRemovedReason,
   formatSentLine,
-  formatTokenUsage,
   splitBackticks,
 } from "./live-format.js";
 import type { LiveApi } from "./live-stream.js";
@@ -147,7 +145,7 @@ interface TurnViewProps {
 }
 
 function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onShowLine, onSkipAndAskAgain }: TurnViewProps) {
-  const { sent, requestedScope, parts, badCites, model, usage, error, status, isHint } = turn;
+  const { sent, requestedScope, parts, badCites, model, error, status, isHint } = turn;
   const refused = error?.code === "model_refused";
   const hasModelContent = sent !== null || parts.length > 0;
   const showAnswer = !refused && (hasModelContent || status === "stopped");
@@ -230,7 +228,6 @@ function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onS
           )}
         </div>
       )}
-      {usage && <p className="live-usage">{formatTokenUsage(usage)}</p>}
     </article>
   );
 }
@@ -327,7 +324,6 @@ function AskBoxContent({
     threads,
     streaming,
     skipping,
-    today,
     continuesThread,
     announcement,
     ask,
@@ -432,7 +428,7 @@ function AskBoxContent({
             <span>Follow-ups send earlier questions and full answers again.</span> ·{" "}
           </>
         )}
-        <span>{`${showBidi(model.model)} (${model.askEffort})`}</span> · <span>{formatDayUsage(today)}</span>
+        <span>{`${showBidi(model.model)} (${model.askEffort})`}</span>
       </p>
 
       {threads.length > 0 && (
@@ -545,7 +541,6 @@ function StandaloneAskBox(props: AskBoxProps) {
     part: props.part,
     path: props.path,
     lines: props.lines,
-    model: props.model,
     api: props.api,
     onSkipPending: props.onSkipPending,
   });

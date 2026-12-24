@@ -1,9 +1,8 @@
 import type { UnitView } from "@prg/core";
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mergeUsage } from "./day-usage.js";
 import { formatSentLine } from "./live-format.js";
-import { doneFrame, idle, MODEL, openApp, sentFrame } from "./unit-harness.fixtures.js";
+import { doneFrame, MODEL, openApp, sentFrame } from "./unit-harness.fixtures.js";
 import { stackView } from "./views.fixtures.js";
 
 const live: UnitView = { ...stackView, model: MODEL };
@@ -67,35 +66,6 @@ describe("the line about follow-ups", () => {
     await page.asks[0]!.send(sentFrame("hunk"), doneFrame());
     await page.asks[0]!.end();
     expect(screen.queryByText(REPLAY)).toBeNull();
-  });
-});
-
-describe("the tokens of today", () => {
-  it("never go back on one day, take the newest limit, and start again on the next day", () => {
-    const high = { day: "a", usage: { tokens: 5000, limit: 10 } };
-    expect(mergeUsage(high, { tokens: 1200, limit: 20 }, "a")).toEqual({ day: "a", usage: { tokens: 5000, limit: 20 } });
-    expect(mergeUsage(high, { tokens: 6000, limit: 10 }, "a").usage.tokens).toBe(6000);
-    expect(mergeUsage(high, { tokens: 3, limit: 10 }, "b")).toEqual({ day: "b", usage: { tokens: 3, limit: 10 } });
-  });
-
-  it("stay at the higher count when an older view arrives after an answer", async () => {
-    const page = await openApp(live, {
-      take: (view, { action }) =>
-        action === "mark" ? { ...view, model: { ...MODEL, today: { tokens: 1200, limit: 1_000_000 } } } : view,
-    });
-    await page.user.keyboard("a");
-    await page.user.keyboard("Why?{Enter}");
-    await waitFor(() => expect(page.asks).toHaveLength(1));
-    await page.asks[0]!.send(sentFrame(), doneFrame(5000));
-    await page.user.click(document.body);
-    screen.getByRole("radio", { name: "This hunk" }).focus();
-    await page.user.keyboard("1");
-    await idle();
-    expect(page.marks()).toHaveLength(1);
-    expect(screen.getAllByText(/^Today: /).map((each) => each.textContent)).toEqual(
-      expect.arrayContaining(["Today: 5,000 of 1,000,000 tokens"]),
-    );
-    expect(screen.queryByText(/Today: 1,200/)).toBeNull();
   });
 });
 
