@@ -23,6 +23,8 @@ export type Command =
       readonly cases?: string;
       readonly configDir: string;
     }
+  | { readonly name: "serve"; readonly fixtures?: string; readonly configDir: string }
+  | { readonly name: "url"; readonly ref: PrRef | null; readonly screen?: "study"; readonly configDir: string }
   | { readonly name: "today"; readonly now?: string; readonly configDir: string }
   | {
       readonly name: "guide";
@@ -44,6 +46,8 @@ export const USAGE = [
   "  prg queue",
   "  prg open [owner/repo#number]",
   "  prg study",
+  "  prg serve",
+  "  prg url [owner/repo#number | study]",
   "  prg today",
   "  prg tune [--limit 100] [--rules <file>]",
   "  prg guide export <owner/repo#number>",
@@ -55,13 +59,15 @@ const FLAGS: Readonly<Record<Command["name"], readonly string[]>> = {
   queue: ["fixtures", "config-dir"],
   open: ["fixtures", "now", "cards", "cases", "config-dir"],
   study: ["fixtures", "now", "cards", "cases", "config-dir"],
+  serve: ["fixtures", "config-dir"],
+  url: ["config-dir"],
   today: ["now", "config-dir"],
   guide: ["fixtures", "config-dir"],
 };
 
 const isoTime = z.iso.datetime({ offset: true, local: true });
 
-const TARGETS: Readonly<Record<Command["name"], number>> = { tune: 0, queue: 0, open: 1, study: 0, today: 0, guide: 2 };
+const TARGETS: Readonly<Record<Command["name"], number>> = { tune: 0, queue: 0, open: 1, study: 0, serve: 0, url: 1, today: 0, guide: 2 };
 
 const REF = /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/;
 
@@ -125,6 +131,13 @@ export function parseCommand(argv: readonly string[], home: string): Command | n
     }
     case "study":
       return { name, ...fixtures, ...now, ...cards, ...cases, configDir };
+    case "serve":
+      return { name, ...fixtures, configDir };
+    case "url": {
+      if (target === "study") return { name, ref: null, screen: target, configDir };
+      const ref = target === undefined ? null : parseRef(target);
+      return target !== undefined && !ref ? null : { name, ref, configDir };
+    }
     case "today":
       return { name, ...now, configDir };
     case "guide": {
