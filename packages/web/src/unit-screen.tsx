@@ -1,6 +1,7 @@
 import { showBidi } from "@prg/core";
 import { useEffect, useId } from "react";
 import type { Api } from "./api.js";
+import type { ContextApi } from "./context-api.js";
 import { useAnnounce, useInShell, useWrapLines } from "./app.js";
 import { useGuideWriter } from "./generate-guide.js";
 import type { LiveApi } from "./live-stream.js";
@@ -15,10 +16,11 @@ interface UnitScreenProps {
   readonly id: string;
   readonly api: Api;
   readonly live?: LiveApi | null;
+  readonly context?: ContextApi | null;
   readonly now?: (() => number) | undefined;
 }
 
-export function UnitScreen({ id, api, live = null, now }: UnitScreenProps) {
+export function UnitScreen({ id, api, live = null, context = null, now }: UnitScreenProps) {
   const inShell = useInShell();
   const parentAnnounce = useAnnounce();
   const wrapLines = useWrapLines();
@@ -98,6 +100,7 @@ export function UnitScreen({ id, api, live = null, now }: UnitScreenProps) {
               view={view}
               state={state}
               live={live}
+              context={context}
               writer={writer}
               isDrawerMode={isDrawerMode}
               isNarrow={isNarrow}

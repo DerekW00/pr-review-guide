@@ -28,14 +28,13 @@ interface Step {
 }
 
 export function createSender(token: string, fetcher: typeof fetch = fetch) {
-  return async function send(path: string, body?: unknown): Promise<Response> {
+  return async function send(path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
     const headers = { "x-prg-token": token };
-    const response = await fetcher(
-      path,
+    const request =
       body === undefined
         ? { headers }
-        : { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) },
-    );
+        : { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) };
+    const response = await fetcher(path, signal === undefined ? request : { ...request, signal });
     if (!response.ok) throw await refusal(response);
     return response;
   };
