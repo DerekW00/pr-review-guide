@@ -27,7 +27,7 @@ import { usageToday } from "./model-usage.js";
 import type { ModelDesk } from "./server.js";
 import { liveSettings, type Settings } from "./settings.js";
 import type { ModelUnit } from "./workbench.js";
-import { routeOf, writerFor } from "./writer.js";
+import { keepPressedWriter, routeOf, shownWriter, type Writer } from "./writer.js";
 
 const MAX_TOKENS = 32_000;
 const TRIES = 2;
@@ -36,6 +36,10 @@ const NOT_JSON = "the guide is not JSON";
 const BROKE_OFF = "The last guide for these commits ended with an error. Nothing was stored.";
 export const STARTED_BEFORE =
   "prg already asked for a guide for these commits, and there is no usable guide here. It does not ask again by itself.";
+
+function notPressed({ owner, repo }: PrRef): string {
+  return `Nothing is sent until you press the button. After that, prg starts guides for ${owner}/${repo} by itself.`;
+}
 
 type Ended = Extract<ModelEvent, { type: "end" }>;
 type Read = { readonly stored: StoredGuide } | { readonly problems: readonly string[] };
@@ -81,6 +85,10 @@ interface Unfinished {
   readonly frame: Extract<GuideFrame, { type: "error" | "stopped" }>;
 }
 
+function timedOut(error: unknown): error is ModelFailure | ModelRefusal {
+  return (error instanceof ModelFailure || error instanceof ModelRefusal) && error.code === "timed_out";
+}
+
 function aborted(signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
 }
@@ -89,6 +97,7 @@ export function createLiveGuide({
   workbench,
   configDir,
   now,
+  kits,
   live,
   blockKey,
 }: DeskParts): Pick<ModelDesk, "guide" | "stopGuide" | "close"> {
@@ -98,9 +107,13 @@ export function createLiveGuide({
   let job: GuideJob | null = null;
   let settled = 0;
 
-  async function* write(unit: ModelUnit, settings: Settings, signal: AbortSignal): AsyncGenerator<GuideFrame> {
+  async function* write(
+    unit: ModelUnit,
+    settings: Settings,
+    writer: Writer,
+    signal: AbortSignal,
+  ): AsyncGenerator<GuideFrame> {
     const { dailyTokens } = settings.model;
-    const { writer } = await writerFor(configDir, settings, unit.ref);
     const { model, guideEffort: effort } = writer;
     const today = () => usageToday(configDir, dailyTokens, now());
     const hunks = unit.source.hunks.length;
@@ -137,7 +150,7 @@ export function createLiveGuide({
             yield { type: "progress", phase: "writing", chars: written };
           } else if (!sent) {
             sent = true;
-            yield { type: "sent", hunks, chars, model, effort, ...(event.host === null ? {} : { host: event.host }) };
+            yield { type: "sent", hunks, chars, model, effort, host: writer.goesTo };
           }
         }
         if (!ended) return;
@@ -148,7 +161,8 @@ export function createLiveGuide({
         yield { type: "progress", phase: "checking", chars: written };
         const read = readGuide(ended, unit.source);
         if ("stored" in read) {
-          const origin = { route: routeOf(writer.choice.access), model: ended.model, at: localIso(now()) } as const;
+          const { provider, access } = writer.choice;
+          const origin = { route: routeOf(access), model: ended.model, at: localIso(now()), provider, access };
           await unit.storeGuide({ ...read.stored, origin }, signal);
           if (signal.aborted) return;
           yield { type: "done", cached: false, model: ended.model, usage, today: await today() };
@@ -181,17 +195,19 @@ export function createLiveGuide({
         yield frame;
       }
     } catch (error) {
-      const frame = { type: "error", usage: null, code: "api_error", error: BROKE_OFF } as const;
-      if (sent && !signal.aborted) unfinished.set(unit, { commits, frame });
-      if (!sent && !signal.aborted) await appendStart(configDir, now(), { unit, commits, state: "not_sent" });
+      const late = timedOut(error) ? error.view() : null;
+      const frame = { type: "error", usage: null, ...(late ?? { code: "api_error", error: BROKE_OFF }) } as const;
+      const maybeBilled = sent || late !== null;
+      if (maybeBilled && !signal.aborted) unfinished.set(unit, { commits, frame });
+      if (!maybeBilled && !signal.aborted) await appendStart(configDir, now(), { unit, commits, state: "not_sent" });
       throw error;
     }
   }
 
-  function start(unit: ModelUnit, settings: Settings): GuideJob {
+  function start(unit: ModelUnit, settings: Settings, writer: Writer): GuideJob {
     const { unit: id, commits } = unit.source;
     const started = startGuideJob(id, (signal) =>
-      remember(id, JSON.stringify(commits), write(unit, settings, signal), signal),
+      remember(id, JSON.stringify(commits), write(unit, settings, writer, signal), signal),
     );
     job = started;
     followed.clear();
@@ -204,16 +220,21 @@ export function createLiveGuide({
 
   async function* answer(
     ref: PrRef,
-    { regenerate, automatic = false }: LiveGuideRequest,
+    { regenerate, automatic = false, writer: shown }: LiveGuideRequest,
     signal: AbortSignal,
   ): AsyncGenerator<GuideFrame> {
     let waited = false;
     while (!signal.aborted) {
       const before = settled;
+      await liveSettings(configDir, ref);
+      const unit = await workbench.modelUnit(ref);
+      if (signal.aborted) return;
       const settings = await liveSettings(configDir, ref);
       const { dailyTokens, maxContextChars } = settings.model;
       const today = () => usageToday(configDir, dailyTokens, now());
-      const unit = await workbench.modelUnit(ref);
+      const { writer, chosen } = await shownWriter(configDir, settings, ref, kits, shown);
+      if (!chosen && automatic) throw new ModelRefusal("writer_not_ready", notPressed(ref));
+      if (!chosen) await keepPressedWriter(configDir, settings, ref, writer);
       if (signal.aborted) return;
       if (before !== settled) continue;
       const id = unit.source.unit;
@@ -243,7 +264,7 @@ export function createLiveGuide({
       if (modelSourceChars(unit.source, "all") > maxContextChars) throw new ModelFailure("too_large");
       const earlier = job;
       if (!earlier) {
-        const started = start(unit, settings);
+        const started = start(unit, settings, writer);
         followed.add(refKey(ref));
         yield* started.follow(signal);
         return;

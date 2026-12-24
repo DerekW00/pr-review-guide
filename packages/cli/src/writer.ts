@@ -1,6 +1,19 @@
-import type { Access, AccessView, Effort, PrRef, Provider, TokenUsage, WriterChoice } from "@prg/core";
+import { isDeepStrictEqual } from "node:util";
+import {
+  EFFORTS,
+  PROVIDER_NAMES,
+  type Access,
+  type AccessView,
+  type Effort,
+  type PrRef,
+  type Provider,
+  type TokenUsage,
+  type WriterChoice,
+} from "@prg/core";
 import type { ModelClient } from "./model-client.js";
+import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { liveRouteFor, LiveRouteOff, type LiveRoute, type Settings } from "./settings.js";
+import { changeWriter, pairOf, readWriter } from "./writers-store.js";
 
 export interface Destination {
   readonly goesTo: string;
@@ -33,20 +46,86 @@ export interface ProviderKit {
   client(onUsage: (usage: TokenUsage) => void): ModelClient;
 }
 
-const CLAUDE: Readonly<Record<LiveRoute, Destination & { readonly access: Access }>> = {
-  cli: { access: "plan", goesTo: "Anthropic, through your Claude Code sign-in", paidBy: "your Claude Code sign-in" },
-  api: { access: "key", goesTo: "Anthropic", paidBy: "your Claude API key or profile" },
-};
+export type Kits = readonly ProviderKit[];
 
 export function routeOf(access: Access): LiveRoute {
   return access === "plan" ? "cli" : "api";
 }
 
-export async function writerFor(configDir: string, settings: Settings, ref: PrRef): Promise<CurrentWriter> {
+export function defaultChoice(route: LiveRoute): WriterChoice {
+  return { provider: "claude", access: route === "cli" ? "plan" : "key", model: null };
+}
+
+export function kitOf(kits: Kits, provider: Provider): ProviderKit {
+  const kit = kits.find((each) => each.provider === provider);
+  if (!kit) {
+    throw new ModelRefusal("writer_not_ready", `This version of prg cannot use ${PROVIDER_NAMES[provider]}. Nothing was sent.`);
+  }
+  return kit;
+}
+
+function supported(wanted: Effort, efforts: readonly Effort[]): Effort {
+  const known = EFFORTS.filter((each) => efforts.includes(each));
+  const limit = EFFORTS.indexOf(wanted);
+  return known.findLast((each) => EFFORTS.indexOf(each) <= limit) ?? known[0] ?? wanted;
+}
+
+async function destinationOf(kit: ProviderKit, access: Access): Promise<Destination> {
+  try {
+    return await kit.destination(access);
+  } catch {
+    throw new ModelFailure("writer_not_ready");
+  }
+}
+
+export async function writerFor(
+  configDir: string,
+  settings: Settings,
+  ref: PrRef,
+  kits: Kits,
+): Promise<CurrentWriter> {
   const route = liveRouteFor(settings, ref);
   if (route === null) throw new LiveRouteOff(configDir, ref);
-  const { access, ...destination } = CLAUDE[route];
-  const { id: model, askEffort, guideEffort } = settings.model;
-  const choice: WriterChoice = { provider: "claude", access, model: null };
-  return { writer: { choice, model, askEffort, guideEffort, ...destination }, chosen: false };
+  const entry = await readWriter(configDir, ref, route);
+  const { choice, efforts } = entry ?? { choice: defaultChoice(route), efforts: [] };
+  const { goesTo, paidBy } = await destinationOf(kitOf(kits, choice.provider), choice.access);
+  const { id, askEffort, guideEffort } = settings.model;
+  return {
+    writer: {
+      choice,
+      model: choice.model ?? id,
+      askEffort: supported(askEffort, efforts),
+      guideEffort: supported(guideEffort, efforts),
+      goesTo,
+      paidBy,
+    },
+    chosen: entry !== null,
+  };
+}
+
+export async function shownWriter(
+  configDir: string,
+  settings: Settings,
+  ref: PrRef,
+  kits: Kits,
+  shown: WriterChoice,
+): Promise<CurrentWriter> {
+  const current = await writerFor(configDir, settings, ref, kits);
+  if (!isDeepStrictEqual(current.writer.choice, shown)) throw new ModelFailure("writer_changed");
+  return current;
+}
+
+export async function keepPressedWriter(
+  configDir: string,
+  settings: Settings,
+  ref: PrRef,
+  { choice }: Writer,
+): Promise<void> {
+  const route = liveRouteFor(settings, ref);
+  if (route === null) throw new LiveRouteOff(configDir, ref);
+  await changeWriter(configDir, ref, route, (current) => {
+    if (current === null) return { choice, efforts: [], confirmed: [pairOf(choice)] };
+    if (!isDeepStrictEqual(current.choice, choice)) throw new ModelFailure("writer_changed");
+    return current;
+  });
 }

@@ -48,7 +48,6 @@ import {
   type UnitView,
 } from "@prg/core";
 import { CARDS_DIR } from "./card-store.js";
-import { CLI_HOST } from "./cli-client.js";
 import { localIso } from "./clock.js";
 import { runContextCommand } from "./context-command.js";
 import { UserError } from "./errors.js";
@@ -56,9 +55,9 @@ import { GhError, listMyPrs, loadPr, loadStanding, loadThreads, type PrStanding,
 import { readGuide, writeGuide } from "./guide-store.js";
 import { appendHidden, readHidden } from "./hidden-store.js";
 import { loadPrs, triageUnits, type TriagedLayer, type TriagedUnit } from "./load-units.js";
-import { modelHost } from "./model-client.js";
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { usageToday } from "./model-usage.js";
+import { providerKits } from "./provider-kits.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
 import {
@@ -77,7 +76,7 @@ import {
 } from "./settings.js";
 import { createCardDesk } from "./unit-cards.js";
 import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
-import { writerFor } from "./writer.js";
+import { writerFor, type Kits } from "./writer.js";
 
 const QUEUE_PRS = 100;
 export const PART_CHANGED = "This part changed on GitHub. Reload the page.";
@@ -91,6 +90,7 @@ export interface WorkbenchOptions {
   readonly configDir: string;
   readonly now: () => Date;
   readonly cardsDir?: string;
+  readonly kits?: Kits;
 }
 
 export interface AskMoment {
@@ -414,6 +414,7 @@ export function createWorkbench({
   configDir,
   now,
   cardsDir = CARDS_DIR,
+  kits = providerKits(configDir),
 }: WorkbenchOptions): Workbench {
   const desk = createCardDesk({ run, configDir, cardsDir, now });
   const held = new Map<string, LoadedUnit>();
@@ -474,12 +475,10 @@ export function createWorkbench({
     const guide = await readGuide(configDir, triaged.id);
     const source = sourceOf(triaged);
     const named = triaged.layers.every(({ pr, repository }) => namesRepository(pr.ref, repository));
-    const route = liveRouteFor(settings, ref);
-    if (route === null || !named || source.hunks.length === 0) return { guide, model: null };
+    if (liveRouteFor(settings, ref) === null || !named || source.hunks.length === 0) return { guide, model: null };
     const { maxContextChars, dailyTokens } = settings.model;
-    const host = route === "cli" ? CLI_HOST : await modelHost();
-    const { writer, chosen } = await writerFor(configDir, settings, ref);
-    const { choice, paidBy } = writer;
+    const { writer, chosen } = await writerFor(configDir, settings, ref, kits);
+    const { choice, goesTo, paidBy } = writer;
     return {
       guide,
       model: {
@@ -491,7 +490,7 @@ export function createWorkbench({
         chars: modelSourceChars(source, "all"),
         maxContextChars,
         today: await usageToday(configDir, dailyTokens, now()),
-        ...(host === null ? {} : { host }),
+        host: goesTo,
       },
     };
   }

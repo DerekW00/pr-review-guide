@@ -8,6 +8,7 @@ import {
   type AskFrame,
   type AskRequest,
   type PrRef,
+  type WriterChoice,
 } from "@prg/core";
 import { askNotes } from "./ask-notes.js";
 import { askedTurns, createAskThreads, type AskThread } from "./ask-threads.js";
@@ -16,18 +17,23 @@ import { liveSource, type ModelTurn } from "./model-client.js";
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { usageToday } from "./model-usage.js";
 import type { ModelDesk } from "./server.js";
+import { liveSettings } from "./settings.js";
 import { PART_CHANGED, type ModelUnit } from "./workbench.js";
-import { writerFor } from "./writer.js";
+import { shownWriter } from "./writer.js";
 
 const MAX_TOKENS = 8000;
 const TAKEN_BACK = "another model took over here, and the unfinished part above is not part of the answer";
 
-function aboutOf({ version }: ModelUnit, { part, scope }: AskRequest): string {
-  const { pr, path, contentHash, occurrence } = part;
-  return JSON.stringify([version, pr, path, contentHash, occurrence, scope]);
+function writerKey({ provider, access, model }: WriterChoice): readonly unknown[] {
+  return [provider, access, model];
 }
 
-export function createLiveAsk({ workbench, configDir, now, live, blockKey }: DeskParts): ModelDesk["ask"] {
+function aboutOf({ version }: ModelUnit, { part, scope, writer }: AskRequest): string {
+  const { pr, path, contentHash, occurrence } = part;
+  return JSON.stringify([version, pr, path, contentHash, occurrence, scope, writerKey(writer)]);
+}
+
+export function createLiveAsk({ workbench, configDir, now, kits, live, blockKey }: DeskParts): ModelDesk["ask"] {
   const threads = createAskThreads(now);
 
   function threadFor(unit: ModelUnit, request: AskRequest, maxChars: number): AskThread {
@@ -43,11 +49,13 @@ export function createLiveAsk({ workbench, configDir, now, live, blockKey }: Des
   }
 
   return async function* ask(ref: PrRef, request: AskRequest, signal: AbortSignal): AsyncGenerator<AskFrame> {
-    const settings = await live.check(ref);
-    const { dailyTokens, maxContextChars } = settings.model;
-    const { writer } = await writerFor(configDir, settings, ref);
-    const { model, askEffort: effort } = writer;
+    await liveSettings(configDir, ref);
     const unit = await workbench.modelUnit(ref);
+    const settings = await liveSettings(configDir, ref);
+    const { dailyTokens, maxContextChars } = settings.model;
+    const { writer } = await shownWriter(configDir, settings, ref, kits, request.writer);
+    const { model, askEffort: effort } = writer;
+    await live.check(ref, writer.choice.access);
     if (!anchorHunk(unit.source, request.part)) throw new ModelRefusal("moved", PART_CHANGED);
     if (signal.aborted) return;
     const { thread, scope, turn, notes } = await unit.asked(request.part, (moment) => {
@@ -92,7 +100,7 @@ export function createLiveAsk({ workbench, configDir, now, live, blockKey }: Des
               chars,
               model,
               effort,
-              ...(event.host === null ? {} : { host: event.host }),
+              host: writer.goesTo,
             };
             break;
           case "text":

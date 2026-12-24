@@ -49,6 +49,15 @@ describe("the usage log", () => {
     await expect(day(new Date(2026, 11, 24))).resolves.toEqual({ tokens: 0, limit: 9 });
   });
 
+  it("sums calls with a key and lines without an access, and not those of a plan", async () => {
+    const at = new Date(2026, 11, 23, 9);
+    await appendUsage(configDir, at, { ...usage, access: "key" });
+    await appendUsage(configDir, at, usage);
+    await appendUsage(configDir, at, { ...usage, access: "plan" });
+    await expect(usageToday(configDir, 9, at)).resolves.toEqual({ tokens: 2 * 4321, limit: 9 });
+    expect(readFileSync(modelUsagePath(configDir), "utf8")).toContain('"access":"plan"');
+  });
+
   it("is empty without a file and names a broken line", async () => {
     await expect(usageToday(configDir, 9, new Date())).resolves.toEqual({ tokens: 0, limit: 9 });
     writeFileSync(modelUsagePath(configDir), '{"at":"today","input":-1}\n');

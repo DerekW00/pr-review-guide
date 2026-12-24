@@ -14,6 +14,8 @@ import {
   type PrRef,
   type UnitAction,
   type UnitView,
+  type WriterChoice,
+  type WritersView,
 } from "@prg/core";
 import { startFakeApi, useKey, type FakeApi } from "./fake-api.fixtures.js";
 import { servePrs, type FixturePr } from "./fixtures-runner.js";
@@ -21,7 +23,9 @@ import type { Runner } from "./gh.js";
 import { openServer } from "./open.js";
 import { TOKEN_HEADER, type RunningServer } from "./server.js";
 import { createWorkbench } from "./workbench.js";
+import type { Kits } from "./writer.js";
 import { CLAUDE_KEY, CLAUDE_PLAN } from "./writers.fixtures.js";
+import { changeWriter, pairOf } from "./writers-store.js";
 
 const fixtures = new URL("../../../fixtures/", import.meta.url);
 
@@ -52,6 +56,10 @@ export interface LiveWorld {
   prs: readonly FixturePr[];
   beforeRead: (path: string) => void | Promise<void>;
   settings(route?: string, model?: object): void;
+  choose(choice?: WriterChoice): Promise<void>;
+  show(choice: WriterChoice): void;
+  writers(again?: boolean): Promise<WritersView>;
+  send(path: string, body?: object): Promise<Response>;
   unit(ref?: string): Promise<UnitView>;
   act(action: UnitAction, ref?: string): Promise<UnitView>;
   cards(action: object, ref?: string): Promise<UnitView>;
@@ -112,7 +120,7 @@ async function readAnswer<Frame extends AskFrame | GuideFrame>(response: Respons
   return { status: 200, body, frames, error: last?.type === "error" ? last : null };
 }
 
-export async function startWorld(): Promise<LiveWorld> {
+export async function startWorld(kits?: Kits): Promise<LiveWorld> {
   const root = mkdtempSync(join(tmpdir(), "prg-desk-"));
   const configDir = join(root, "config");
   const records = join(root, "records");
@@ -145,6 +153,7 @@ export async function startWorld(): Promise<LiveWorld> {
   }
 
   let writer = CLAUDE_KEY.choice;
+  let routed: "api" | "cli" = "api";
 
   const world: LiveWorld = {
     api,
@@ -154,6 +163,7 @@ export async function startWorld(): Promise<LiveWorld> {
     prs: readFixtures(),
     beforeRead: () => undefined,
     settings(route = "api", model = {}) {
+      routed = route === "cli" ? "cli" : "api";
       writer = route === "cli" ? CLAUDE_PLAN.choice : CLAUDE_KEY.choice;
       const repos = ["better-auth/better-auth", "honojs/hono"];
       const each = (value: string) => Object.fromEntries(repos.map((repo) => [repo, value]));
@@ -162,6 +172,21 @@ export async function startWorld(): Promise<LiveWorld> {
         JSON.stringify({ recordDirs: each(records), modelRoute: each(route), model }),
       );
     },
+    async choose(choice = writer) {
+      const entry = { choice, efforts: [], confirmed: [pairOf(choice)] };
+      for (const ref of [DEEP, SKIM]) await changeWriter(configDir, refOf(ref), routed, () => entry);
+      writer = choice;
+    },
+    show(choice) {
+      writer = choice;
+    },
+    async writers(again = false) {
+      const response = await send(`/api/writers?ref=${encodeURIComponent(DEEP)}&again=${again ? 1 : 0}`);
+      if (response.status !== 200) throw new Error(await response.text());
+      const shown: WritersView = JSON.parse(await response.text());
+      return shown;
+    },
+    send: (path, body) => send(path, body),
     unit: (ref = DEEP) => view(send(`/api/unit?ref=${encodeURIComponent(ref)}`)),
     act: (action, ref = DEEP) => view(send("/api/unit/actions", { ref, action })),
     cards: (action, ref = DEEP) => view(send("/api/unit/cards", { ref, action })),
@@ -200,8 +225,9 @@ export async function startWorld(): Promise<LiveWorld> {
   };
   world.settings();
   async function serve(): Promise<void> {
-    const workbench = createWorkbench({ run, configDir, now });
-    ({ server } = await openServer({ workbench, webDir, configDir, ref: null, now }));
+    const own = kits ? { kits } : {};
+    const workbench = createWorkbench({ run, configDir, now, ...own });
+    ({ server } = await openServer({ workbench, webDir, configDir, ref: null, now, ...own }));
   }
   await serve();
   return world;

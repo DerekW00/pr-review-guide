@@ -9,6 +9,7 @@ import {
   StopGuideRequest,
   StudyAction,
   UnitAction,
+  WriterRequest,
   type AskFrame,
   type ErrorFrame,
   type GuideFrame,
@@ -24,12 +25,14 @@ import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import type { StaticFiles } from "./static-files.js";
 import type { StudyDesk } from "./study-desk.js";
 import type { Workbench } from "./workbench.js";
+import { WriterRefused, type WritersDesk } from "./writers-desk.js";
 
 export const TOKEN_HEADER = "x-prg-token";
 
 const BODY_LIMIT = 64 * 1024;
 const CONTEXT_ROUTE = "/api/unit/context";
-const QUIET_ROUTES = ["/api/model/", CONTEXT_ROUTE];
+const WRITERS_ROUTE = "/api/writers";
+const QUIET_ROUTES = ["/api/model/", CONTEXT_ROUTE, WRITERS_ROUTE];
 const STACK_FRAME = /^ +at .*:\d+:\d+\)?$/;
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -75,6 +78,7 @@ interface Refused {
 interface Desks {
   readonly study: StudyDesk | undefined;
   readonly model: ModelDesk | undefined;
+  readonly writers: WritersDesk | undefined;
 }
 
 interface Context {
@@ -85,16 +89,15 @@ interface Context {
   readonly token: Buffer;
 }
 
-interface Route {
-  readonly method: "GET" | "POST";
-  answer(
-    workbench: Workbench,
-    query: URLSearchParams,
-    request: IncomingMessage,
-    desks: Desks,
-    signal: AbortSignal,
-  ): Promise<Answer | FrameAnswer>;
-}
+type Answerer = (
+  workbench: Workbench,
+  query: URLSearchParams,
+  request: IncomingMessage,
+  desks: Desks,
+  signal: AbortSignal,
+) => Promise<Answer | FrameAnswer>;
+
+type Route = Readonly<Partial<Record<"GET" | "POST", Answerer>>>;
 
 class Refusal extends Error {
   constructor(
@@ -113,6 +116,12 @@ function refFrom(text: string | null): PrRef {
   const ref = parseRef(text ?? "");
   if (!ref) throw new Refusal(400, "Bad request");
   return ref;
+}
+
+function againFrom(query: URLSearchParams): boolean {
+  const again = query.get("again");
+  if (again !== "0" && again !== "1") throw new Refusal(400, "Bad request");
+  return again === "1";
 }
 
 async function readBody(request: IncomingMessage): Promise<string> {
@@ -156,82 +165,80 @@ function deskOf<Desk>(desk: Desk | undefined): Desk {
 
 const ROUTES: Readonly<Record<string, Route>> = {
   "/api/queue": {
-    method: "GET",
-    answer: async (workbench) => json(await workbench.queue()),
+    GET: async (workbench) => json(await workbench.queue()),
   },
   "/api/queue/hidden": {
-    method: "POST",
-    answer: async (workbench, _query, request) => {
+    POST: async (workbench, _query, request) => {
       const { prs, hidden } = await readJson(request, HideRequest);
       await workbench.hide(prs.map(refFrom), hidden);
       return json({});
     },
   },
   "/api/unit": {
-    method: "GET",
-    answer: async (workbench, query) => json(await workbench.unit(refFrom(query.get("ref")))),
+    GET: async (workbench, query) => json(await workbench.unit(refFrom(query.get("ref")))),
   },
   [CONTEXT_ROUTE]: {
-    method: "GET",
-    answer: async (workbench, query, _request, _desks, signal) => {
-      const again = query.get("again");
-      if (again !== "0" && again !== "1") throw new Refusal(400, "Bad request");
-      return json(await workbench.context(refFrom(query.get("ref")), again === "1", signal));
+    GET: async (workbench, query, _request, _desks, signal) => {
+      const again = againFrom(query);
+      return json(await workbench.context(refFrom(query.get("ref")), again, signal));
     },
   },
   "/api/record-page": {
-    method: "GET",
-    answer: async (workbench, query) => ({
+    GET: async (workbench, query) => ({
       status: 200,
       type: "text/plain; charset=utf-8",
       body: await workbench.recordPage(refFrom(query.get("ref"))),
     }),
   },
   "/api/unit/actions": {
-    method: "POST",
-    answer: async (workbench, _query, request) => {
+    POST: async (workbench, _query, request) => {
       const { ref, action } = await readActionRequest(request, actionRequest);
       return json(await workbench.act(ref, action));
     },
   },
   "/api/unit/cards": {
-    method: "POST",
-    answer: async (workbench, _query, request) => {
+    POST: async (workbench, _query, request) => {
       const { ref, action } = await readActionRequest(request, cardRequest);
       return json(await workbench.cardAct(ref, action));
     },
   },
   "/api/study": {
-    method: "GET",
-    answer: async (_workbench, _query, _request, { study }) => json(await deskOf(study).view()),
+    GET: async (_workbench, _query, _request, { study }) => json(await deskOf(study).view()),
   },
   "/api/study/actions": {
-    method: "POST",
-    answer: async (_workbench, _query, request, { study }) => {
+    POST: async (_workbench, _query, request, { study }) => {
       const desk = deskOf(study);
       const { action } = await readJson(request, studyRequest);
       return json(await desk.act(action));
     },
   },
+  [WRITERS_ROUTE]: {
+    GET: async (_workbench, query, _request, { writers }) => {
+      const desk = deskOf(writers);
+      return json(await desk.view(refFrom(query.get("ref")), againFrom(query)));
+    },
+    POST: async (_workbench, _query, request, { writers }) => {
+      const desk = deskOf(writers);
+      const { ref, choice, confirmed } = await readJson(request, WriterRequest);
+      return json(await desk.save(refFrom(ref), choice, confirmed));
+    },
+  },
   "/api/model/ask": {
-    method: "POST",
-    answer: async (_workbench, _query, request, { model }, signal) => {
+    POST: async (_workbench, _query, request, { model }, signal) => {
       const desk = deskOf(model);
       const asked = await readJson(request, AskRequest);
       return { frames: desk.ask(refFrom(asked.ref), asked, signal) };
     },
   },
   "/api/model/guide": {
-    method: "POST",
-    answer: async (_workbench, _query, request, { model }, signal) => {
+    POST: async (_workbench, _query, request, { model }, signal) => {
       const desk = deskOf(model);
       const asked = await readJson(request, LiveGuideRequest);
       return { frames: desk.guide(refFrom(asked.ref), asked, signal) };
     },
   },
   "/api/model/guide/stop": {
-    method: "POST",
-    answer: async (_workbench, _query, request, { model }) => {
+    POST: async (_workbench, _query, request, { model }) => {
       const desk = deskOf(model);
       const { ref } = await readJson(request, StopGuideRequest);
       desk.stopGuide(refFrom(ref));
@@ -268,9 +275,11 @@ async function answer(
   if (!holdsToken(request, token)) throw new Refusal(401, "Missing or wrong token");
   const route = Object.hasOwn(ROUTES, path) ? ROUTES[path] : undefined;
   if (!route) throw new Refusal(404, "Not found");
-  if (request.method !== route.method) throw new Refusal(405, "Method not allowed");
+  const { method } = request;
+  const answerer = method === "GET" || method === "POST" ? route[method] : undefined;
+  if (!answerer) throw new Refusal(405, "Method not allowed");
   const query = new URLSearchParams(mark < 0 ? "" : target.slice(mark));
-  return route.answer(workbench, query, request, desks, signal);
+  return answerer(workbench, query, request, desks, signal);
 }
 
 function framesOnly(error: unknown): string {
@@ -336,6 +345,7 @@ async function respond(context: Context, request: IncomingMessage, response: Ser
     else write(response, answered);
   } catch (error) {
     if (closed.signal.aborted && error === closed.signal.reason) return;
+    if (error instanceof WriterRefused) return write(response, json(error.view(), 409));
     const quiet = QUIET_ROUTES.some((route) => request.url?.startsWith(route));
     const [status, body] = quiet ? refused(error, framesOnly) : refused(error);
     write(response, json(body, status));
@@ -352,6 +362,7 @@ export async function startServer(
   study?: StudyDesk,
   port = 0,
   model?: ModelDesk,
+  writers?: WritersDesk,
 ): Promise<RunningServer> {
   const token = randomBytes(32).toString("base64url");
   const server = createServer();
@@ -364,7 +375,7 @@ export async function startServer(
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the server has no port");
   const origin = `http://${address.address}:${address.port}`;
-  const context = { workbench, desks: { study, model }, files, origin, token: Buffer.from(token) };
+  const context = { workbench, desks: { study, model, writers }, files, origin, token: Buffer.from(token) };
   server.on("request", (request, response) => void respond(context, request, response));
   return {
     origin,

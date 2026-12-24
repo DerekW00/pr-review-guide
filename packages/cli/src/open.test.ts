@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -75,6 +76,15 @@ describe("openServer", () => {
     } finally {
       await opened.server.close();
     }
+  });
+
+  it("removes the folder of a call whose prg has ended", async () => {
+    build();
+    const { pid } = spawnSync(process.execPath, ["--version"]);
+    const left = mkdtempSync(join(tmpdir(), `prg-writer-${pid}-`));
+    const opened = await openServer({ workbench, webDir, configDir: root, ref: null });
+    await opened.server.close();
+    expect(existsSync(left)).toBe(false);
   });
 
   it("uses the port of the settings, and names a port that is in use", async () => {

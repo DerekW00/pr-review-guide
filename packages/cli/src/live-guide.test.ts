@@ -76,7 +76,13 @@ describe("a live guide", () => {
     expect(stored()).toMatchObject({
       unit: DEEP_UNIT,
       question: written.question,
-      origin: { route: "api", model: "claude-opus-5-6", at: expect.stringMatching(/^2026-12-23T10:00:00/) as string },
+      origin: {
+        route: "api",
+        model: "claude-opus-5-6",
+        at: expect.stringMatching(/^2026-12-23T10:00:00/) as string,
+        provider: "claude",
+        access: "key",
+      },
     });
 
     const view = await world.act({ action: "refresh" });
@@ -356,6 +362,8 @@ async function leave(ref = DEEP): Promise<void> {
 }
 
 describe("a guide and the pages that wait for it", () => {
+  beforeEach(() => world.choose());
+
   it("is finished and stored when the page is left, and a reload joins the same call", async () => {
     const slow = held(written);
     world.api.answer(slow.reply);
@@ -545,7 +553,7 @@ describe("the model part of the view", () => {
       host: new URL(world.api.origin).host,
     });
     vi.stubEnv("ANTHROPIC_BASE_URL", undefined);
-    expect("host" in ((await world.unit()).model ?? {})).toBe(false);
+    expect((await world.unit()).model?.host).toBe("Anthropic");
     for (const route of ["agent", "off"]) {
       world.settings(route);
       expect("model" in (await world.unit())).toBe(false);
