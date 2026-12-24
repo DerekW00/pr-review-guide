@@ -11,6 +11,7 @@ const MAIN = "packages/cli/dist/main.js";
 export interface Served {
   readonly url: URL;
   stdout(): string;
+  stderr(): string;
   get(path: string): Promise<Response>;
   post(path: string, body: unknown): Promise<Response>;
   stop(): Promise<void>;
@@ -54,6 +55,7 @@ export async function startServed(
   return {
     url,
     stdout: () => stdout,
+    stderr: () => stderr,
     get: (path) => fetch(new URL(path, url.origin), { headers }),
     post: (path, body) =>
       fetch(new URL(path, url.origin), {

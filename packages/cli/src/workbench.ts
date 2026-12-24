@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
+  aboutOf,
   cardsView,
   checkClose,
   deriveState,
@@ -12,6 +14,7 @@ import {
   offerEvents,
   plainLine,
   planDay,
+  readReply,
   END_STATE_LABELS,
   groupUnits,
   guideSource,
@@ -25,6 +28,9 @@ import {
   type CardAction,
   type CardSituation,
   type CardsView,
+  type CommandAnswer,
+  type CommandState,
+  type ContextInput,
   type GuideSource,
   type GuideStopView,
   type GuideView,
@@ -44,6 +50,7 @@ import {
 import { CARDS_DIR } from "./card-store.js";
 import { CLI_HOST } from "./cli-client.js";
 import { localIso } from "./clock.js";
+import { runContextCommand } from "./context-command.js";
 import { UserError } from "./errors.js";
 import { GhError, listMyPrs, loadPr, loadStanding, loadThreads, type PrStanding, type Runner } from "./gh.js";
 import { readGuide, writeGuide } from "./guide-store.js";
@@ -55,6 +62,7 @@ import { usageToday } from "./model-usage.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
 import {
+  contextCommandFor,
   liveRouteFor,
   modelRouteFor,
   modelRouteOff,
@@ -64,6 +72,8 @@ import {
   readSettings,
   recordDirFor,
   settingsPath,
+  type ContextProgram,
+  type Settings,
 } from "./settings.js";
 import { createCardDesk } from "./unit-cards.js";
 import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
@@ -80,6 +90,8 @@ export interface WorkbenchOptions {
   readonly configDir: string;
   readonly now: () => Date;
   readonly cardsDir?: string;
+  readonly aboutOf?: typeof aboutOf;
+  readonly readReply?: typeof readReply;
 }
 
 export interface AskMoment {
@@ -105,6 +117,7 @@ export interface Workbench {
   queue(): Promise<QueueView>;
   hide(refs: readonly PrRef[], hidden: boolean): Promise<void>;
   unit(ref: PrRef): Promise<UnitView>;
+  context(ref: PrRef, again: boolean, signal: AbortSignal): Promise<CommandAnswer>;
   act(ref: PrRef, action: UnitAction): Promise<UnitView>;
   cardAct(ref: PrRef, action: CardAction): Promise<UnitView>;
   recordPage(ref: PrRef): Promise<string>;
@@ -121,6 +134,22 @@ interface LoadedUnit {
 interface ModelSide {
   readonly guide: StoredGuideRead;
   readonly model: ModelView | null;
+}
+
+interface ContextCall {
+  readonly program: ContextProgram;
+  readonly input: string;
+  readonly key: string;
+}
+
+type ContextAsk =
+  | { readonly command: Exclude<CommandState, { state: "set" }>; readonly call: null }
+  | { readonly command: CommandState; readonly call: ContextCall };
+
+interface ContextRun {
+  readonly answer: Promise<CommandAnswer>;
+  readonly stop: AbortController;
+  waiters: number;
 }
 
 type RecordReader = (dir: string) => Promise<readonly RecordFile[]>;
@@ -185,6 +214,50 @@ function sourceOf({ id, depth, layers }: TriagedUnit): GuideSource {
     depth,
     layers.map(({ pr, triage }) => ({ pr, hits: triage.hits, notChecked: triage.notChecked })),
   );
+}
+
+function contextInput({ id, layers }: TriagedUnit): ContextInput {
+  const [bottom] = layers;
+  const repository = bottom?.repository ?? "";
+  return {
+    version: 1,
+    repository,
+    unit: id,
+    prs: layers.map(({ pr }) => ({
+      number: pr.ref.number,
+      url: `https://github.com/${repository}/pull/${pr.ref.number}`,
+      title: pr.title,
+      body: pr.body,
+      author: pr.author,
+      headBranch: pr.headBranch,
+      baseBranch: pr.baseBranch,
+      headSha: pr.headSha,
+      files: pr.files.map(({ path, previousPath, status, additions, deletions }) => ({
+        path,
+        previousPath,
+        status,
+        additions,
+        deletions,
+      })),
+    })),
+  };
+}
+
+function contextAsk(settings: Settings, triaged: TriagedUnit): ContextAsk {
+  const found = contextCommandFor(settings, triaged.layers);
+  if (found.state !== "set") return { command: found, call: null };
+  const { program } = found;
+  const input = JSON.stringify(contextInput(triaged));
+  const key = createHash("sha256").update(JSON.stringify([program.command, input])).digest("hex");
+  return { command: { state: "set", name: program.name, key }, call: { program, input, key } };
+}
+
+function untilLeft<T>(wanted: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const leave = () => reject(signal.reason);
+    signal.addEventListener("abort", leave, { once: true });
+    void wanted.then(resolve, reject).finally(() => signal.removeEventListener("abort", leave));
+  });
 }
 
 function samePart(a: PartKey, b: PartKey): boolean {
@@ -342,10 +415,45 @@ export function createWorkbench({
   configDir,
   now,
   cardsDir = CARDS_DIR,
+  aboutOf: about = aboutOf,
+  readReply: read = readReply,
 }: WorkbenchOptions): Workbench {
   const desk = createCardDesk({ run, configDir, cardsDir, now });
   const held = new Map<string, LoadedUnit>();
   let lastAct: Promise<unknown> = Promise.resolve();
+  const answered = new Map<string, CommandAnswer>();
+  const running = new Map<string, ContextRun>();
+
+  function startRun(unit: string, { program, input, key }: ContextCall): ContextRun {
+    const stop = new AbortController();
+    const answer = runContextCommand(program, input, stop.signal, read).then((result): CommandAnswer => {
+      const given = { ...result, key };
+      if (given.state === "ok") answered.set(unit, given);
+      return given;
+    });
+    const run = { answer, stop, waiters: 0 };
+    const forget = () => {
+      if (running.get(key) === run) running.delete(key);
+    };
+    running.set(key, run);
+    void answer.then(forget, forget);
+    return run;
+  }
+
+  async function joinedRun(unit: string, call: ContextCall, signal: AbortSignal): Promise<CommandAnswer> {
+    signal.throwIfAborted();
+    const run = running.get(call.key) ?? startRun(unit, call);
+    run.waiters++;
+    try {
+      return await untilLeft(run.answer, signal);
+    } finally {
+      run.waiters--;
+      if (run.waiters === 0) {
+        if (running.get(call.key) === run) running.delete(call.key);
+        run.stop.abort();
+      }
+    }
+  }
 
   async function recordDirOf(ref: PrRef): Promise<string> {
     const dir = recordDirFor(await readSettings(configDir), ref);
@@ -494,7 +602,11 @@ export function createWorkbench({
     dir: string,
   ): Promise<UnitView> {
     const view = guidedView(loaded, side, history);
-    return withCards(view, await desk.at(loaded.triaged, view.depth, dir));
+    const { command } = contextAsk(await readSettings(configDir), loaded.triaged);
+    return withCards(
+      { ...view, about: about(layersOf(loaded.triaged.unit), command) },
+      await desk.at(loaded.triaged, view.depth, dir),
+    );
   }
 
   async function apply(ref: PrRef, action: UnitAction): Promise<UnitView> {
@@ -587,6 +699,15 @@ export function createWorkbench({
       const { triaged } = loaded;
       const { history } = recordOf(await readRecords(dir), dir, triaged);
       return viewOf(loaded, await modelSide(ref, triaged), history, dir);
+    },
+
+    async context(ref, again, signal) {
+      const { triaged } = await current(ref);
+      const { call } = contextAsk(await readSettings(configDir), triaged);
+      if (call === null) throw new UserError(`no context command runs for ${triaged.id}. Reload the page.`);
+      const kept = answered.get(triaged.id);
+      if (!again && kept?.key === call.key) return kept;
+      return joinedRun(triaged.id, call, signal);
     },
 
     act(ref, action) {

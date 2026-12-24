@@ -28,7 +28,8 @@ import type { Workbench } from "./workbench.js";
 export const TOKEN_HEADER = "x-prg-token";
 
 const BODY_LIMIT = 64 * 1024;
-const MODEL_ROUTES = "/api/model/";
+const CONTEXT_ROUTE = "/api/unit/context";
+const QUIET_ROUTES = ["/api/model/", CONTEXT_ROUTE];
 const STACK_FRAME = /^ +at .*:\d+:\d+\)?$/;
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -169,6 +170,14 @@ const ROUTES: Readonly<Record<string, Route>> = {
   "/api/unit": {
     method: "GET",
     answer: async (workbench, query) => json(await workbench.unit(refFrom(query.get("ref")))),
+  },
+  [CONTEXT_ROUTE]: {
+    method: "GET",
+    answer: async (workbench, query, _request, _desks, signal) => {
+      const again = query.get("again");
+      if (again !== "0" && again !== "1") throw new Refusal(400, "Bad request");
+      return json(await workbench.context(refFrom(query.get("ref")), again === "1", signal));
+    },
   },
   "/api/record-page": {
     method: "GET",
@@ -326,7 +335,9 @@ async function respond(context: Context, request: IncomingMessage, response: Ser
     if ("frames" in answered) await writeFrames(response, answered, closed.signal);
     else write(response, answered);
   } catch (error) {
-    const [status, body] = request.url?.startsWith(MODEL_ROUTES) ? refused(error, framesOnly) : refused(error);
+    if (closed.signal.aborted && error === closed.signal.reason) return;
+    const quiet = QUIET_ROUTES.some((route) => request.url?.startsWith(route));
+    const [status, body] = quiet ? refused(error, framesOnly) : refused(error);
     write(response, json(body, status));
   }
 }

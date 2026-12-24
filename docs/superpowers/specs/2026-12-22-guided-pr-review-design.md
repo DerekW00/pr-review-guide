@@ -27,7 +27,7 @@ The human stays in charge. The tool guides and teaches. It does not judge the co
 
 - No approval, change request, merge, label or comment on a PR. The owner's words leave the tool only when the owner copies them.
 - No list of AI findings and no bug hunting. Other tools do that.
-- No standing architecture map or repository wiki.
+- The tool keeps no architecture map. It can show what the owner's own command returns.
 - No team dashboard, ranking of people or score of a person.
 - No Chrome extension and no Linear integration in the first version.
 
@@ -108,7 +108,7 @@ The tool has failed, even if it works, when:
 ## Calls on points the owner did not decide
 
 - **(call) Settings and floors.** One settings file in the owner's config folder, with three presets: `ship` (triage and record only), `learn` (default) and `study` (more prompts). Settings: teaching on or off, prompt cap, gap days, guess step, daily minutes, active cards, own cards, record location, model route per repository. Floors that no setting can change: read only, no verdict words, no risk percentage, skips are recorded, model text is labeled, a model cannot lower anything, nothing in a reviewed repository changes the tool.
-- **(call) Signals.** "Working on" means open PRs that the owner authored or is assigned. "Shipping" means units merged in the last 30 days. Local uncommitted work and ticket text are not read in the first version.
+- **(call) Signals.** "Working on" means open PRs that the owner authored or is assigned. "Shipping" means units merged in the last 30 days. prg reads no local uncommitted work in the first version. The tool reads no tracker. The owner's command can.
 - **(call) Selection rule, first version.** Candidates are cards with a Confirmed or Likely match in an open unit. Order: a card that is due for its next meeting (first seen 3 days or more ago) comes first, then a card for a decision that shipped often with no answer, then a new card. The tool prints the reason ("why this now") with each choice. No hidden score.
 - **(call) Study mode, first version.** A third screen and a `study` command. A session takes about 10 minutes and has up to 5 items: due decisions on the owner's own shipped hunks first, with the card closed, then one new decision or one public case. Sessions are started by the owner, so they are outside the daily cap. A completed session counts as that day's practice.
 - **(call) Licenses.** Code under MIT. Cards under CC BY 4.0. Each file says which license covers it. Adapted material keeps its notice and credit. The final choice is the owner's.

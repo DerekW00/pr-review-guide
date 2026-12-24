@@ -112,7 +112,7 @@ A session has up to 5 items. You can change this number with `study.items`, from
 
 ## Model guide
 
-When you open a unit, the guide is what you read first. It is open from the start, at every depth. You do not need to mark anything to see it. A model writes it, so you must turn on a route for each repository. Without a route, the page shows the changed code only.
+The page shows a short section about the change, then the guide. The guide is open from the start, at every depth. You do not need to mark anything to see it. A model writes it, so you must turn on a route for each repository. Without a route, the page shows the changed code only.
 
 A guide has these parts:
 
@@ -192,6 +192,7 @@ To let the tool write guides and answer questions for one repository, with your 
 - `preset` is `ship` (no teaching), `learn` (default) or `study` (more prompts).
 - Six cards are active from the start. `activeCards` adds others.
 - `port` sets a fixed port for the local page. Use it when you reach the page through an SSH tunnel. Without it, the system picks a free port.
+- `contextCommand` names, for a repository, a program that adds sections to the page. See "Context command". The case of the name does not matter. If two entries name the same repository, none runs, also when they are equal. The tool refuses a settings file that has exactly the same key twice in `contextCommand`. If GitHub has renamed or moved the repository, or does not name it, the program does not run and the page says why. Update `prg` on every machine before you add this key: an older `prg` refuses a settings file that has it.
 - `modelRoute` has one value for each repository. The default is `off`.
   - `off`: no guide and no questions.
   - `agent`: you can export a unit and import a guide that your own agent wrote. The tool makes no call.
@@ -208,6 +209,86 @@ To let the tool write guides and answer questions for one repository, with your 
 - The settings file holds no API key, and the tool refuses one there. With `api`, the Anthropic SDK finds the key itself: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. The SDK also follows its other variables, for example `ANTHROPIC_BASE_URL`, which changes where the code goes. The tool shows the host when it is not `api.anthropic.com`, and it refuses `http` except on this machine.
 - The tool refuses a setting that it does not know.
 - You can add private rules in `~/.config/prg/rules/<owner>__<repo>.json`.
+
+## Context command
+
+You often know why a change is made from places that this project does not read: a tracker, your notes, a code index. You can give `prg` a program of your own that reads them. The page shows what it prints.
+
+```json
+{
+  "contextCommand": {
+    "octo/widgets": { "command": ["~/bin/widgets-context", "--short"], "name": "widgets", "timeoutMs": 8000 }
+  }
+}
+```
+
+- `command`: the program and its arguments. The program is an absolute or `~/` path. `~/` is expanded only there. No shell runs.
+- `name` (optional, at most 40 characters): shown on the page. The default is the file name of the program.
+- `timeoutMs` (optional): 500 to 30000, default 8000.
+
+`prg` starts the program in an empty temporary folder, which it removes afterwards. The program gets your environment without `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `OPENAI_API_KEY`, `CODEX_API_KEY`, `GEMINI_API_KEY` and `GOOGLE_API_KEY`. Base-URL and home variables stay, so a work gateway is not bypassed. This is not a sandbox: the program runs with your full rights.
+
+The program reads one JSON object on its input. Pull request text reaches it only there, never as an argument.
+
+```json
+{
+  "version": 1,
+  "repository": "octo/widgets",
+  "unit": "octo/widgets#12",
+  "prs": [
+    {
+      "number": 12,
+      "url": "https://github.com/octo/widgets/pull/12",
+      "title": "Retry a failed upload",
+      "body": "Fixes the lost uploads.",
+      "author": "octocat",
+      "headBranch": "retry-upload",
+      "baseBranch": "main",
+      "headSha": "0123456789abcdef0123456789abcdef01234567",
+      "files": [
+        { "path": "src/upload.ts", "previousPath": null, "status": "modified", "additions": 10, "deletions": 2 }
+      ]
+    }
+  ]
+}
+```
+
+`body` and `author` can be `null`. The pull requests of a stack come bottom first. The program prints one JSON object and ends with code 0:
+
+```json
+{
+  "version": 1,
+  "sections": [
+    {
+      "title": "Ticket",
+      "source": "tracker, synced 2 h ago",
+      "asOf": "2026-12-22",
+      "items": [{ "text": "Uploads fail on a slow network.", "links": [{ "label": "ticket", "url": "https://example.com/t/1" }] }]
+    }
+  ],
+  "notes": ["index is 3 commits behind main"]
+}
+```
+
+`asOf` is optional. The limits are 8 sections, 12 items in a section, 4 links in an item and 6 notes. A title, a source and `asOf` have at most 80 characters, an item 600, a link label 60, a link address 300 and a note 300.
+
+- An unknown key, a wrong version, a wrong shape, output that is not JSON, output above 256 KiB, an exit code that is not 0 or the timeout give a failure line on the page.
+- Text over a limit is cut with a mark. Extra items and bad links are left out. `prg` adds a note for each kind.
+- A link must use `https:` and hold no user name, password, control or bidi character. The page shows its host beside the label.
+- For an exit code that is not 0, the failure line shows the last line of the error output that is not empty.
+
+`prg` keeps the last good answer of each unit in memory only, and uses it until the command or its input changes, or you press "Run again". One run exists at a time for the same input. `prg` kills the process group of the program at the deadline, when the page stops waiting, after the program ends, and when `prg` ends. A child that starts its own session can survive.
+
+### Rules for the author of a command
+
+- All input is written by strangers. Never put it in a shell, or in a prompt for a model that has tools.
+- Pass paths after `--`, and do not open paths built from the input.
+- Take ticket ids from the branch or title before the description.
+- Keep the program outside every repository you review.
+- Put the reason first, then the place in the system. The first two sections open by themselves.
+- Say in `source` how an item was matched. If nothing matched, say what you looked for.
+- Write "no package imports it (runtime calls not checked)", not "nothing depends on it".
+- Leave out earlier review findings.
 
 ## Where your data is
 
@@ -229,6 +310,8 @@ The output of `guide export` does contain code. So can the file that your agent 
 - Then the changed code, the file paths, the rule hits and your questions leave the tool. With `api`, they go to the Claude API, or to the host that the Anthropic SDK is set to. With `cli`, they go to Claude Code on this machine, which sends them to the service that you set it up with.
 - With `off` and `agent`, the tool calls no model. `guide export` runs only when you run it or ask your agent to run it. If an agent reads the output, the agent sends it to its model provider.
 - Check your employer's rules before you use `agent`, `cli` or `api` on work code.
+- Opening a unit of a repository with a `contextCommand` runs that program. It gets the titles, descriptions, authors, branches, commit ids and file paths. `prg` does not limit what it does with them. Check your employer's rules first.
+- `prg` does not send the description or the output of your command to a model, and does not write them to disk.
 
 ## State of the project
 

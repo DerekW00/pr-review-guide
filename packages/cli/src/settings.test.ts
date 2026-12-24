@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UserError } from "./errors.js";
 import {
+  contextCommandFor,
   LiveRouteOff,
   modelRouteFor,
   modelRouteOff,
@@ -34,6 +35,7 @@ describe("readSettings", () => {
       dailyMinutes: 60,
       recordDirs: {},
       modelRoute: {},
+      contextCommand: {},
       model: {
         id: "claude-opus-5-6",
         askEffort: "low",
@@ -65,6 +67,16 @@ describe("readSettings", () => {
     ['{"recordDirs":{"octo/widgets":"records"}}', "recordDirs.octo/widgets"],
     ['{"recordDirs":{"widgets":"/records"}}', "recordDirs.widgets"],
     ['{"modelRoute":{"widgets":"agent"}}', "modelRoute"],
+    ['{"contextCommand":{"widgets":{"command":["/x"]}}}', "contextCommand"],
+    ['{"contextCommand":{"octo/widgets":{"command":[]}}}', "contextCommand.octo/widgets.command"],
+    ['{"contextCommand":{"octo/widgets":{"command":["tool"]}}}', "contextCommand.octo/widgets.command.0"],
+    ['{"contextCommand":{"octo/widgets":{"command":["/x"],"name":""}}}', "name"],
+    [`{"contextCommand":{"octo/widgets":{"command":["/x"],"name":"${"n".repeat(41)}"}}}`, "name"],
+    ['{"contextCommand":{"octo/widgets":{"command":["/x"],"timeoutMs":499}}}', "timeoutMs"],
+    ['{"contextCommand":{"octo/widgets":{"command":["/x"],"timeoutMs":30001}}}', "timeoutMs"],
+    ['{"contextCommand":{"octo/widgets":{"command":["/x"],"shell":true}}}', "shell"],
+    ['{"contextCommand":{"octo/widgets":{"command":["/x"]},"octo/widgets":{"command":["/y"]}}}', "contextCommand: the key"],
+    ['{"contextCommand":{"octo/widgets":{"command":["/x"],"command":["/y"]}}}', "contextCommand: the key"],
     ['{"modelRoute":{"octo/widgets":"API"}}', "modelRoute"],
     ['{"modelRoute":{"octo/widgets":"on"}}', "modelRoute"],
     ['{"model":{"id":"gpt-5"}}', "model.id"],
@@ -118,6 +130,51 @@ describe("a repeated key in modelRoute", () => {
     write(source);
     expect(modelRouteFor(await readSettings(configDir), ref)).toBe("api");
   });
+});
+
+describe("context command", () => {
+  const layer = (repository: string | null) => ({ pr: { ref }, repository });
+
+  async function found(contextCommand: object, ...repositories: (string | null)[]) {
+    write(JSON.stringify({ contextCommand }));
+    const layers = (repositories.length > 0 ? repositories : ["octo/widgets"]).map(layer);
+    return contextCommandFor(await readSettings(configDir), layers);
+  }
+
+  it("is none without an entry for this repository", async () => {
+    await expect(found({ "octo/gears": { command: ["/x"] } })).resolves.toEqual({ state: "none" });
+  });
+
+  it("is the entry of the repository in any letter case, with its defaults", async () => {
+    await expect(
+      found({ "Octo/Widgets": { command: ["~/bin/tickets", "~/kept", "a b"] } }, "OCTO/widgets"),
+    ).resolves.toEqual({
+      state: "set",
+      program: { command: [join(homedir(), "bin/tickets"), "~/kept", "a b"], name: "tickets", timeoutMs: 8000 },
+    });
+  });
+
+  it("keeps the name and the time that the owner set", async () => {
+    await expect(
+      found({ "octo/widgets": { command: ["/opt/x"], name: "notes", timeoutMs: 500 } }),
+    ).resolves.toMatchObject({ program: { name: "notes", timeoutMs: 500 } });
+  });
+
+  it.each(["/x", "/y"])("is refused when two entries name the repository, the second running %s", async (second) => {
+    await expect(
+      found({ "octo/widgets": { command: ["/x"] }, "Octo/Widgets": { command: [second] } }),
+    ).resolves.toEqual({ state: "refused", reason: "two_entries" });
+  });
+
+  it.each([[["octo/gears"]], [[null]], [["octo/widgets", "octo/gears"]], [["octo/widgets", null]]])(
+    "is refused when GitHub names %j for the layers",
+    async (repositories) => {
+      await expect(found({ "octo/widgets": { command: ["/x"] } }, ...repositories)).resolves.toEqual({
+        state: "refused",
+        reason: "other_repository",
+      });
+    },
+  );
 });
 
 describe("record location", () => {

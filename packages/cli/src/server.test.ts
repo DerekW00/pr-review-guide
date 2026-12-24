@@ -129,6 +129,7 @@ const API: readonly (readonly [string, string])[] = [
   ["GET", "/api/queue"],
   ["GET", unitPath(HONO)],
   ["GET", unitPath(HONO, "/api/record-page")],
+  ["GET", `${unitPath(HONO, "/api/unit/context")}&again=0`],
   ["POST", "/api/unit/actions"],
   ["POST", "/api/unit/cards"],
 ];
@@ -156,7 +157,7 @@ describe("startServer", () => {
   });
 
   it.each(API)("refuses %s %s without the right token", async (method, path) => {
-    const calls = (["queue", "unit", "act", "recordPage"] as const).map((name) =>
+    const calls = (["queue", "unit", "act", "recordPage", "context"] as const).map((name) =>
       vi.spyOn(workbench, name),
     );
     const headers = { "content-type": "application/json" };
