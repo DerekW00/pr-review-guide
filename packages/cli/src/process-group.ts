@@ -12,11 +12,11 @@ export function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
-function endWithPrg(child: ChildProcess, cwd: string): () => void {
+function endWithPrg(child: ChildProcess, folder: string): () => void {
   const onExit = () => {
     signalGroup(child, "SIGKILL");
     try {
-      rmSync(cwd, { recursive: true, force: true });
+      rmSync(folder, { recursive: true, force: true });
     } catch {
       return;
     }
@@ -37,15 +37,16 @@ function endWithPrg(child: ChildProcess, cwd: string): () => void {
 
 export interface GroupOptions {
   readonly cwd: string;
+  readonly folder?: string;
   readonly env: NodeJS.ProcessEnv;
   readonly stderr: "pipe" | "ignore";
 }
 
-export function spawnGroup(command: string, args: readonly string[], { cwd, env, stderr }: GroupOptions) {
+export function spawnGroup(command: string, args: readonly string[], { cwd, folder = cwd, env, stderr }: GroupOptions) {
   const options = { cwd, env, detached: true };
   const child =
     stderr === "pipe"
       ? spawn(command, args, { ...options, stdio: ["pipe", "pipe", "pipe"] })
       : spawn(command, args, { ...options, stdio: ["pipe", "pipe", "ignore"] });
-  return { child, release: endWithPrg(child, cwd) };
+  return { child, release: endWithPrg(child, folder) };
 }

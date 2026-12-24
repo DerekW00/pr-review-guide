@@ -36,6 +36,7 @@ export * from "./guide.js";
 export * from "./guide-wording.js";
 export * from "./guide-check.js";
 export * from "./guide-view.js";
+export * from "./writer.js";
 export * from "./model.js";
 export * from "./model-prompts.js";
 export * from "./model-source.js";

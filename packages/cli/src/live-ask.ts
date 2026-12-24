@@ -17,6 +17,7 @@ import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { usageToday } from "./model-usage.js";
 import type { ModelDesk } from "./server.js";
 import { PART_CHANGED, type ModelUnit } from "./workbench.js";
+import { writerFor } from "./writer.js";
 
 const MAX_TOKENS = 8000;
 const TAKEN_BACK = "another model took over here, and the unfinished part above is not part of the answer";
@@ -43,7 +44,9 @@ export function createLiveAsk({ workbench, configDir, now, live, blockKey }: Des
 
   return async function* ask(ref: PrRef, request: AskRequest, signal: AbortSignal): AsyncGenerator<AskFrame> {
     const settings = await live.check(ref);
-    const { id: model, askEffort: effort, dailyTokens, maxContextChars } = settings.model;
+    const { dailyTokens, maxContextChars } = settings.model;
+    const { writer } = await writerFor(configDir, settings, ref);
+    const { model, askEffort: effort } = writer;
     const unit = await workbench.modelUnit(ref);
     if (!anchorHunk(unit.source, request.part)) throw new ModelRefusal("moved", PART_CHANGED);
     if (signal.aborted) return;
@@ -53,7 +56,7 @@ export function createLiveAsk({ workbench, configDir, now, live, blockKey }: Des
     });
     const { sent, listedOnly, chars } = thread.context;
     const asked: ModelTurn = { role: "user", text: askText(notes, request.question) };
-    const source = liveSource(settings, unit.ref, thread.text, configDir);
+    const source = liveSource(settings, unit.ref, thread.text, configDir, writer);
 
     const id = request.thread ?? threads.create();
     const turns = [...thread.turns, asked];

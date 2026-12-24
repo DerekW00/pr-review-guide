@@ -7,6 +7,7 @@ import { CANARY, end, start, startFakeApi, stream, text, type FakeApi } from "./
 import { cliStart, cliText, fakeCli } from "./fake-cli.fixtures.js";
 import { partOf, wireOf, writtenGuide } from "./live-desk.fixtures.js";
 import { changedLines, fakeGh, leakedLines, startOpen, type Served } from "./served.fixtures.js";
+import { CLAUDE_KEY, CLAUDE_PLAN } from "./writers.fixtures.js";
 
 const UNIT = "better-auth/better-auth#13095";
 const REPOSITORY = "better-auth/better-auth";
@@ -31,7 +32,7 @@ async function framesOf<Frame>(response: Response): Promise<Frame[]> {
 }
 
 function ask(part: PartKey, thread: string | null, question: string): Promise<Response> {
-  return served.post("/api/model/ask", { ref: UNIT, thread, part, scope: "file", question });
+  return served.post("/api/model/ask", { ref: UNIT, thread, part, scope: "file", question, writer: CLAUDE_KEY.choice });
 }
 
 async function unit(): Promise<UnitView> {
@@ -83,7 +84,9 @@ describe("live questions and guides of the built tool on fixtures", () => {
 
     const written = writtenGuide();
     api.answer(stream(start(), text(0, wireOf(written)), end("end_turn")));
-    const guide = await framesOf<GuideFrame>(await served.post("/api/model/guide", { ref: UNIT, regenerate: false }));
+    const guide = await framesOf<GuideFrame>(
+      await served.post("/api/model/guide", { ref: UNIT, regenerate: false, writer: CLAUDE_KEY.choice }),
+    );
     expect(guide.at(-1)).toMatchObject({ type: "done", cached: false });
     const refresh = { ref: UNIT, action: { action: "refresh" } };
     const opened = (await (await served.post("/api/unit/actions", refresh)).json()) as UnitView;
@@ -117,7 +120,7 @@ describe("a guide from Claude Code while prg ends", () => {
     );
     const prg = await startOpen([UNIT, "--fixtures", "fixtures", "--config-dir", home], { ...process.env, PATH: cli.path });
     try {
-      await prg.post("/api/model/guide", { ref: UNIT, regenerate: false });
+      await prg.post("/api/model/guide", { ref: UNIT, regenerate: false, writer: CLAUDE_PLAN.choice });
       expect(cli.running()).not.toEqual([]);
       await prg.stop();
       await vi.waitFor(() => expect(cli.running()).toEqual([]), 5000);

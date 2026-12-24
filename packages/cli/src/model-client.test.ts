@@ -24,6 +24,7 @@ import {
 import { liveSource, createModelClient, modelHost, type LiveSource, type ModelEvent, type ModelRequest } from "./model-client.js";
 import { ModelFailure } from "./model-failure.js";
 import { readSettings, type Settings } from "./settings.js";
+import { CLAUDE_KEY } from "./writers.fixtures.js";
 
 const ref = { owner: "octo", repo: "widgets", number: 7 };
 
@@ -54,7 +55,7 @@ function request(extra: Partial<ModelRequest> = {}): ModelRequest {
   return {
     kind: "ask",
     system: "You answer.",
-    source: liveSource(base, ref, "DIFF", configDir),
+    source: liveSource(base, ref, "DIFF", configDir, CLAUDE_KEY),
     turns: [{ role: "user", text: "What does it do?" }],
     effort: "low",
     maxTokens: 8000,
@@ -93,11 +94,11 @@ describe("liveSource", () => {
     { "octo/widgets": "api", "Octo/Widgets": "agent" },
     { "octo/widgets": "api", "Octo/Widgets": "off" },
   ] as const)("refuses the route %j", (modelRoute) => {
-    expect(() => liveSource({ ...base, modelRoute }, ref, "DIFF", configDir)).toThrow(UserError);
+    expect(() => liveSource({ ...base, modelRoute }, ref, "DIFF", configDir, CLAUDE_KEY)).toThrow(UserError);
   });
 
   it("takes the route api without case", () => {
-    const source = liveSource({ ...base, modelRoute: { "OCTO/Widgets": "api" } }, ref, "DIFF", configDir);
+    const source = liveSource({ ...base, modelRoute: { "OCTO/Widgets": "api" } }, ref, "DIFF", configDir, CLAUDE_KEY);
     expect(source).toMatchObject({ ref, text: "DIFF" });
   });
 });

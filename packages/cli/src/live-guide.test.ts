@@ -529,6 +529,12 @@ describe("the model part of the view", () => {
 
   it("is there with the route api only", async () => {
     expect((await world.unit()).model).toEqual({
+      writer: {
+        choice: { provider: "claude", access: "key", model: null },
+        name: "Claude",
+        paidBy: "your Claude API key or profile",
+        chosen: false,
+      },
       model: "claude-opus-5-6",
       askEffort: "low",
       guideEffort: "medium",

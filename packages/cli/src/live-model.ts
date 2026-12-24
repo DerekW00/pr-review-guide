@@ -39,7 +39,7 @@ export function createLiveModel(configDir: string, now: () => Date): LiveModel {
   }
 
   async function* call(request: LiveRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
-    const { ref, route } = request.source;
+    const { ref, writer } = request.source;
     const others = request.turns.filter((turn) => turn.role === "assistant" && refKey(turn.replay.ref) !== refKey(ref));
     if (others.length > 0) throw new Error("a turn of another pull request");
     await request.confirm();
@@ -47,7 +47,7 @@ export function createLiveModel(configDir: string, now: () => Date): LiveModel {
     const mine: RunningCall = { usage: null };
     running.add(mine);
     try {
-      const createClient = route === "cli" ? createCliClient : createModelClient;
+      const createClient = writer.choice.access === "plan" ? createCliClient : createModelClient;
       const client = createClient(configDir, (usage) => {
         mine.usage = usage;
       });

@@ -14,6 +14,7 @@ import {
   offerEvents,
   plainLine,
   planDay,
+  PROVIDER_NAMES,
   END_STATE_LABELS,
   groupUnits,
   guideSource,
@@ -76,6 +77,7 @@ import {
 } from "./settings.js";
 import { createCardDesk } from "./unit-cards.js";
 import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
+import { writerFor } from "./writer.js";
 
 const QUEUE_PRS = 100;
 export const PART_CHANGED = "This part changed on GitHub. Reload the page.";
@@ -474,14 +476,17 @@ export function createWorkbench({
     const named = triaged.layers.every(({ pr, repository }) => namesRepository(pr.ref, repository));
     const route = liveRouteFor(settings, ref);
     if (route === null || !named || source.hunks.length === 0) return { guide, model: null };
-    const { id, askEffort, guideEffort, maxContextChars, dailyTokens } = settings.model;
+    const { maxContextChars, dailyTokens } = settings.model;
     const host = route === "cli" ? CLI_HOST : await modelHost();
+    const { writer, chosen } = await writerFor(configDir, settings, ref);
+    const { choice, paidBy } = writer;
     return {
       guide,
       model: {
-        model: id,
-        askEffort,
-        guideEffort,
+        writer: { choice, name: PROVIDER_NAMES[choice.provider], paidBy, chosen },
+        model: writer.model,
+        askEffort: writer.askEffort,
+        guideEffort: writer.guideEffort,
         hunks: source.hunks.length,
         chars: modelSourceChars(source, "all"),
         maxContextChars,

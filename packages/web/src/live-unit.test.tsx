@@ -20,11 +20,12 @@ import { guide } from "./guide.fixtures.js";
 import { createLiveApi } from "./live-stream.js";
 import { hunkId } from "./parts.js";
 import { UnitScreen } from "./unit-screen.js";
-import { stackView, unitView } from "./views.fixtures.js";
+import { stackView, unitView, WRITER } from "./views.fixtures.js";
 
 const ID = "octo/widgets#7";
 
 const MODEL: ModelView = {
+  writer: WRITER,
   model: "claude-opus-5-6",
   askEffort: "low",
   guideEffort: "medium",
@@ -460,7 +461,7 @@ describe("GenerateGuide on the unit page", () => {
 
     await user.click(btn);
     await waitFor(() => expect(unitActions).toContainEqual({ action: "refresh" }));
-    expect(requests).toEqual([{ ref: ID, regenerate: true }]);
+    expect(requests).toEqual([{ ref: ID, regenerate: true, writer: WRITER.choice }]);
   });
 });
 

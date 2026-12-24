@@ -1,4 +1,11 @@
-import type { AboutView, ContentHash, HunkView, LayerView, QueueView, ReviewThread, UnitView } from "@prg/core";
+import type { AboutView, ContentHash, HunkView, LayerView, QueueView, ReviewThread, UnitView, WriterView } from "@prg/core";
+
+export const WRITER: WriterView = {
+  choice: { provider: "claude", access: "key", model: null },
+  name: "Claude",
+  paidBy: "the key in ANTHROPIC_API_KEY",
+  chosen: false,
+};
 
 export const queueView: QueueView = {
   dailyMinutes: 60,

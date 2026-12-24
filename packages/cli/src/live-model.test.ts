@@ -19,6 +19,7 @@ import { createLiveModel, type LiveRequest } from "./live-model.js";
 import { liveSource } from "./model-client.js";
 import { modelUsagePath } from "./model-usage.js";
 import { LiveRouteOff, readSettings } from "./settings.js";
+import { CLAUDE_KEY } from "./writers.fixtures.js";
 
 const ref = { owner: "octo", repo: "widgets", number: 7 };
 const now = () => new Date(2026, 11, 23, 10);
@@ -47,7 +48,7 @@ async function request(): Promise<LiveRequest> {
   return {
     kind: "ask",
     system: "You answer.",
-    source: liveSource(await readSettings(configDir), ref, "DIFF", configDir),
+    source: liveSource(await readSettings(configDir), ref, "DIFF", configDir, CLAUDE_KEY),
     turns: [{ role: "user", text: "Why?" }],
     effort: "low",
     maxTokens: 8000,
@@ -101,7 +102,7 @@ describe("an earlier answer", () => {
     const asked = await request();
     const answer = (await gather(call(asked))).at(-1);
     if (answer?.type !== "end") throw new Error("no end");
-    const other = liveSource(await readSettings(configDir), { ...ref, repo: "gears" }, "DIFF", configDir);
+    const other = liveSource(await readSettings(configDir), { ...ref, repo: "gears" }, "DIFF", configDir, CLAUDE_KEY);
     const mixed = call({ ...asked, source: other, turns: [{ role: "assistant", replay: answer.replay }] });
     await expect(gather(mixed)).rejects.toThrow("another pull request");
     expect(api.calls).toHaveLength(1);

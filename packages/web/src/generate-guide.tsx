@@ -197,7 +197,12 @@ export function useGuideWriter({
     let outcome: GuideOutcome | null = null;
     let words = STREAM_ENDED;
 
-    const request = { ref: unitRef, regenerate: hasGuide, ...(automatic ? { automatic } : {}) };
+    const request = {
+      ref: unitRef,
+      regenerate: hasGuide,
+      writer: model.writer.choice,
+      ...(automatic ? { automatic } : {}),
+    };
     try {
       if (stoppingRef.current) await stoppingRef.current;
       for await (const frame of api.guide(request, controller.signal)) {

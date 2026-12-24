@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CiteView } from "./guide-view.js";
 import { PartKey } from "./record.js";
+import { WriterChoice } from "./writer.js";
 
 export const ASK_LIMITS = { question: 2000, turns: 8, sentence: 1000 } as const;
 
@@ -20,6 +21,7 @@ export const AskRequest = z.strictObject({
   part: PartKey,
   scope: AskScope,
   question: z.string().regex(/\S/).max(ASK_LIMITS.question),
+  writer: WriterChoice,
 });
 export type AskRequest = z.infer<typeof AskRequest>;
 
@@ -27,6 +29,7 @@ export const LiveGuideRequest = z.strictObject({
   ref: z.string(),
   regenerate: z.boolean(),
   automatic: z.boolean().optional(),
+  writer: WriterChoice,
 });
 export type LiveGuideRequest = z.infer<typeof LiveGuideRequest>;
 
@@ -44,7 +47,15 @@ export interface DayUsage {
   readonly limit: number;
 }
 
+export interface WriterView {
+  readonly choice: WriterChoice;
+  readonly name: string;
+  readonly paidBy: string;
+  readonly chosen: boolean;
+}
+
 export interface ModelView {
+  readonly writer: WriterView;
   readonly model: string;
   readonly askEffort: Effort;
   readonly guideEffort: Effort;
@@ -71,6 +82,9 @@ export const MODEL_ERRORS = [
   "model_refused",
   "check_failed",
   "moved",
+  "writer_changed",
+  "writer_not_ready",
+  "timed_out",
   "network",
   "api_error",
 ] as const;

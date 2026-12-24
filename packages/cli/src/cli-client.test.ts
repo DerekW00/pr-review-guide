@@ -21,6 +21,7 @@ import {
 import { liveSource, type ModelEvent, type ModelRequest } from "./model-client.js";
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { readSettings } from "./settings.js";
+import { CLAUDE_PLAN } from "./writers.fixtures.js";
 
 const ref = { owner: "octo", repo: "widgets", number: 7 };
 const FULL = { input: 120, cacheRead: 30, cacheWrite: 40, output: 50 };
@@ -51,7 +52,7 @@ async function request(extra: Partial<ModelRequest> = {}): Promise<ModelRequest>
   return {
     kind: "ask",
     system: "You answer.",
-    source: liveSource(await readSettings(configDir), ref, "DIFF", configDir),
+    source: liveSource(await readSettings(configDir), ref, "DIFF", configDir, CLAUDE_PLAN),
     turns: [{ role: "user", text: "What does it do?" }],
     effort: "low",
     maxTokens: 8000,
@@ -131,7 +132,7 @@ describe("the command", () => {
   });
 
   it("gets no at sign, so that no text of a diff can name a file for Claude Code to read", async () => {
-    const source = liveSource(await readSettings(configDir), ref, '{"text":"+ see @/etc/hosts"}', configDir);
+    const source = liveSource(await readSettings(configDir), ref, '{"text":"+ see @/etc/hosts"}', configDir, CLAUDE_PLAN);
     await collect(cliAnswer("Hi"), { source, turns: [{ role: "user", text: "And @b?" }] });
     const input = cli.calls()[0]?.input ?? "";
     expect(input).not.toContain("@");

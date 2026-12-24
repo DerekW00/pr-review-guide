@@ -1,6 +1,7 @@
 import { contentHash, type AskFrame, type AskRequest, type GuideFrame, type LiveGuideRequest } from "@prg/core";
 import { describe, expect, it, vi } from "vitest";
 import { createLiveApi, parseAskFrame, parseGuideFrame, STREAM_ENDED } from "./live-stream.js";
+import { WRITER } from "./views.fixtures.js";
 
 const PART = {
   pr: 7,
@@ -15,11 +16,13 @@ const ASK_REQUEST: AskRequest = {
   part: PART,
   scope: "hunk",
   question: "What changed?",
+  writer: WRITER.choice,
 };
 
 const GUIDE_REQUEST: LiveGuideRequest = {
   ref: "octo/widgets#7",
   regenerate: false,
+  writer: WRITER.choice,
 };
 
 const USAGE = { input: 100, cacheRead: 20, cacheWrite: 0, output: 15 };

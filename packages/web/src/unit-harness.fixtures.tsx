@@ -19,9 +19,10 @@ import { App } from "./app.js";
 import { measureRegions, unhurriedClock } from "./layout.fixtures.js";
 import { createLiveApi } from "./live-stream.js";
 import { hunkId } from "./parts.js";
-import { stackView } from "./views.fixtures.js";
+import { stackView, WRITER } from "./views.fixtures.js";
 
 export const MODEL: ModelView = {
+  writer: WRITER,
   model: "claude-opus-5-6",
   askEffort: "low",
   guideEffort: "medium",

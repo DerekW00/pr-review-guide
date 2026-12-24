@@ -27,6 +27,7 @@ import { usageToday } from "./model-usage.js";
 import type { ModelDesk } from "./server.js";
 import { liveSettings, type Settings } from "./settings.js";
 import type { ModelUnit } from "./workbench.js";
+import { routeOf, writerFor } from "./writer.js";
 
 const MAX_TOKENS = 32_000;
 const TRIES = 2;
@@ -98,12 +99,14 @@ export function createLiveGuide({
   let settled = 0;
 
   async function* write(unit: ModelUnit, settings: Settings, signal: AbortSignal): AsyncGenerator<GuideFrame> {
-    const { id: model, guideEffort: effort, dailyTokens } = settings.model;
+    const { dailyTokens } = settings.model;
+    const { writer } = await writerFor(configDir, settings, unit.ref);
+    const { model, guideEffort: effort } = writer;
     const today = () => usageToday(configDir, dailyTokens, now());
     const hunks = unit.source.hunks.length;
     const chars = modelSourceChars(unit.source, "all");
     const text = renderModelSource(unit.source, "all", blockKey(unit.source));
-    const source = liveSource(settings, unit.ref, text, configDir);
+    const source = liveSource(settings, unit.ref, text, configDir, writer);
 
     let turns: readonly ModelTurn[] = [];
     let usage: TokenUsage | null = null;
@@ -145,7 +148,7 @@ export function createLiveGuide({
         yield { type: "progress", phase: "checking", chars: written };
         const read = readGuide(ended, unit.source);
         if ("stored" in read) {
-          const origin = { route: source.route, model: ended.model, at: localIso(now()) } as const;
+          const origin = { route: routeOf(writer.choice.access), model: ended.model, at: localIso(now()) } as const;
           await unit.storeGuide({ ...read.stored, origin }, signal);
           if (signal.aborted) return;
           yield { type: "done", cached: false, model: ended.model, usage, today: await today() };

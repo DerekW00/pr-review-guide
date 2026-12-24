@@ -392,3 +392,295 @@ The page no longer shows: tokens of a guide or an answer, "Today: n of m tokens"
 | Work code goes to a provider the owner did not mean | Choice for each repository; one confirmation for a new provider; `off` only in the settings file |
 | A provider's command line changes its flags | Flag tests; a failed start shows "this version of `codex` is not supported" with the version; the other providers keep working |
 | A key reaches the page, a log or a file | Keys are read only from prg's environment into the child environment; tests grep responses, logs and the config folder for a sentinel key |
+
+## B and C, final amendments after review
+
+Reviewers attacked parts B and C from four sides and a judge checked each claim against the code and the command lines. Where this section and the text above differ, this section wins.
+
+### Edits to the text above
+
+**Floors that stay**
+1. "The tool stores no code text…": add "The private folders that Codex and Antigravity need exist for one call and are removed after it."
+2. "A model never gets tools": add "prg checks this for each version of `codex` and `agy` against its own local test server before it offers that provider."
+
+**B, What the owner sees**
+
+3. Replace the first line example with "**Writer: Claude · plan sign-in · claude-opus-5-6**". Add "While a guide runs, the line names the writer of that run."
+4. Item 2, replace with: "**Access:** 'Plan sign-in' or 'API key'. Each names what pays: 'the sign-in of `codex` on the machine where prg runs', or the variable or profile, such as `OPENAI_API_KEY`, 'billed for each call'. If it is not ready, one sentence says why and what to run on that machine. 'Check again' repeats the check. prg never shows, reads into the page or stores a key."
+5. Item 3, replace with: "**Model:** the list that the provider's command line reports for this access. For Claude: the model of the settings file, and with plan sign-in also `opus`, `sonnet`, `haiku`. The page always shows a concrete id and the effort that will be used."
+6. Replace the confirmation paragraph with: "The page asks once for each repository and each pair of provider and access: 'Send code of `owner/repo` to OpenAI? prg uses your Codex sign-in on the machine where it runs. It also sends code by itself when you open a unit that has no guide. Check your employer's rules.' For a key: 'The key in `OPENAI_API_KEY` is billed for each call.'"
+7. Add: "**First use.** Until the owner has pressed 'Write a reading guide' or saved a writer for a repository, prg starts nothing by itself there. The page says: 'Nothing is sent until you press the button. After that, prg starts guides for `owner/repo` by itself.' The press counts as the confirmation for the writer that the line names."
+8. Replace the kept-tool sentence with: "Codex keeps one tool that prg cannot remove, a question to you. It fails here." and "Antigravity keeps one tool that prg cannot remove, for background tasks. It has none to work on."
+9. Replace "It applies to the next guide… names its writer" with: "It applies to the next guide and the next question. A running guide keeps its writer. A question thread ends when the writer changes. A stored guide names its writer. A new guide replaces it; the button says 'Write it again with Codex' and the line below says 'This replaces the guide by Claude.'"
+
+**B, Types:** replace the block with section 3 below. In "Limit", replace "each client checks that itself (below)" with "each provider module checks that before every call".
+
+**B, Where the choice lives**
+
+10. Replace "`model.id` loses its `claude-` rule and is the default model for Claude only" with "`model.id` keeps its `claude-` rule and is for Claude only."
+11. Add to the `writers.json` bullet: "An entry holds the choice, the efforts of its model, the confirmed pairs, and the `modelRoute` value it was made under. If that value differs now, the entry does not count. If the file cannot be read, prg makes no call and says so. prg reads the file again before each write, and writes one at a time."
+12. Replace the routes bullet with the contract in section 3.
+13. Add: "prg reads the choice once for each guide job or question. Every request carries the choice that the page showed; if it is not the current one, the answer is 409 and nothing is sent. Each call still checks that the repository's `modelRoute` is `cli` or `api`."
+
+**B, Clients**
+
+14. Replace the table with the six entries of section 4.
+15. Replace "Every command-line client: …" with: "Every command-line client: no shell; an environment built from a list of allowed names, never the whole environment; one new folder with mode 0700 for each call, removed after it and swept at start when its process is gone; an empty working folder; the prompt only on stdin, with `@` escaped before any JSON encoding; the process group killed on stop, on timeout and when prg ends. Time limits: 15 minutes for a guide, 5 for a question. Codex gives the answer whole; the page shows the elapsed time."
+16. Add: "**Before each call** prg runs the sign-in check with the environment, home and flags of the call. If it does not name exactly the expected method, nothing is sent."
+17. Add: "**During the call** prg reads the events. A tool step, an unknown kind of step, an unexpected tool in Claude's first event, or a sign-in that is no longer a link ends the call, and the answer is discarded."
+18. Add: "**`start`** means that the call may have been billed. If a call ends without a clear refusal from the provider, the client sends `start` before it throws, so that a reload does not pay again."
+19. Replace "maps … to the existing error codes" with: "… to the existing codes and three new ones: `writer_changed`, `writer_not_ready`, `timed_out`. The shared texts name no provider."
+20. **Ready or not**, replace with: "Found without a model call, by the texts in section 4, never by the exit code alone. The status text can hold an email or part of a key, so it is never logged or passed on. The page's result is kept for one minute; a call never uses it."
+21. **Models**, replace with: "`codex debug models`: the entries with `visibility: list`, and for a key also `supported_in_api`. `agy models`, run with the settings of the access: the ids that end in `-low`, `-medium`, `-high` or `-xhigh`, shown once without that ending. The first entry is the default. Kept for ten minutes."
+22. **Effort**, add: "For Antigravity the effort is the ending of the model id."
+
+**B, Tools**
+
+23. Replace the "Proof" column for Codex and Antigravity, and the paragraph below the table, with: "**The tool check.** For each version of `codex` and `agy` on a machine, prg starts the real command line once against its own server on 127.0.0.1, with the arguments of a call, a fake key and an empty home. The provider is offered only if a request arrived, the request holds the test prompt, the offered tools are exactly `request_user_input`, or `manage_task` (and `finish` with a schema), and the content of a canary file named with `@` is absent. The result is kept in `writer-checks.json` by version. Limit: it uses a fake key, so it does not see features that only a plan sign-in turns on. The event check covers part of that. The tests run the same check, plus forced tool calls. A skipped real-binary test is reported as skipped, not as passed."
+
+**C**
+
+24. Add: "Only the rendering changes. Frames, `UnitView` and the usage file keep their numbers."
+25. Replace the second paragraph with: "`model.dailyTokens` limits calls with a key. Usage lines gain `access`; lines without it count. `0` blocks every call, for a plan too. A key call counts as sent characters / 4 until the provider reports usage, and the estimate stays when none arrives. It is dropped when the provider refused the call. The error names the setting. For a plan the provider's own limit applies. prg cannot see paid extra usage or credits on a plan; the README says so."
+
+**What can go wrong**
+
+26. Row 1, guard: "Exact sign-in check before each call; allowed-names environment; Claude without user settings and with an empty Anthropic profile folder; private home without a sign-in for key runs; never `forced_login_method`."
+27. Row "saved sign-in is damaged", add: "`auth.lock` is linked too, so prg and the owner's sessions share one lock."
+28. Row "command line changes its flags", replace with: "The tool check runs again for each new version and fails closed: 'prg could not confirm that this version of `codex` (x.y) runs without tools. The other writers still work.'"
+
+**README, in the same change**
+- `cli` and `api` now mean "live calls allowed"; the page picks the company.
+- `cli` no longer reads the user settings of Claude Code. A Claude Code that works through Bedrock, Vertex, a gateway or `apiKeyHelper` is refused; use `api`.
+- New files `writers.json` and `writer-checks.json`.
+- Update prg on every machine: an older prg cannot read a guide with the new origin fields.
+- Lines to change: 17-19, 124-130, 138, 142-165, 195-208, 211-220, 224-231. Also `no-route-box.tsx:34-37`.
+
+### Types and route contract (final)
+
+```ts
+// core/src/writer.ts
+export const PROVIDERS = ["claude", "codex", "antigravity"] as const;
+export type Provider = (typeof PROVIDERS)[number];
+export const ACCESSES = ["plan", "key"] as const;
+export type Access = (typeof ACCESSES)[number];
+
+export const WriterChoice = z.strictObject({
+  provider: z.enum(PROVIDERS),
+  access: z.enum(ACCESSES),
+  model: z.string().regex(/^(?!sk-)[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/).nullable(),
+}).refine((c) => c.model !== null || c.provider === "claude", "a model is needed");
+export type WriterChoice = z.infer<typeof WriterChoice>;   // null = model.id of the settings file
+export type WriterPair = `${Provider}:${Access}`;
+
+export interface ModelChoice { readonly id: string | null; readonly label: string; readonly efforts: readonly Effort[] }
+export type AccessView = {
+  readonly access: Access;
+  readonly goesTo: string;   // "OpenAI, through your Codex sign-in"; a gateway shows its host
+  readonly paidBy: string;   // "your Codex sign-in" | "the key in OPENAI_API_KEY"
+} & ({ readonly ready: true; readonly models: readonly ModelChoice[] }
+   | { readonly ready: false; readonly why: string });
+export interface ProviderView {
+  readonly provider: Provider;
+  readonly name: string;
+  readonly keptTool: string | null;
+  readonly accesses: readonly AccessView[];
+}
+export interface WritersView {
+  readonly choice: WriterChoice;
+  readonly chosen: boolean;                    // false: default from modelRoute, no automatic start
+  readonly confirmed: readonly WriterPair[];
+  readonly providers: readonly ProviderView[];
+}
+export const WriterRequest = z.strictObject({ ref: z.string(), choice: WriterChoice, confirmed: z.boolean() });
+export interface WritersSaved { readonly writers: WritersView; readonly view: UnitView }
+export const WRITER_REFUSALS = ["route_off", "not_ready", "needs_confirmation", "unknown_model"] as const;
+
+// core/src/model.ts
+// AskRequest and LiveGuideRequest gain:  writer: WriterChoice        (required)
+// MODEL_ERRORS gains: "writer_changed", "writer_not_ready", "timed_out"
+export interface WriterView { readonly choice: WriterChoice; readonly name: string; readonly paidBy: string; readonly chosen: boolean }
+// ModelView gains: writer: WriterView. Its model and efforts are the resolved ones; host = goesTo.
+// Frames are unchanged; frame.host = goesTo.
+
+// core/src/guide.ts, GuideOrigin gains (route stays: plan -> "cli", key -> "api")
+provider: z.enum(PROVIDERS).optional(), access: z.enum(ACCESSES).optional(),
+
+// cli/src/writer.ts
+export interface Writer {
+  readonly choice: WriterChoice;
+  readonly model: string;          // concrete, agy without the effort ending
+  readonly askEffort: Effort;      // already lowered to what the model supports
+  readonly guideEffort: Effort;
+  readonly goesTo: string;
+  readonly paidBy: string;
+}
+// LiveSource: `writer: Writer` replaces `route`. Clients read the writer only from request.source.
+
+export interface ProviderKit {
+  readonly provider: Provider;
+  readonly name: string;
+  readonly keptTool: string | null;
+  access(access: Access, options: { again: boolean; settings: Settings }): Promise<AccessView>;  // no model call
+  client(onUsage: (usage: TokenUsage) => void): ModelClient;  // checks the sign-in itself before sending
+}
+
+// cli/src/writers-store.ts, writers.json, mode 0600
+interface WritersFile { version: 1; repositories: Record<string /* lower case */, {
+  route: "cli" | "api"; choice: WriterChoice; efforts: readonly Effort[]; confirmed: readonly WriterPair[] }> }
+export function writerFor(configDir: string, settings: Settings, ref: PrRef): Promise<{ writer: Writer; chosen: boolean }>;
+
+// cli/src/model-usage.ts: UsageLine gains access: z.enum(ACCESSES).optional()
+```
+
+**Routes** (same token, Host and Origin checks)
+
+| Request | Answer |
+|-|-|
+| `GET /api/writers?ref=…&again=0\|1` | 200 `WritersView`. May start status commands. 409 `{error, code:"route_off"}` for `off` and `agent` |
+| `POST /api/writers`, body `WriterRequest` | 200 `WritersSaved`. 409 `{error, code}` with one of `WRITER_REFUSALS`. `needs_confirmation` when the pair is not confirmed and `confirmed` is false |
+| `POST /api/model/ask`, `/api/model/guide` | As today, plus 409 `writer_changed` when `writer` is not the current choice, and 409 `writer_not_ready` |
+
+- `automatic: true` without a counting entry gives 409 `writer_not_ready`; nothing is sent.
+- A guide request that is not automatic, with the default writer and no entry, creates the entry and confirms that pair.
+- `GET /api/unit` only reads `writers.json`. It never starts a command.
+
+**Client event rules:** `start` comes before any `text`; `end.model` is the concrete id; `ModelRefusal` carries the provider's own wording. Codex sends `start` at the first `agent_message` or `reasoning` item, at `turn.completed`, or before an unclear failure.
+
+### Command line and environment for the six choices (final)
+
+**Common.** `RUN` = `mkdtemp(<os tmpdir>/prg-writer-<pid>-)`, mode 0700. `RUN/work` is the empty cwd.
+
+`BASE_ENV`, copied only when set:
+```
+PATH HOME USER LOGNAME SHELL TMPDIR LANG LC_ALL LC_CTYPE TZ XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
+HTTP_PROXY HTTPS_PROXY ALL_PROXY NO_PROXY http_proxy https_proxy all_proxy no_proxy
+SSL_CERT_FILE SSL_CERT_DIR NODE_EXTRA_CA_CERTS
+```
+`SCHEMA` = `z.toJSONSchema(json, {target:"draft-7"})` without `$schema`.
+
+**1. Claude, plan**
+```
+env:   BASE_ENV + ANTHROPIC_CONFIG_DIR=RUN/anthropic (empty) + CLAUDE_CONFIG_DIR only if the owner set it
+check: claude --setting-sources "" auth status
+       authMethod=="claude.ai" && apiProvider=="firstParty" && !apiKeySource && subscriptionType is a non-empty string
+call:  claude --print --output-format stream-json --verbose --include-partial-messages --no-session-persistence
+       --safe-mode --strict-mcp-config --setting-sources "" --tools "" --model M --effort E --system-prompt S
+       [--json-schema SCHEMA]                      # prompt on stdin
+init:  apiKeySource "none"; tools within {StructuredOutput}; mcp_servers []
+```
+Proven: the check on the Mac, and the flags without a schema against a fake server. **Unproven:** a real plan call with `--setting-sources ""`; the second machine.
+
+**2. Claude, key:** the existing SDK client.
+```
+ANTHROPIC_API_KEY set:          new Anthropic({ ...options, apiKey: KEY, authToken: null })
+else ANTHROPIC_AUTH_TOKEN, else the profile:   as today
+ready: one of the three is present; paidBy names it; goesTo keeps the host rule and the https rule
+```
+**Unproven:** any call with a real key.
+
+**3. Codex, plan**
+```
+RUN/home/auth.json -> ${CODEX_HOME:-~/.codex}/auth.json      RUN/home/auth.lock -> …/auth.lock
+env:   BASE_ENV + CODEX_HOME=RUN/home + CODEX_CA_CERTIFICATE if set
+check: codex login status        # stderr has the line "Logged in using ChatGPT"
+files: RUN/system.md, RUN/schema.json,
+       RUN/catalog.json = `codex debug models`, every model set to: tool_mode="direct", multi_agent_version=null,
+       apply_patch_tool_type=null, experimental_supported_tools=[], supports_search_tool=false, shell_type="disabled"
+call:  codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules -s read-only
+  -c 'approval_policy="never"' -c 'web_search="disabled"' -c project_doc_max_bytes=0
+  -c include_permissions_instructions=false -c include_environment_context=false
+  -c include_apps_instructions=false -c include_collaboration_mode_instructions=false
+  -c skills.include_instructions=false -c 'history.persistence="none"' -c agents.enabled=false
+  -c 'model_catalog_json="RUN/catalog.json"' -c 'model_instructions_file="RUN/system.md"'
+  --disable <each of: shell_tool unified_exec code_mode_host multi_agent multi_agent_v2 apps plugins remote_plugin
+    hooks browser_use browser_use_external browser_use_full_cdp_access in_app_browser computer_use image_generation
+    view_image goals sleep_tool memories tool_suggest skill_mcp_dependency_install workspace_dependencies
+    request_permissions_tool shell_snapshot>
+  -m M -c 'model_reasoning_effort="E"' [--output-schema RUN/schema.json] -        # prompt on stdin
+usage: input = input_tokens - cached_input_tokens; cacheRead = cached_input_tokens; output = output_tokens
+after: RUN/home/auth.json must still be a link; if not, stop offering this access and say so
+```
+`M` must be in the catalog. Never pass `forced_login_method`. Proven: the check with a linked home; the argv, `WireGuide` as schema and the tool list against a fake server. **Unproven:** a real call from the linked home; a token refresh through the link; a home in `/tmp` on the second machine (the probe saw a PATH-alias warning there).
+
+**4. Codex, key**
+```
+env:   BASE_ENV with HOME=RUN/home + CODEX_HOME=RUN/home (no link) + CODEX_API_KEY=(CODEX_API_KEY, else OPENAI_API_KEY)
+ready: the variable is present; paidBy names the variable that was read
+call:  as 3
+```
+**Unproven:** a real key.
+
+**5. Antigravity, plan**
+```
+RUN/work/.agents/agents/prgtext.md:
+---
+name: prgtext
+description: text only
+excludeDefaultComponents: true
+tools: []                # [finish] when a schema is used
+mainAgent: true
+subagent: false
+---
+<system text>
+
+RUN/g/antigravity-cli/: links to antigravity-oauth-token-unified and the "…-unified-session" file of
+  ~/.gemini/antigravity-cli, each only if it exists. Take the exact second name from the second machine; the probe shortens it.
+env:   BASE_ENV + AGY_CLI_DISABLE_AUTO_UPDATE=1
+check: agy --gemini_dir=RUN/g login --status        # stdout ends with "(Google OAuth)."
+call:  agy --gemini_dir=RUN/g --input-format stream-json --output-format stream-json --agent prgtext
+       --disable-slash-commands --no-server --model <stem>-<effort> --print-timeout 15m|5m [--json-schema SCHEMA]
+stdin: {"event":"user","message":{"role":"user","content":"<escaped prompt>"}}     # one line
+read:  init.agent=="prgtext"; structured_output with a schema, else the text deltas;
+       a second user_input step ends the call as schema_failed; never use init.tools
+usage: input = input_tokens; cacheRead = cache_read_tokens; output = output_tokens + thinking_tokens
+```
+prg's own timer fires 5 s after `--print-timeout`. Proven: the check on the Mac; tool list and events against a fake server in key mode. **Unproven:** `tools: []` and the full `WireGuide` on a plan; the links on the second machine under the allowlist; what a token refresh does to the links.
+
+**6. Antigravity, key:** as 5, with these differences.
+```
+env:   BASE_ENV with HOME=RUN/home (empty) + AGY_CLI_DISABLE_AUTO_UPDATE=1 + GEMINI_API_KEY; no sign-in links
+flag:  --settings '{"modelProvider":"gemini"}' before any subcommand and in the call
+check: … login --status  ->  "Signed in via Gemini API key (GEMINI_API_KEY)."
+models: agy --gemini_dir=… --settings '{"modelProvider":"gemini"}' models    # another list, no claude-*
+```
+The same `<stem>-<effort>` ids work here (ran; the effort arrived as `thinkingLevel`). Without the key agy refuses to start. **Unproven:** a real key.
+
+**Tool check (3 to 6):** the key form, plus `-c 'openai_base_url="http://127.0.0.1:PORT/v1"'` for Codex or `GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:PORT` for agy. The server speaks HTTP/1.1 and answers an upgrade request with 426. These base-URL settings never appear in a real call.
+
+### Build split (final)
+
+**First:** part A's branch `ctx` has 10 uncommitted files. Commit and merge it. B starts from that point.
+
+**Beside step 0: piece C (web, rendering only).** `live-format.ts`, `generate-guide.tsx`, `ask-box.tsx`, `use-ask.ts`, `drafts.tsx`, `day-usage.ts` and their tests. Merge it before piece 5 starts.
+
+**Step 0, alone:**
+- core: new `writer.ts`; `model.ts`, `guide.ts`, `index.ts`.
+- cli: `writer.ts` (types, a stub `writerFor` that uses the route), `model-client.ts` (only `LiveSource.writer` and `liveSource`), `model-failure.ts` (neutral texts, new codes).
+- cli, with real bodies and tests: `writer-run.ts` (env list, `RUN` folder, sweep, line reader, time limit), `proof-server.ts` (loopback server that records requests), `process-group.ts` (takes the folder to remove).
+- The test literals that stop compiling.
+
+**Then five pieces at once:**
+
+| Piece | Files |
+|-|-|
+| 1 Codex | new `codex-kit.ts`, `codex-client.ts`, fake codex fixtures, tests |
+| 2 Antigravity | new `agy-kit.ts`, `agy-client.ts`, fake agy fixtures, tests |
+| 3 Claude | new `claude-kit.ts`; `cli-client.ts`, `model-client.ts` (SDK body), `fake-cli.fixtures.ts` (`init` with `apiKeySource`, `tools`, `mcp_servers`), tests |
+| 4 Desk and routes | new `writers-store.ts`, `writers-desk.ts`; `writer.ts` body, `settings.ts`, `server.ts`, `open.ts`, `workbench.ts`, `live-model.ts`, `live-guide.ts`, `live-ask.ts`, `model-desk.ts`, `model-usage.ts`, tests |
+| 5 Web (after C) | new `writers-api.ts`, `writer-line.tsx` and test; `app.tsx`, `main.tsx`, `unit-screen.tsx`, `unit-stream.tsx`, `generate-guide.tsx`, `ask-box.tsx`, `use-ask.ts`, `guide-section.tsx`, `no-route-box.tsx`, `live.css`, `views.fixtures.ts` |
+
+**Last, one hand:** `README.md`, the e2e test, the real-binary tests, then section 6.
+
+**Contracts**
+- 1, 2, 3 to 4: `ProviderKit`. Piece 4 works against a fake kit. A kit never reads `writers.json`. Piece 4 never builds an argv or a child environment.
+- 4 to 5: the types and routes of section 3. Piece 5 works against a fake `WritersApi`, passed as an optional `App` prop.
+- Shared rule: a kit's `client` runs its own sign-in check, so a missed check in the desk cannot send code.
+
+**Tests that must exist**
+- Sentinel keys in all variables never reach a child that should not have them, a response, a log or the config folder.
+- A stored Codex key is not "plan". A Claude profile, helper or Bedrock setting is not "plan".
+- A request with an old writer sends nothing. `automatic` without an entry sends nothing.
+- A Codex timeout does not start again on reload.
+- `RUN` is gone after success, stop and timeout.
+

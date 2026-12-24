@@ -4,10 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { GuideWriterPanel, useGuideWriter, type GuideWriterOptions } from "./generate-guide.js";
 import { createLiveApi } from "./live-stream.js";
+import { WRITER } from "./views.fixtures.js";
 
 const UNIT_REF = "octo/widgets#7";
 
 const MODEL: ModelView = {
+  writer: WRITER,
   model: "claude-opus-5-6",
   askEffort: "low",
   guideEffort: "medium",
@@ -70,7 +72,7 @@ describe("GenerateGuide", () => {
     expect(screen.getByText(/Goes to the Claude API: 12 hunks/)).toBeTruthy();
     const firstBtn = screen.getByRole("button", { name: "Write a reading guide" });
     await user.click(firstBtn);
-    expect(requests[0]?.body).toEqual({ ref: UNIT_REF, regenerate: false });
+    expect(requests[0]?.body).toEqual({ ref: UNIT_REF, regenerate: false, writer: WRITER.choice });
 
     await act(async () => {
       streams[0]?.push({
@@ -97,7 +99,7 @@ describe("GenerateGuide", () => {
 
     expect(screen.getByText(/Goes to local\.test:/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Write it again" }));
-    expect(requests[1]?.body).toEqual({ ref: UNIT_REF, regenerate: true });
+    expect(requests[1]?.body).toEqual({ ref: UNIT_REF, regenerate: true, writer: WRITER.choice });
   });
 
   it("shows progress in words, reports no counts, and runs onDone only after done", async () => {

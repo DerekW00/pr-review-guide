@@ -25,6 +25,7 @@ import { ModelFailure } from "./model-failure.js";
 import { startServer, TOKEN_HEADER, type ModelDesk, type RunningServer } from "./server.js";
 import { readSettings } from "./settings.js";
 import { createWorkbench } from "./workbench.js";
+import { CLAUDE_KEY } from "./writers.fixtures.js";
 
 const now = () => new Date(2026, 11, 23, 10);
 const ASK = {
@@ -33,6 +34,7 @@ const ASK = {
   part: { pr: 7, path: "src/a.ts", contentHash: "0123456789abcdef", occurrence: 0 },
   scope: "hunk",
   question: "Why?",
+  writer: CLAUDE_KEY.choice,
 };
 
 let configDir: string;
@@ -51,7 +53,7 @@ const DONE = {
 
 const liveDesk: ModelDesk = {
   async *ask(ref, { question }, signal) {
-    const source = liveSource(await readSettings(configDir), ref, "DIFF", configDir);
+    const source = liveSource(await readSettings(configDir), ref, "DIFF", configDir, CLAUDE_KEY);
     const events = createLiveModel(configDir, now).call(
       {
         kind: "ask",
@@ -219,14 +221,14 @@ describe("a streaming answer", () => {
     expect(headers["content-type"]).toBe("application/json; charset=utf-8");
     expect(JSON.parse(body)).toEqual({
       code: "rate_limited",
-      error: "The Claude API limits the rate of requests now. Try again later.",
+      error: "The provider limits the rate of requests now. Try again later.",
       retryAfterSeconds: 17,
     });
   });
 
   it("ends with an error frame when it breaks later, and hides an unexpected error", async () => {
     for (const [thrown, code, error] of [
-      [new ModelFailure("network"), "network", "The connection to the Claude API failed or ended early. Try again."],
+      [new ModelFailure("network"), "network", "The connection to the provider failed or ended early. Try again."],
       [new Error("a secret detail"), "api_error", "Unexpected error"],
     ] as const) {
       await serve(asking(async function* () {
@@ -262,7 +264,7 @@ describe("a streaming answer", () => {
         throw new ModelFailure("check_failed", undefined, ["stops.0.title: longer than 80 characters"]);
       },
     });
-    const { body } = await ask({ path: "/api/model/guide", body: { ref: ASK.ref, regenerate: true } });
+    const { body } = await ask({ path: "/api/model/guide", body: { ref: ASK.ref, regenerate: true, writer: ASK.writer } });
     expect(JSON.parse(body)).toMatchObject({ code: "check_failed", problems: ["stops.0.title: longer than 80 characters"] });
     expect(printed).toEqual([]);
   });
@@ -323,7 +325,7 @@ describe("a streaming answer", () => {
         yield done;
       },
     });
-    const { body } = await ask({ path: "/api/model/guide", body: { ref: ASK.ref, regenerate: true } });
+    const { body } = await ask({ path: "/api/model/guide", body: { ref: ASK.ref, regenerate: true, writer: ASK.writer } });
     expect(framesOf(body)).toEqual([done]);
     expect(seen).toEqual([{ owner: "octo", repo: "widgets", number: 7 }, true]);
   });

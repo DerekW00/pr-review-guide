@@ -21,6 +21,7 @@ import type { Runner } from "./gh.js";
 import { openServer } from "./open.js";
 import { TOKEN_HEADER, type RunningServer } from "./server.js";
 import { createWorkbench } from "./workbench.js";
+import { CLAUDE_KEY, CLAUDE_PLAN } from "./writers.fixtures.js";
 
 const fixtures = new URL("../../../fixtures/", import.meta.url);
 
@@ -143,6 +144,8 @@ export async function startWorld(): Promise<LiveWorld> {
     return (await response.json()) as UnitView;
   }
 
+  let writer = CLAUDE_KEY.choice;
+
   const world: LiveWorld = {
     api,
     configDir,
@@ -151,6 +154,7 @@ export async function startWorld(): Promise<LiveWorld> {
     prs: readFixtures(),
     beforeRead: () => undefined,
     settings(route = "api", model = {}) {
+      writer = route === "cli" ? CLAUDE_PLAN.choice : CLAUDE_KEY.choice;
       const repos = ["better-auth/better-auth", "honojs/hono"];
       const each = (value: string) => Object.fromEntries(repos.map((repo) => [repo, value]));
       writeFileSync(
@@ -161,12 +165,12 @@ export async function startWorld(): Promise<LiveWorld> {
     unit: (ref = DEEP) => view(send(`/api/unit?ref=${encodeURIComponent(ref)}`)),
     act: (action, ref = DEEP) => view(send("/api/unit/actions", { ref, action })),
     cards: (action, ref = DEEP) => view(send("/api/unit/cards", { ref, action })),
-    post: (path, body, signal) => send(`/api/model/${path}`, body, signal),
+    post: (path, body, signal) => send(`/api/model/${path}`, { writer, ...body }, signal),
     ask: async (part, { ref = DEEP, thread = null, scope = "hunk", question = "What does it do?" } = {}) =>
-      readAnswer(await send("/api/model/ask", { ref, thread, part, scope, question })),
-    guide: async (regenerate = false, ref = DEEP) => readAnswer(await send("/api/model/guide", { ref, regenerate })),
+      readAnswer(await send("/api/model/ask", { ref, thread, part, scope, question, writer })),
+    guide: async (regenerate = false, ref = DEEP) => readAnswer(await send("/api/model/guide", { ref, regenerate, writer })),
     opened: async (ref = DEEP) =>
-      readAnswer(await send("/api/model/guide", { ref, regenerate: false, automatic: true })),
+      readAnswer(await send("/api/model/guide", { ref, regenerate: false, automatic: true, writer })),
     async stopGuide(ref = DEEP) {
       const { status } = await send("/api/model/guide/stop", { ref });
       if (status !== 200) throw new Error(`the stop was answered with ${status}`);

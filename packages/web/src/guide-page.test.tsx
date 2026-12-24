@@ -16,7 +16,7 @@ import {
   regionOf,
   withStatus,
 } from "./unit-harness.fixtures.js";
-import { stackView } from "./views.fixtures.js";
+import { stackView, WRITER } from "./views.fixtures.js";
 
 const live: UnitView = { ...stackView, model: MODEL };
 const MARK_SECTION = "Mark section read, I can explain it";
@@ -364,7 +364,7 @@ describe("a unit with no valid guide", () => {
   it("starts to write one when it opens, shows the progress and keeps the hunks in the order of the rules", async () => {
     const app = await openApp(live);
     expect(app.guides.map(({ body }) => JSON.parse(body))).toEqual([
-      { ref: live.id, regenerate: false, automatic: true },
+      { ref: live.id, regenerate: false, automatic: true, writer: WRITER.choice },
     ]);
     await app.guides[0]!.send({ type: "progress", phase: "writing", chars: 420 });
     const progress = screen.getByText("Writing the guide…");
@@ -505,7 +505,7 @@ describe("a unit with no valid guide", () => {
     await app.user.click(screen.getByRole("button", { name: "Stop" }));
     expect(app.stops.map((body) => JSON.parse(body))).toEqual([{ ref: live.id }]);
     await app.user.click(screen.getByRole("button", { name: "Write a reading guide" }));
-    expect(JSON.parse(app.guides[1]!.body)).toEqual({ ref: live.id, regenerate: false });
+    expect(JSON.parse(app.guides[1]!.body)).toEqual({ ref: live.id, regenerate: false, writer: WRITER.choice });
   });
 
   it("does not say that it was stopped when prg did not take the stop", async () => {

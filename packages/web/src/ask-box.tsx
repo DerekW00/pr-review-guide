@@ -542,6 +542,7 @@ function StandaloneAskBox(props: AskBoxProps) {
     path: props.path,
     lines: props.lines,
     api: props.api,
+    writer: props.model.writer.choice,
     onSkipPending: props.onSkipPending,
   });
   return (

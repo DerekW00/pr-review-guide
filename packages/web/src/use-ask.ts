@@ -8,6 +8,7 @@ import {
   type ModelError,
   type ModelView,
   type PartKey,
+  type WriterChoice,
 } from "@prg/core";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useDraftActions } from "./drafts.js";
@@ -65,6 +66,7 @@ export interface UseAskOptions {
   readonly path: string;
   readonly lines: LineRange;
   readonly api: LiveApi;
+  readonly writer: WriterChoice;
   readonly onSkipPending?: SkipPending | undefined;
   readonly onAnnounce?: ((text: string) => void) | undefined;
 }
@@ -149,6 +151,7 @@ interface StreamTarget {
   readonly askedText: string;
   readonly overrideQuestion: string | undefined;
   readonly api: LiveApi;
+  readonly writer: WriterChoice;
   readonly controller: AbortController;
   readonly threadId: number;
   readonly turnId: number;
@@ -171,6 +174,7 @@ async function runAskStream(target: StreamTarget): Promise<void> {
     askedText,
     overrideQuestion,
     api,
+    writer,
     controller,
     threadId,
     turnId,
@@ -191,6 +195,7 @@ async function runAskStream(target: StreamTarget): Promise<void> {
     part,
     scope,
     question: askedText,
+    writer,
   };
 
   let sentThreadId: string | null = null;
@@ -320,6 +325,7 @@ export function useAsk({
   path,
   lines,
   api,
+  writer,
   onSkipPending,
   onAnnounce,
 }: UseAskOptions): UseAskState {
@@ -474,6 +480,7 @@ export function useAsk({
         askedText,
         overrideQuestion,
         api,
+        writer,
         controller,
         threadId,
         turnId,
@@ -500,7 +507,7 @@ export function useAsk({
         },
       });
     },
-    [announce, api, lines, part, path, scope, setQuestion, unitRef, updateThread, updateThreads, updateTurn],
+    [announce, api, lines, part, path, scope, setQuestion, unitRef, updateThread, updateThreads, updateTurn, writer],
   );
 
   const stop = useCallback(() => {
@@ -593,6 +600,7 @@ interface LiveStore {
     path: string,
     lines: LineRange,
     api: LiveApi,
+    writer: WriterChoice,
     fallbackAnnounce: (text: string) => void,
     overrideQuestion?: string,
   ) => Promise<void>;
@@ -605,6 +613,7 @@ interface LiveStore {
     questionText: string,
     agreed: string,
     api: LiveApi | null,
+    writer: WriterChoice | null,
     fallbackAnnounce: (text: string) => void,
     onSkipPending: SkipPending | undefined,
   ) => Promise<void>;
@@ -724,6 +733,7 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       path: string,
       lines: LineRange,
       api: LiveApi,
+      writer: WriterChoice,
       fallbackAnnounce: (text: string) => void,
       overrideQuestion?: string,
     ) => {
@@ -808,6 +818,7 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
         askedText,
         overrideQuestion,
         api,
+        writer,
         controller,
         threadId,
         turnId,
@@ -851,6 +862,7 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       questionText: string,
       agreed: string,
       api: LiveApi | null,
+      writer: WriterChoice | null,
       fallbackAnnounce: (text: string) => void,
       onSkipPending: SkipPending | undefined,
     ) => {
@@ -874,8 +886,8 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
           updateEntry(key, (entry) => ({ ...entry, skipping: false }));
         }
       }
-      if (ok && api && mountedRef.current) {
-        await askFor(unitRef, part, path, lines, api, fallbackAnnounce, questionText);
+      if (ok && api && writer && mountedRef.current) {
+        await askFor(unitRef, part, path, lines, api, writer, fallbackAnnounce, questionText);
       }
     },
     [askFor, updateEntry],
@@ -973,7 +985,7 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
         announcement: "",
         ask: (overrideQuestion) => {
           if (!api || !model) return Promise.resolve();
-          return store.askFor(unitRef, part, path, lines, api, onAnnounce, overrideQuestion);
+          return store.askFor(unitRef, part, path, lines, api, model.writer.choice, onAnnounce, overrideQuestion);
         },
         stop: () => store.stopFor(unitRef, part),
         skipPendingAndAskAgain: (questionText, agreed) =>
@@ -985,6 +997,7 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
             questionText,
             agreed,
             api,
+            model?.writer.choice ?? null,
             onAnnounce,
             onSkipPending,
           ),

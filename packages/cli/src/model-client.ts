@@ -4,7 +4,8 @@ import type { Effort, ModelErrorCode, PrRef, TokenUsage } from "@prg/core";
 import type { z } from "zod";
 import { UserError } from "./errors.js";
 import { ModelFailure } from "./model-failure.js";
-import { liveRouteFor, LiveRouteOff, liveSettings, type LiveRoute, type Settings } from "./settings.js";
+import { liveRouteFor, LiveRouteOff, liveSettings, type Settings } from "./settings.js";
+import type { Writer } from "./writer.js";
 
 type Message = Anthropic.Beta.BetaMessage;
 type MessageParam = Anthropic.Beta.BetaMessageParam;
@@ -44,7 +45,7 @@ class Source {
 
   constructor(
     readonly ref: PrRef,
-    readonly route: LiveRoute,
+    readonly writer: Writer,
     text: string,
   ) {
     this.#text = text;
@@ -116,10 +117,15 @@ export interface ModelClient {
   call(request: ModelRequest, signal: AbortSignal): AsyncIterable<ModelEvent>;
 }
 
-export function liveSource(settings: Settings, ref: PrRef, text: string, configDir: string): LiveSource {
-  const route = liveRouteFor(settings, ref);
-  if (route === null) throw new LiveRouteOff(configDir, ref);
-  return new Source(ref, route, text);
+export function liveSource(
+  settings: Settings,
+  ref: PrRef,
+  text: string,
+  configDir: string,
+  writer: Writer,
+): LiveSource {
+  if (liveRouteFor(settings, ref) === null) throw new LiveRouteOff(configDir, ref);
+  return new Source(ref, writer, text);
 }
 
 function textBlock(text: string) {

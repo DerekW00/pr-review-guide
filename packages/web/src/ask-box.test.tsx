@@ -13,6 +13,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AskBox } from "./ask-box.js";
 import { createLiveApi, STREAM_ENDED } from "./live-stream.js";
+import { WRITER } from "./views.fixtures.js";
 
 const UNIT_REF = "octo/widgets#7";
 
@@ -34,6 +35,7 @@ const LINES_A: LineRange = { start: 12, count: 4 };
 const LINES_B: LineRange = { start: 40, count: 1 };
 
 const MODEL: ModelView = {
+  writer: WRITER,
   model: "claude-opus-5-6",
   askEffort: "low",
   guideEffort: "medium",
@@ -278,16 +280,17 @@ describe("AskBox", () => {
     await screen.findByText("Second hunk answer.");
 
     expect(requests).toEqual([
-      { ref: UNIT_REF, thread: null, part: PART_A, scope: "hunk", question: "First question" },
+      { ref: UNIT_REF, thread: null, part: PART_A, scope: "hunk", question: "First question", writer: WRITER.choice },
       {
         ref: UNIT_REF,
         thread: "aaaaaaaaaaaaaaaaaaaaaa",
         part: PART_A,
         scope: "hunk",
         question: "Follow-up question",
+        writer: WRITER.choice,
       },
-      { ref: UNIT_REF, thread: null, part: PART_A, scope: "file", question: "File question" },
-      { ref: UNIT_REF, thread: null, part: PART_B, scope: "file", question: "Other hunk question" },
+      { ref: UNIT_REF, thread: null, part: PART_A, scope: "file", question: "File question", writer: WRITER.choice },
+      { ref: UNIT_REF, thread: null, part: PART_B, scope: "file", question: "Other hunk question", writer: WRITER.choice },
     ]);
 
     expect(screen.getByText("Answer one.")).toBeTruthy();
@@ -537,6 +540,7 @@ describe("AskBox", () => {
           part: PART_A,
           scope: "hunk",
           question: "jk1234no?\nsecond line",
+          writer: WRITER.choice,
         },
       ]);
       expect(parentKeyDown).not.toHaveBeenCalled();
@@ -681,8 +685,8 @@ describe("AskBox", () => {
     await screen.findByText("Whole unit sent.");
 
     expect(requests).toEqual([
-      { ref: UNIT_REF, thread: null, part: PART_A, scope: "unit", question: "How does the unit connect?" },
-      { ref: UNIT_REF, thread: null, part: PART_A, scope: "unit", question: "Now check the whole unit" },
+      { ref: UNIT_REF, thread: null, part: PART_A, scope: "unit", question: "How does the unit connect?", writer: WRITER.choice },
+      { ref: UNIT_REF, thread: null, part: PART_A, scope: "unit", question: "Now check the whole unit", writer: WRITER.choice },
     ]);
     const heads = [...document.querySelectorAll(".live-thread-head")].map((el) => el.textContent);
     expect(heads[0]).toContain("This file");

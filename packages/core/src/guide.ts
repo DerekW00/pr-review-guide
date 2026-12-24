@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PartKey } from "./record.js";
 import { DEPTHS } from "./types.js";
+import { ACCESSES, PROVIDERS } from "./writer.js";
 
 export const GUIDE_LIMITS = {
   title: 80,
@@ -53,6 +54,8 @@ export const GuideOrigin = z.strictObject({
   route: z.enum(["agent", "api", "cli"]),
   model: text.nullable(),
   at: z.iso.datetime({ offset: true }),
+  provider: z.enum(PROVIDERS).optional(),
+  access: z.enum(ACCESSES).optional(),
 });
 export type GuideOrigin = z.infer<typeof GuideOrigin>;
 
