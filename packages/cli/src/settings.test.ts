@@ -145,6 +145,13 @@ describe("context command", () => {
     await expect(found({ "octo/gears": { command: ["/x"] } })).resolves.toEqual({ state: "none" });
   });
 
+  it("is refused, not silent, when only the new name of a renamed repository has an entry", async () => {
+    await expect(found({ "octo/Gears": { command: ["/x"] } }, "octo/gears")).resolves.toEqual({
+      state: "refused",
+      reason: "other_repository",
+    });
+  });
+
   it("is the entry of the repository in any letter case, with its defaults", async () => {
     await expect(
       found({ "Octo/Widgets": { command: ["~/bin/tickets", "~/kept", "a b"] } }, "OCTO/widgets"),

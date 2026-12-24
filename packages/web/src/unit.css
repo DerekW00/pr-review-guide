@@ -1993,9 +1993,9 @@
 .unit .about {
   display: flex;
   flex-direction: column;
-  gap: var(--s-2);
-  margin-bottom: var(--s-4);
-  padding-bottom: var(--s-3);
+  gap: var(--s-1);
+  margin-bottom: var(--s-2);
+  padding-bottom: var(--s-1);
   border-bottom: 1px solid var(--border);
   max-width: 76ch;
   font-size: var(--text-sm);
@@ -2016,6 +2016,10 @@
   padding-left: var(--s-4);
 }
 
+.unit .about li[data-numbered] {
+  list-style: none;
+}
+
 .unit .about li[data-depth="1"] {
   margin-left: var(--s-4);
 }
@@ -2024,6 +2028,7 @@
   margin-left: var(--s-6);
 }
 
+.unit .about-full,
 .unit .about-description,
 .unit .about-body,
 .unit .about-failed {
@@ -2033,6 +2038,7 @@
   gap: var(--s-1);
 }
 
+.unit .about-full,
 .unit .about-body {
   align-self: stretch;
   align-items: stretch;
@@ -2054,6 +2060,75 @@
 .unit .about-label {
   font-size: var(--text-xs);
   color: var(--ink-muted);
+}
+
+.unit .about-line {
+  overflow-wrap: anywhere;
+}
+
+.unit .about-more > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-2);
+  row-gap: var(--s-1);
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.unit .about-more > summary::before {
+  content: "▸";
+  color: var(--ink-muted);
+}
+
+.unit .about-more[open] > summary::before {
+  content: "▾";
+}
+
+.unit .about-more > summary h2 {
+  margin: 0;
+  white-space: nowrap;
+}
+
+.unit .about-excerpt {
+  display: flex;
+  flex: 1 1 12ch;
+  gap: var(--s-2);
+  min-width: 0;
+}
+
+.unit .about-excerpt-text {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unit .about-excerpt-more {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.unit .about-chip {
+  overflow: hidden;
+  max-width: 100%;
+  margin-left: auto;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.unit .about-chip-failed {
+  border-color: var(--error-border);
+  background: var(--error-bg);
+  color: var(--error-ink);
+}
+
+.unit .about-more[open] > .about-full {
+  margin-top: var(--s-2);
 }
 
 .unit .about-section > summary {

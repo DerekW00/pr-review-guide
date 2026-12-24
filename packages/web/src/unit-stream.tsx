@@ -280,7 +280,9 @@ export function UnitStream({
         )}
       </header>
 
-      {view.about && <ContextBlock unitId={view.id} about={view.about} api={context} />}
+      {view.about && (
+        <ContextBlock unitId={view.id} about={view.about} api={context} hasGuide={guide !== null} />
+      )}
 
       {guide ? (
         <GuideSection

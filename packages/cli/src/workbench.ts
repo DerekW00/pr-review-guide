@@ -418,12 +418,13 @@ export function createWorkbench({
   let lastAct: Promise<unknown> = Promise.resolve();
   const answered = new Map<string, CommandAnswer>();
   const running = new Map<string, ContextRun>();
+  const wanted = new Map<string, string>();
 
   function startRun(unit: string, { program, input, key }: ContextCall): ContextRun {
     const stop = new AbortController();
     const answer = runContextCommand(program, input, stop.signal).then((result): CommandAnswer => {
       const given = { ...result, key };
-      if (given.state === "ok") answered.set(unit, given);
+      if (given.state === "ok" && wanted.get(unit) === key) answered.set(unit, given);
       return given;
     });
     const run = { answer, stop, waiters: 0 };
@@ -700,6 +701,7 @@ export function createWorkbench({
       const { triaged } = await current(ref);
       const { call } = contextAsk(await readSettings(configDir), triaged);
       if (call === null) throw new UserError(`no context command runs for ${triaged.id}. Reload the page.`);
+      wanted.set(triaged.id, call.key);
       const kept = answered.get(triaged.id);
       if (!again && kept?.key === call.key) return kept;
       return joinedRun(triaged.id, call, signal);

@@ -17,8 +17,9 @@ const TAG =
 const IMAGE = /!\[[^[\]\n]*\](?:\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)|\[[^[\]\n]*\])/y;
 const FENCE_OPEN = /([ \t]*)(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})[^\n]*(?:\n|$)/y;
 const FENCE_CLOSE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
+const LIST_FENCE = /[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+(?=```|~~~)/y;
 const HEADING = /^ {0,3}#{1,6}(?=[ \t]|$)/;
-const ITEM = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/;
+const ITEM = /^([ \t]*)(?:[-*+]|(\d{1,9}[.)]))(?:[ \t]+|$)/;
 
 type Part = { readonly code: boolean; readonly text: string };
 type Left = { -readonly [K in keyof BodyView["left"]]: number };
@@ -33,21 +34,27 @@ function matchAt(pattern: RegExp, source: string, at: number): RegExpExecArray |
   return pattern.exec(source);
 }
 
-function fenceAt(source: string, at: number): { readonly text: string; readonly end: number } | null {
+function fenceAt(
+  source: string,
+  at: number,
+  itemWidth = 0,
+): { readonly text: string; readonly end: number } | null {
   const open = matchAt(FENCE_OPEN, source, at);
   if (open === null) return null;
-  const [opening, indent = "", marker = ""] = open;
+  const [opening, spaces = "", marker = ""] = open;
+  const indent = spaces.length + itemWidth;
   const lines: string[] = [];
   let next = at + opening.length;
   while (next < source.length) {
     const newline = source.indexOf("\n", next);
     const end = newline < 0 ? source.length : newline;
     const line = source.slice(next, end);
+    if (line.trim() !== "" && line.length - line.trimStart().length < itemWidth) break;
     next = end + 1;
     const closing = FENCE_CLOSE.exec(line)?.[1];
     if (closing !== undefined && closing[0] === marker[0] && closing.length >= marker.length) break;
     let cut = 0;
-    while (cut < indent.length && (line[cut] === " " || line[cut] === "\t")) cut++;
+    while (cut < indent && (line[cut] === " " || line[cut] === "\t")) cut++;
     lines.push(line.slice(cut));
   }
   return { text: lines.join("\n").trimEnd(), end: next };
@@ -84,8 +91,10 @@ function separate(source: string): { readonly parts: readonly Part[]; readonly l
     prose = [];
   };
   while (at < source.length) {
-    const fence = lineStart ? fenceAt(source, at) : null;
+    const item = lineStart ? (matchAt(LIST_FENCE, source, at)?.[0] ?? "") : "";
+    const fence = lineStart ? fenceAt(source, at + item.length, item.length) : null;
     if (fence) {
+      prose.push(item);
       flush();
       parts.push({ code: true, text: fence.text });
       at = fence.end;
@@ -168,6 +177,8 @@ function proseBlocks(prose: string): BodyBlock[] {
     const line = raw.trimEnd();
     const heading = HEADING.exec(line);
     const item = ITEM.exec(line);
+    const number = item?.[2];
+    const interrupts = number === undefined || open?.depth !== null || Number.parseInt(number, 10) === 1;
     if (line === "") {
       close();
     } else if (heading) {
@@ -175,10 +186,11 @@ function proseBlocks(prose: string): BodyBlock[] {
       indents.length = 0;
       const text = headingText(line.slice(heading[0].length));
       if (text !== "") blocks.push({ kind: "heading", text });
-    } else if (item) {
+    } else if (item && interrupts) {
       close();
       const rest = line.slice(item[0].length);
-      open = { depth: depthOf(indents, item[1] ?? ""), lines: rest === "" ? [] : [rest] };
+      const words = [number, rest].filter((each) => each !== undefined && each !== "").join(" ");
+      open = { depth: depthOf(indents, item[1] ?? ""), lines: words === "" ? [] : [words] };
     } else if (open) {
       open.lines.push(open.depth === null ? line : line.trimStart());
     } else {
@@ -219,13 +231,16 @@ export function bodyPreview(view: BodyView, chars: number): BodyView {
   let headings = 0;
   let clipped = false;
   for (const block of view.blocks) {
-    if (block.kind === "heading" && ++headings === 2) break;
+    const bare = blocks.every(({ kind }) => kind === "heading");
+    if (block.kind === "heading" && ++headings >= 2 && !bare) break;
     if (block.text.length > room) {
-      const held = headOf(block.text, room);
-      if (held !== "" && blocks.every(({ kind }) => kind === "heading")) {
+      const held = headOf(block.text, room || chars);
+      if (held !== "" && bare) {
         blocks.push({ ...block, text: held });
         clipped = true;
+        room = 0;
       }
+      if (bare && block.kind === "heading") continue;
       break;
     }
     blocks.push(block);

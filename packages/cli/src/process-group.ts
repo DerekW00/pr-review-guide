@@ -15,7 +15,11 @@ export function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
 function endWithPrg(child: ChildProcess, cwd: string): () => void {
   const onExit = () => {
     signalGroup(child, "SIGKILL");
-    rmSync(cwd, { recursive: true, force: true });
+    try {
+      rmSync(cwd, { recursive: true, force: true });
+    } catch {
+      return;
+    }
   };
   const onSignal = (signal: NodeJS.Signals) => {
     release();

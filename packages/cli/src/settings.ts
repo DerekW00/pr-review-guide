@@ -172,7 +172,12 @@ export function contextCommandFor({ contextCommand }: Settings, layers: readonly
   const [found, second] = Object.entries(contextCommand).filter(([name]) =>
     layers.some(({ pr }) => namesRepository(pr.ref, name)),
   );
-  if (!found) return { state: "none" };
+  if (!found) {
+    const renamed = Object.keys(contextCommand).some((name) =>
+      layers.some(({ repository }) => repository?.toLowerCase() === name.toLowerCase()),
+    );
+    return renamed ? { state: "refused", reason: "other_repository" } : { state: "none" };
+  }
   if (second) return { state: "refused", reason: "two_entries" };
   if (!layers.every(({ pr, repository }) => namesRepository(pr.ref, repository))) {
     return { state: "refused", reason: "other_repository" };

@@ -45,13 +45,48 @@ describe("bodyView", () => {
         { kind: "text", text: "First line\nsecond line" },
         { kind: "item", text: "one", depth: 0 },
         { kind: "item", text: "two", depth: 1 },
-        { kind: "item", text: "three", depth: 2 },
+        { kind: "item", text: "1. three", depth: 2 },
         { kind: "item", text: "four", depth: 2 },
         { kind: "item", text: "[ ] five\ncontinued", depth: 0 },
         { kind: "code", text: "const a = 1;\n\n# not a heading" },
         { kind: "text", text: "After" },
       ],
     });
+  });
+
+  it("reads a fence that opens on the line of a list marker", () => {
+    const view = viewOf("- ```js\n  run()\n    deeper\n  ```\n\n## Why\nBecause <!-- hidden --> it broke.");
+
+    expect(view.left.comments).toBe(1);
+    expect(view.blocks).toEqual([
+      { kind: "code", text: "run()\n  deeper" },
+      { kind: "heading", text: "Why" },
+      { kind: "text", text: "Because  it broke." },
+    ]);
+  });
+
+  it("ends an open fence of a list item where the item ends", () => {
+    expect(viewOf("1. ~~~\n   make\n\nAfter").blocks).toEqual([
+      { kind: "item", text: "1.", depth: 0 },
+      { kind: "code", text: "make" },
+      { kind: "text", text: "After" },
+    ]);
+  });
+
+  it.each([
+    "This has been broken since\n2023. Users saw stale sessions.",
+    "See section\n4) of the runbook.",
+  ])("keeps a number that starts a line inside a paragraph: %j", (body) => {
+    expect(viewOf(body).blocks).toEqual([{ kind: "text", text: body }]);
+  });
+
+  it("keeps the numbers of an ordered list, and lets one that starts at 1 end a paragraph", () => {
+    expect(viewOf("Steps\n1. build\n2) check\n\n2023.").blocks).toEqual([
+      { kind: "text", text: "Steps" },
+      { kind: "item", text: "1. build", depth: 0 },
+      { kind: "item", text: "2) check", depth: 0 },
+      { kind: "item", text: "2023.", depth: 0 },
+    ]);
   });
 
   it("removes comments, images and HTML tags and counts them", () => {
@@ -139,6 +174,20 @@ describe("bodyPreview", () => {
 
     expect(preview.blocks.map((block) => block.text)).toEqual(["Why", "12345"]);
     expect(preview.cut).toBe(true);
+  });
+
+  it("does not stop at a second heading that has no text before it", () => {
+    const preview = bodyPreview(viewOf("# Summary\n## Why\nText\n## How\nmore"), 600);
+
+    expect(preview.blocks.map((block) => block.text)).toEqual(["Summary", "Why", "Text"]);
+    expect(preview.cut).toBe(true);
+  });
+
+  it.each([
+    ["is longer than the limit", "## 1234567890\n## Why\nabcdefghij", ["12345678", "Why", "abcdefgh"]],
+    ["fills the limit", "## 12345678\nabcdefghij", ["12345678", "abcdefgh"]],
+  ])("is not a heading alone when the heading %s", (_name, body, texts) => {
+    expect(bodyPreview(viewOf(body), 8).blocks.map((block) => block.text)).toEqual(texts);
   });
 
   it("is the whole view when it fits", () => {

@@ -15,7 +15,8 @@ import type { ContextApi } from "./context-api.js";
 import { PathText } from "./path-text.js";
 
 const FOLDERS_SHOWN = 4;
-const SECTIONS_OPEN = 2;
+const LINE_CHARS = { guided: 120, unguided: 200 };
+const LINE_WORDS = 44;
 
 const REFUSED: Record<Extract<CommandState, { state: "refused" }>["reason"], string> = {
   two_entries:
@@ -63,7 +64,7 @@ function Blocks({ blocks }: { readonly blocks: readonly BodyBlock[] }) {
   blocks.forEach((block, index) => {
     if (block.kind === "item") {
       items.push(
-        <li key={index} data-depth={block.depth}>
+        <li key={index} data-depth={block.depth} data-numbered={/^\d{1,9}[.)]/.test(block.text) || undefined}>
           {block.text}
         </li>,
       );
@@ -88,6 +89,32 @@ function Blocks({ blocks }: { readonly blocks: readonly BodyBlock[] }) {
   return <>{shown}</>;
 }
 
+function clip(text: string, chars: number, dropped: boolean): string {
+  const words = text.split(/\s+/).filter((word) => word !== "");
+  const whole = words.join(" ");
+  let kept = words.slice(0, LINE_WORDS).join(" ");
+  const letters = Array.from(kept);
+  if (letters.length > chars) {
+    const head = letters.slice(0, chars + 1).join("");
+    const edge = head.lastIndexOf(" ");
+    kept = edge > 0 ? head.slice(0, edge) : letters.slice(0, chars).join("");
+  }
+  return dropped || kept.length < whole.length ? `${kept}…` : kept;
+}
+
+function hasText({ preview, full }: DescriptionView): boolean {
+  return ((full ?? preview)?.blocks.length ?? 0) > 0;
+}
+
+function excerptOf({ preview, full }: DescriptionView, chars: number): string {
+  const short = preview ?? full;
+  const whole = full ?? preview;
+  if (short === null || whole === null) return "No description.";
+  if (whole.blocks.length === 0) return "The description of this pull request has no text.";
+  const text = short.blocks.map((block) => block.text).join(" ");
+  return clip(text, chars, short.cut || !sameText(short, whole));
+}
+
 function Description({
   description: { pr, author, preview, full },
   inStack,
@@ -95,45 +122,29 @@ function Description({
   readonly description: DescriptionView;
   readonly inStack: boolean;
 }) {
-  const [all, setAll] = useState(false);
-  const labelId = useId();
-  const content = useId();
-  const short = preview ?? full;
   const whole = full ?? preview;
-  if (short === null || whole === null) {
+  const number = inStack ? `#${pr} ` : "";
+  if (whole === null) return <p className="about-line">{`${number}This pull request has no description.`}</p>;
+  const left = leftOut(whole.left);
+  if (whole.blocks.length === 0) {
     return (
-      <p className="about-line">
-        {inStack && <span className="mono">#{pr} </span>}
-        <span>This pull request has no description.</span>
-      </p>
+      <div className="about-description">
+        <p className="about-line">{`${number}The description of this pull request has no text.`}</p>
+        {left !== null && <p className="about-label">{left}</p>}
+      </div>
     );
   }
-  const view = all ? whole : short;
-  const more = !sameText(short, whole);
-  const left = leftOut(whole.left);
   const openedBy = author === null ? "" : `, opened by ${showBidi(author)}`;
   return (
     <div className="about-description">
-      <p id={labelId} className="about-label">
+      <p className="about-label">
         {`Description of #${pr}${openedBy}. A person, an agent or a bot may have written it. prg did not check it against the code.`}
       </p>
-      <div id={content} className="about-body">
-        <Blocks blocks={view.blocks} />
+      <div className="about-body">
+        <Blocks blocks={whole.blocks} />
       </div>
       {left !== null && <p className="about-label">{left}</p>}
-      {whole.cut && (all || !more) && <p className="about-label">The rest of the description is not shown.</p>}
-      {more && (
-        <button
-          type="button"
-          className="btn btn-sm btn-quiet"
-          aria-expanded={all}
-          aria-controls={content}
-          aria-describedby={labelId}
-          onClick={() => setAll((open) => !open)}
-        >
-          {all ? "Show less" : "Show all"}
-        </button>
-      )}
+      {whole.cut && <p className="about-label">The rest of the description is not shown.</p>}
     </div>
   );
 }
@@ -165,21 +176,17 @@ function Folders({ folders, more }: { readonly folders: readonly FolderView[]; r
 function Section({
   section: { title, source, asOf, items },
   name,
-  open,
 }: {
   readonly section: ContextSection;
   readonly name: string;
-  readonly open: boolean;
 }) {
   return (
-    <details className="about-section" open={open}>
-      <summary>
-        {showBidi(title)}
-        {asOf !== undefined && <span className="meta"> as of {showBidi(asOf)}</span>}
-      </summary>
+    <details className="about-section">
+      <summary>{showBidi(title)}</summary>
       <p className="about-label">
         {`From your context command ${showBidi(name)} · ${showBidi(source)}. prg did not write or check it. It may include model text.`}
       </p>
+      {asOf !== undefined && <p className="about-label">As of {showBidi(asOf)}</p>}
       <ul>
         {items.map((item, index) => (
           <li key={index}>
@@ -203,20 +210,18 @@ function Answered({
   sections,
   notes,
   name,
-  closed,
 }: {
   readonly sections: readonly ContextSection[];
   readonly notes: readonly string[];
   readonly name: string;
-  readonly closed: boolean;
 }) {
-  const content = (
+  return (
     <>
       {sections.length === 0 && (
         <p className="about-line">Your context command {showBidi(name)} returned no sections.</p>
       )}
       {sections.map((section, index) => (
-        <Section key={index} section={section} name={name} open={index < SECTIONS_OPEN} />
+        <Section key={index} section={section} name={name} />
       ))}
       {notes.length > 0 && (
         <details className="about-section">
@@ -233,38 +238,20 @@ function Answered({
       </p>
     </>
   );
-  if (!closed) return content;
-  return (
-    <details className="about-section">
-      <summary>Context is ready ({count(sections.length, "section")})</summary>
-      {content}
-    </details>
-  );
 }
 
 type Result =
-  | { readonly kind: "answer"; readonly answer: CommandAnswer; readonly scrolled: boolean }
+  | { readonly kind: "answer"; readonly answer: CommandAnswer }
   | { readonly kind: "refused"; readonly message: string };
 
-function Command({
-  unitId,
-  name,
-  commandKey,
-  api,
-}: {
-  readonly unitId: string;
-  readonly name: string;
-  readonly commandKey: string;
-  readonly api: ContextApi;
-}) {
+function useCommand(unitId: string, api: ContextApi | null) {
   const [running, setRunning] = useState(true);
   const [result, setResult] = useState<Result | null>(null);
   const request = useRef<AbortController | null>(null);
-  const region = useRef<HTMLDivElement>(null);
-  const retried = useRef(false);
 
   const ask = useCallback(
     (again: boolean) => {
+      if (api === null) return;
       request.current?.abort();
       const own = new AbortController();
       request.current = own;
@@ -275,7 +262,7 @@ function Command({
         setRunning(false);
       };
       api.context(unitId, again, own.signal).then(
-        (answer) => settle({ kind: "answer", answer, scrolled: window.scrollY > 0 }),
+        (answer) => settle({ kind: "answer", answer }),
         (error: unknown) => settle({ kind: "refused", message: messageOf(error) }),
       );
     },
@@ -287,78 +274,157 @@ function Command({
     return () => request.current?.abort();
   }, [ask]);
 
+  return { running, result, ask };
+}
+
+function About({
+  heading,
+  unitId,
+  about: { descriptions, folders, moreFolders, command },
+  api,
+  chars,
+}: {
+  readonly heading: string;
+  readonly unitId: string;
+  readonly about: AboutView;
+  readonly api: ContextApi | null;
+  readonly chars: number;
+}) {
+  const asked = command.state === "set" ? api : null;
+  const { running, result, ask } = useCommand(unitId, asked);
+  const summary = useRef<HTMLElement>(null);
+  const retried = useRef(false);
+
   useLayoutEffect(() => {
     if (running || !retried.current) return;
     retried.current = false;
-    if (document.activeElement === document.body) region.current?.focus();
+    if (document.activeElement === document.body) summary.current?.focus({ preventScroll: true });
   }, [running]);
 
-  const asking = `Asking ${showBidi(name)}…`;
-
-  function content() {
-    if (result === null) return <p className="loading-line">{asking}</p>;
-    if (result.kind === "answer" && result.answer.key !== commandKey) {
-      return <p className="about-line">The unit changed while {showBidi(name)} ran. Reload the page.</p>;
-    }
-    if (result.kind === "answer" && result.answer.state === "ok") {
-      const { sections, notes } = result.answer;
-      return <Answered sections={sections} notes={notes} name={name} closed={result.scrolled} />;
-    }
-    const why =
-      result.kind === "refused"
+  const name = command.state === "set" ? showBidi(command.name) : "";
+  const key = command.state === "set" ? command.key : "";
+  const asking = `Asking ${name}…`;
+  const stale = result?.kind === "answer" && result.answer.key !== key;
+  const ok = !stale && result?.kind === "answer" && result.answer.state === "ok" ? result.answer : null;
+  const failed =
+    result === null || stale
+      ? null
+      : result.kind === "refused"
         ? showBidi(result.message)
         : result.answer.state === "failed"
           ? `${FAILED[result.answer.reason]}. ${showBidi(result.answer.detail)}`
-          : "";
-    return (
-      <div className="about-failed">
-        <p className="about-line">
-          {running ? asking : `Your context command ${showBidi(name)} did not answer: ${why}`}
-        </p>
-        <button
-          type="button"
-          className="btn btn-sm"
-          aria-disabled={running || undefined}
-          onClick={() => {
-            if (running) return;
-            retried.current = true;
-            ask(true);
-          }}
-        >
-          Run again
-        </button>
-      </div>
-    );
+          : null;
+
+  function status() {
+    if (running || result === null) return `Running ${name}.`;
+    if (stale) return "The unit changed. Reload the page.";
+    if (ok) return `${name} returned ${count(ok.sections.length, "section")}.`;
+    return `No answer from ${name}.`;
   }
 
+  const runAgain = (
+    <button
+      type="button"
+      className="btn btn-sm"
+      aria-disabled={running || undefined}
+      onClick={() => {
+        if (running) return;
+        retried.current = true;
+        ask(true);
+      }}
+    >
+      Run again
+    </button>
+  );
+
+  function commandLine() {
+    if (failed !== null) {
+      return (
+        <div className="about-failed">
+          <p className="about-line">{`Your context command ${name} did not answer: ${failed}`}</p>
+          {runAgain}
+        </div>
+      );
+    }
+    if (stale && !running) return <p className="about-line">The unit changed while {name} ran. Reload the page.</p>;
+    return null;
+  }
+
+  function chip() {
+    if (asked === null) return null;
+    if (running) return <span className="about-chip">{asking}</span>;
+    if (failed !== null) return <span className="about-chip about-chip-failed">{name} failed</span>;
+    if (stale) return <span className="about-chip about-chip-failed">Reload the page</span>;
+    if (ok) return <span className="about-chip">{`${name}: ${count(ok.sections.length, "section")}`}</span>;
+    return null;
+  }
+
+  const inStack = descriptions.length > 1;
+  const more = descriptions.length - 1;
+
   return (
-    <div ref={region} tabIndex={-1}>
-      {content()}
-    </div>
+    <>
+      {asked !== null && (
+        <p className="sr-only" role="status">
+          {status()}
+        </p>
+      )}
+      <details className="about-more">
+        <summary ref={summary}>
+          <h2 id={heading}>About this change</h2>
+          {descriptions.slice(0, 1).map((description) => (
+            <span key={description.pr} className="about-excerpt">
+              <span className="about-excerpt-text">
+                {inStack && <span className="mono">#{description.pr} </span>}
+                {excerptOf(description, chars)}
+              </span>
+              {more > 0 && <span className="about-excerpt-more">+ {more} more</span>}
+            </span>
+          ))}
+          {chip()}
+        </summary>
+        <div className="about-full">
+          {descriptions.some(hasText) && <p className="about-label">From the pull request. prg did not check it.</p>}
+          {command.state === "refused" && <p className="about-line">{REFUSED[command.reason]}</p>}
+          {asked !== null && commandLine()}
+          {descriptions.map((description) => (
+            <Description key={description.pr} description={description} inStack={inStack} />
+          ))}
+          <Folders folders={folders} more={moreFolders} />
+          {ok && (
+            <>
+              <Answered sections={ok.sections} notes={ok.notes} name={name} />
+              <div>{runAgain}</div>
+            </>
+          )}
+        </div>
+      </details>
+    </>
   );
 }
 
 export function ContextBlock({
   unitId,
-  about: { descriptions, folders, moreFolders, command },
+  about,
   api,
+  hasGuide,
 }: {
   readonly unitId: string;
   readonly about: AboutView;
   readonly api: ContextApi | null;
+  readonly hasGuide: boolean;
 }) {
   const heading = useId();
   return (
     <section className="about" aria-labelledby={heading}>
-      <h2 id={heading}>About this change</h2>
-      {descriptions.map((description) => (
-        <Description key={description.pr} description={description} inStack={descriptions.length > 1} />
-      ))}
-      <Folders folders={folders} more={moreFolders} />
-      {command.state === "refused" && <p className="about-line">{REFUSED[command.reason]}</p>}
-      {command.state === "set" && api !== null && (
-        <Command key={command.key} unitId={unitId} name={command.name} commandKey={command.key} api={api} />
-      )}
+      <About
+        key={about.command.state === "set" ? about.command.key : about.command.state}
+        heading={heading}
+        unitId={unitId}
+        about={about}
+        api={api}
+        chars={hasGuide ? LINE_CHARS.guided : LINE_CHARS.unguided}
+      />
     </section>
   );
 }

@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CommandState, ContextInput } from "@prg/core";
@@ -98,6 +98,73 @@ describe("the context command of a unit", () => {
     const [first, second] = await Promise.all([ask(workbench), ask(workbench, true)]);
     expect(second).toEqual(first);
     expect(program.calls()).toHaveLength(1);
+  });
+
+  it("runs again when the command changed after a good answer", async () => {
+    const workbench = await desk(ANSWERS);
+    const first = await ask(workbench);
+    await contextWorkbench(root, { "honojs/hono": { command: [program.path, "more"] } });
+    const second = await ask(workbench);
+    expect(second.key).not.toBe(first.key);
+    expect(program.calls()).toHaveLength(2);
+  });
+
+  it("changes its key with the text of the pull request", async () => {
+    program = fakeProgram(root, ANSWERS);
+    let body = "first";
+    const workbench = await contextWorkbench(root, entry(program.path), (run) => async (args) => {
+      const result = await run(args);
+      if (!args.some((arg) => arg.endsWith("/pulls/5670"))) return result;
+      return { ...result, stdout: JSON.stringify({ ...JSON.parse(result.stdout), body }) };
+    });
+    const first = await commandOf(workbench);
+    body = "edited";
+    await expect(commandOf(workbench)).resolves.not.toEqual(first);
+  });
+
+  it("does not give one input the run of another", async () => {
+    const workbench = await desk(SLOW);
+    await commandOf(workbench);
+    const first = ask(workbench);
+    await vi.waitFor(() => expect(program.calls()).toHaveLength(1), 10_000);
+    await contextWorkbench(root, { "honojs/hono": { command: [program.path, "more"] } });
+    const second = await ask(workbench);
+    expect(second.key).not.toBe((await first).key);
+    expect(program.calls()).toHaveLength(2);
+  });
+
+  it("keeps the newer answer when an older run ends after it", async () => {
+    const reply = `process.stdout.write(JSON.stringify({ version: 1, sections: [] }))`;
+    const workbench = await desk(`given(() => setTimeout(() => ${reply}, process.argv[2] === "slow" ? 1500 : 0));`);
+    await contextWorkbench(root, { "honojs/hono": { command: [program.path, "slow"] } });
+    await commandOf(workbench);
+    const old = ask(workbench);
+    await vi.waitFor(() => expect(program.calls()).toHaveLength(1), 10_000);
+    await contextWorkbench(root, entry(program.path));
+    await ask(workbench);
+    await old;
+    await ask(workbench);
+    expect(program.calls()).toHaveLength(2);
+  });
+
+  it("starts a new run for a request that comes right after the last one left", async () => {
+    const workbench = await desk(`
+      const fs = require("node:fs");
+      const first = !fs.existsSync(__dirname + "/ran");
+      fs.writeFileSync(__dirname + "/ran", "");
+      if (first) {
+        for (let each = 0; each < 4000; each++) fs.writeFileSync("file-" + each, "");
+        fs.writeFileSync(__dirname + "/ready", "");
+        hang();
+      } else ${ANSWERS}
+    `);
+    await commandOf(workbench);
+    const leaving = new AbortController();
+    const left = expect(ask(workbench, false, leaving.signal)).rejects.toThrow("aborted");
+    await vi.waitFor(() => expect(existsSync(join(root, "program-home", "ready"))).toBe(true), 10_000);
+    leaving.abort();
+    await left;
+    await expect(ask(workbench)).resolves.toMatchObject({ state: "ok" });
   });
 
   it("goes on while one request still waits, and ends when the last one leaves", async () => {

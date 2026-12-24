@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ReplyRead } from "@prg/core";
@@ -140,6 +140,35 @@ describe("runContextCommand", () => {
 
   it("does not wait for a child outside the group after a normal end", async () => {
     await expect(start(`helper(true); process.stdout.write("ok");`)).resolves.toEqual(ANSWERED);
+  });
+
+  it("keeps a good answer when the working folder cannot be removed", async () => {
+    const answer = await start(`
+      const fs = require("node:fs");
+      fs.mkdirSync("locked");
+      fs.writeFileSync("locked/file", "");
+      fs.chmodSync("locked", 0o500);
+      given(() => process.stdout.write("ok"));
+    `);
+    const cwd = program?.calls()[0]?.cwd ?? root;
+    chmodSync(join(cwd, "locked"), 0o700);
+    rmSync(cwd, { recursive: true, force: true });
+    expect(answer).toEqual(ANSWERED);
+  });
+
+  it("takes an answer that ends shortly before the deadline while a child outside the group holds the output", async () => {
+    const answer = await start(
+      `helper(true); process.stdout.write("ok"); setTimeout(() => process.exit(0), Number(process.argv[2]) - Date.now());`,
+      { args: [String(Date.now() + 2700)], timeoutMs: 3000 },
+    );
+    expect(answer).toEqual(ANSWERED);
+  });
+
+  it("leaves no listener on prg after a run", async () => {
+    const listeners = () => ["exit", "SIGINT", "SIGTERM", "SIGHUP"].map((name) => process.listenerCount(name));
+    const before = listeners();
+    await start(`given(() => process.stdout.write("ok"));`);
+    expect(listeners()).toEqual(before);
   });
 
   it("kills the program when the caller leaves", async () => {

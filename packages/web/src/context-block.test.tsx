@@ -40,15 +40,17 @@ function fakeContext() {
   return { api, calls, call };
 }
 
-function show(about: AboutView = aboutView) {
+function show(about: AboutView = aboutView, hasGuide = false) {
   const context = fakeContext();
-  const page = render(<ContextBlock unitId="octo/widgets#7" about={about} api={context.api} />);
+  const block = (next: AboutView) => (
+    <ContextBlock unitId="octo/widgets#7" about={next} api={context.api} hasGuide={hasGuide} />
+  );
+  const page = render(block(about));
   return {
     ...context,
     ...page,
     user: userEvent.setup(),
-    change: (next: AboutView) =>
-      page.rerender(<ContextBlock unitId="octo/widgets#7" about={next} api={context.api} />),
+    change: (next: AboutView) => page.rerender(block(next)),
   };
 }
 
@@ -75,10 +77,24 @@ const NOT_SENT =
 const detailsOf = (summary: string) =>
   [...document.querySelectorAll("details")].find((each) => each.querySelector("summary")?.textContent === summary);
 
+const disclosure = () => {
+  const found = document.querySelector<HTMLDetailsElement>("details.about-more");
+  if (!found) throw new Error("no disclosure");
+  return found;
+};
+
+const summary = () => disclosure().querySelector("summary");
+
+const excerpt = () => summary()?.querySelector(".about-excerpt-text")?.textContent ?? "";
+
+const chip = () => summary()?.querySelector(".about-chip")?.textContent ?? null;
+
+const SHORT_LABEL = "From the pull request. prg did not check it.";
+
 describe("the description", () => {
-  it("shows the preview under its label and the whole text only after Show all", async () => {
+  it("shows an excerpt, and keeps the whole text and its label in a closed disclosure", () => {
     const left = { comments: 1, images: 2, html: 0 };
-    const { user } = show({
+    show({
       ...aboutView,
       descriptions: [
         {
@@ -89,26 +105,112 @@ describe("the description", () => {
         },
       ],
     });
-    expect(screen.getByText(label(7, "mona"))).toBeTruthy();
-    expect(screen.getByText("2 images, 1 HTML comment not shown")).toBeTruthy();
-    expect(screen.queryByText("First part and the rest")).toBeNull();
-    const all = screen.getByRole("button", { name: "Show all" });
-    expect(all.getAttribute("aria-expanded")).toBe("false");
-    await user.click(all);
-    expect(screen.getByText("First part and the rest")).toBeTruthy();
-    expect(screen.queryByText("First part")).toBeNull();
+    expect([excerpt(), chip()]).toEqual(["First part…", "Asking notes…"]);
+    expect(disclosure().open).toBe(false);
+    expect(within(disclosure()).getByText(SHORT_LABEL)).toBeTruthy();
+    expect(within(disclosure()).getByText(label(7, "mona"))).toBeTruthy();
+    expect(within(disclosure()).getByText("First part and the rest")).toBeTruthy();
+    expect(within(disclosure()).getByText("2 images, 1 HTML comment not shown")).toBeTruthy();
   });
 
-  it("offers no Show all when the preview is the whole text", () => {
+  it.each([
+    ["with a guide", true, 120],
+    ["without a guide", false, 200],
+  ])("cuts the first line on a word edge %s", (_name, hasGuide, chars) => {
+    const long = body("abcd ".repeat(60).trim());
+    show({ ...aboutView, descriptions: [{ pr: 7, author: "mona", preview: long, full: long }] }, hasGuide);
+    expect(excerpt()).toBe(`${"abcd ".repeat(Math.floor((chars + 1) / 5)).trim()}…`);
+  });
+
+  it("keeps the first line at 45 words or fewer", () => {
+    const long = body("a ".repeat(90).trim());
+    show({ ...aboutView, descriptions: [{ pr: 7, author: "mona", preview: long, full: long }] });
+    const first = excerpt();
+    expect(first.split(" ")).toHaveLength(44);
+    expect(first.endsWith("…")).toBe(true);
+  });
+
+  it("adds no mark to a description that fits the line", () => {
     show();
-    expect(screen.queryByRole("button", { name: "Show all" })).toBeNull();
-    expect(screen.getByRole("listitem").textContent).toBe("Shorten the lifetime");
+    expect(excerpt()).toBe("Why Sessions stay open too long on shared machines. Shorten the lifetime");
+  });
+
+  it("keeps only the label, one excerpt and one chip in the closed row", async () => {
+    const { call } = show({
+      ...aboutView,
+      descriptions: [7, 8].map((pr) => ({ pr, author: null, preview: body(`part ${pr}`), full: null })),
+    });
+    await call().answer({ state: "failed", key: "key-1", reason: "exit", detail: "no index" });
+    expect([...(summary()?.children ?? [])].map((each) => each.textContent)).toEqual([
+      "About this change",
+      "#7 part 7+ 1 more",
+      "notes failed",
+    ]);
+    expect([...region().children].map((each) => each.className)).toEqual(["sr-only", "about-more"]);
+  });
+
+  it("has no chip when the settings name no command", () => {
+    show({ ...aboutView, command: { state: "none" } });
+    expect(chip()).toBeNull();
+  });
+
+  it("shows the bottom pull request of a stack and counts the others", () => {
+    show({
+      ...aboutView,
+      descriptions: [7, 8, 9, 10, 11].map((pr) => ({ pr, author: null, preview: body(`part ${pr}`), full: null })),
+    });
+    expect(excerpt()).toBe("#7 part 7");
+    expect(summary()?.textContent).toContain("+ 4 more");
+    expect(within(disclosure()).getAllByText(/^Description of #/)).toHaveLength(5);
   });
 
   it("says that a pull request has no description", () => {
     show({ ...aboutView, descriptions: [{ pr: 7, author: "mona", preview: null, full: null }] });
-    expect(screen.getByText("This pull request has no description.")).toBeTruthy();
+    expect(excerpt()).toBe("No description.");
+    expect(within(disclosure()).getByText("This pull request has no description.")).toBeTruthy();
     expect(screen.queryByText(/opened by/)).toBeNull();
+  });
+
+  it("says that text was cut", () => {
+    show({
+      ...aboutView,
+      descriptions: [{ pr: 7, author: "mona", preview: body("First", { cut: true }), full: body("All", { cut: true }) }],
+    });
+    expect(within(disclosure()).getByText("The rest of the description is not shown.")).toBeTruthy();
+  });
+
+  it("says that a description of comments only has no text", () => {
+    const empty: BodyView = { blocks: [], left: { comments: 1, images: 0, html: 0 }, cut: false };
+    show({ ...aboutView, descriptions: [{ pr: 7, author: "mona", preview: empty, full: empty }] });
+    expect(excerpt()).toBe("The description of this pull request has no text.");
+    expect(within(disclosure()).getAllByText("The description of this pull request has no text.")).toHaveLength(2);
+    expect(screen.getByText("1 HTML comment not shown")).toBeTruthy();
+    expect(screen.queryByText(/opened by/)).toBeNull();
+  });
+
+  it("numbers the line of a stack that has no description", () => {
+    show({
+      ...aboutView,
+      descriptions: [
+        { pr: 7, author: "mona", preview: null, full: null },
+        { pr: 8, author: "mona", preview: body("top"), full: body("top") },
+      ],
+    });
+    expect(excerpt()).toBe("#7 No description.");
+    expect(within(disclosure()).getByText("#7 This pull request has no description.")).toBeTruthy();
+  });
+
+  it("marks a numbered item so that it gets no bullet", () => {
+    const text: BodyView = {
+      blocks: [
+        { kind: "item", text: "1. build", depth: 0 },
+        { kind: "item", text: "ship", depth: 0 },
+      ],
+      left: { comments: 0, images: 0, html: 0 },
+      cut: false,
+    };
+    show({ ...aboutView, descriptions: [{ pr: 7, author: "mona", preview: text, full: text }] });
+    expect(screen.getAllByRole("listitem").map((each) => each.hasAttribute("data-numbered"))).toEqual([true, false]);
   });
 
   it("keeps the order of a stack, the bottom first", () => {
@@ -145,6 +247,8 @@ describe("the changed folders", () => {
     expect(line()).toContain("2 more folders not listed");
     await user.click(screen.getByRole("button", { name: "Show 1 more folder" }));
     expect(line()).toContain("tools 3 files");
+    await user.click(screen.getByRole("button", { name: "Show fewer folders" }));
+    expect(line()).not.toContain("tools");
   });
 });
 
@@ -165,7 +269,7 @@ describe("the context command", () => {
     expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
   });
 
-  it("asks once, then opens the first two sections and closes the others and the notes", async () => {
+  it("asks once, then lists the sections closed by their titles", async () => {
     const { call, calls, change } = show();
     expect(screen.getByText("Asking notes…")).toBeTruthy();
     expect(call()).toMatchObject({ id: "octo/widgets#7", again: false });
@@ -178,15 +282,15 @@ describe("the context command", () => {
     await call().answer(ok([linked, section("Uses"), section("Project")], ["index is 3 commits behind main"]));
 
     expect(screen.queryByText("Asking notes…")).toBeNull();
-    expect(detailsOf("Why as of 2 h ago")?.open).toBe(true);
-    expect(detailsOf("Uses")?.open).toBe(true);
-    expect(detailsOf("Project")?.open).toBe(false);
-    expect(detailsOf("Notes (1)")?.open).toBe(false);
+    expect(chip()).toBe("notes: 3 sections");
+    expect(disclosure().open).toBe(false);
+    for (const title of ["Why", "Uses", "Project", "Notes (1)"]) expect(detailsOf(title)?.open).toBe(false);
+    expect(screen.getByText("As of 2 h ago")).toBeTruthy();
     expect(
       screen.getByText("From your context command notes · tracker. prg did not write or check it. It may include model text."),
     ).toBeTruthy();
     expect(screen.getByText(NOT_SENT)).toBeTruthy();
-    const link = screen.getByRole("link", { name: "open" });
+    const link = screen.getByRole("link", { name: "open", hidden: true });
     expect([link.getAttribute("href"), link.getAttribute("target"), link.getAttribute("rel")]).toEqual([
       "https://example.com/4",
       "_blank",
@@ -198,11 +302,27 @@ describe("the context command", () => {
     expect(calls).toHaveLength(1);
   });
 
-  it("gives one closed line when the reader has scrolled before the answer", async () => {
-    vi.spyOn(window, "scrollY", "get").mockReturnValue(400);
+  it("runs again from inside the disclosure and keeps the sections meanwhile", async () => {
+    const { call, user } = show();
+    await call().answer(ok([section("Why")]));
+    await user.click(screen.getByRole("heading", { name: "About this change" }));
+    expect(disclosure().open).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Run again" }));
+    expect(call().again).toBe(true);
+    expect(screen.getByText("Asking notes…")).toBeTruthy();
+    expect(screen.getByText("Why item")).toBeTruthy();
+    await call().fail(new Error("gone"));
+    expect(screen.getByText("Your context command notes did not answer: gone").closest("details")).toBe(disclosure());
+    expect(chip()).toBe("notes failed");
+    expect(screen.queryByText("Why item")).toBeNull();
+    expect(document.activeElement).toBe(summary());
+  });
+
+  it("keeps a long failure line whole inside, and short in the closed row", async () => {
     const { call } = show();
-    await call().answer(ok([section("Why"), section("Uses")]));
-    expect(detailsOf("Context is ready (2 sections)")?.open).toBe(false);
+    await call().answer({ state: "failed", key: "key-1", reason: "exit", detail: "no ".repeat(100) });
+    expect(within(disclosure()).getByText(/did not answer/).textContent?.trim().split(" ")).toHaveLength(112);
+    expect(chip()).toBe("notes failed");
   });
 
   it("shows a failure in one line and runs again, once at a time", async () => {
@@ -220,9 +340,60 @@ describe("the context command", () => {
     expect(calls).toHaveLength(2);
 
     await call().answer(ok([section("Why")]));
-    expect(screen.queryByRole("button", { name: "Run again" })).toBeNull();
+    expect(screen.queryByText(/did not answer/)).toBeNull();
     expect(screen.getByText("Why item")).toBeTruthy();
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it.each([
+    ["not_found", "the program was not found"],
+    ["timeout", "it took too long"],
+    ["too_large", "it printed too much"],
+    ["bad_output", "its output could not be read"],
+  ] as const)("names the reason of a failure: %s", async (reason, words) => {
+    const { call } = show();
+    await call().answer({ state: "failed", key: "key-1", reason, detail: "detail" });
+    expect(screen.getByText(`Your context command notes did not answer: ${words}. detail`)).toBeTruthy();
+  });
+
+  it("says that the command returned no sections", async () => {
+    const { call } = show();
+    await call().answer(ok([]));
+    expect(screen.getByText("Your context command notes returned no sections.")).toBeTruthy();
+  });
+
+  it("announces each state of the command in one status line", async () => {
+    const { call, user } = show();
+    const status = screen.getByRole("status");
+    expect(status.textContent).toBe("Running notes.");
+    await call().answer({ state: "failed", key: "key-1", reason: "exit", detail: "no index" });
+    expect(status.textContent).toBe("No answer from notes.");
+    await user.click(screen.getByRole("button", { name: "Run again" }));
+    expect(status.textContent).toBe("Running notes.");
+    await call().answer(ok([section("Why")]));
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status.textContent).toBe("notes returned 1 section.");
+  });
+
+  it("moves focus to the answer after Run again without scrolling", async () => {
+    const { call, user } = show();
+    await call().answer({ state: "failed", key: "key-1", reason: "exit", detail: "no index" });
+    await user.click(screen.getByRole("button", { name: "Run again" }));
+    const focus = vi.spyOn(HTMLElement.prototype, "focus");
+    await call().answer(ok([section("Why")]));
+    expect(focus).toHaveBeenCalledExactlyOnceWith({ preventScroll: true });
+    expect(document.activeElement).toBe(summary());
+    focus.mockRestore();
+  });
+
+  it("leaves focus where the reader put it", async () => {
+    const { call, user } = show({ ...aboutView, folders: Array.from({ length: 5 }, (_, at) => ({ path: `d${at}`, files: 1, newFiles: 0 })) });
+    await call().answer({ state: "failed", key: "key-1", reason: "exit", detail: "no index" });
+    await user.click(screen.getByRole("button", { name: "Run again" }));
+    const other = screen.getByRole("button", { name: "Show 1 more folder" });
+    other.focus();
+    await call().answer(ok([section("Why")]));
+    expect(document.activeElement).toBe(other);
   });
 
   it("shows the error of a refused request and offers to run again", async () => {
@@ -237,6 +408,7 @@ describe("the context command", () => {
     await call().answer(ok([section("Old")], [], "key-0"));
     expect(screen.queryByText("Old item")).toBeNull();
     expect(screen.getByText("The unit changed while notes ran. Reload the page.")).toBeTruthy();
+    expect(chip()).toBe("Reload the page");
   });
 
   it("asks again when the key changes and drops the late answer to the old one", async () => {
@@ -257,14 +429,13 @@ describe("text from outside", () => {
     const markup = '<img src="https://example.com/x.png" onerror="alert(1)">';
     const bidi = "a\u202Eb";
     const long = "x".repeat(20_000);
-    const { call, container, user } = show({
+    const { call, container } = show({
       descriptions: [{ pr: 7, author: bidi, preview: body(markup, { cut: true }), full: body(long) }],
       folders: [{ path: `${bidi}/${markup}`, files: 1, newFiles: 0 }],
       moreFolders: 0,
       command: { state: "set", name: bidi, key: "key-1" },
     });
-    expect(screen.getByText(markup)).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Show all" }));
+    expect(screen.getByText(`${markup}…`)).toBeTruthy();
     expect(screen.getByText(long)).toBeTruthy();
     await call().answer(
       ok(
@@ -282,6 +453,24 @@ describe("text from outside", () => {
     expect(container.querySelector("img")).toBeNull();
     expect(container.textContent).not.toContain("\u202E");
     expect(container.textContent).toContain("a\\u202Eb");
+  });
+});
+
+describe("a failure with text from outside", () => {
+  const bidi = "a\u202Eb";
+
+  it("escapes bidi controls in the detail of a failure", async () => {
+    const { call, container } = show();
+    await call().answer({ state: "failed", key: "key-1", reason: "exit", detail: bidi });
+    expect(container.textContent).toContain("a\\u202Eb");
+    expect(container.textContent).not.toContain("\u202E");
+  });
+
+  it("escapes bidi controls in the error of a refused request", async () => {
+    const { call, container } = show();
+    await call().fail(new Error(bidi));
+    expect(container.textContent).toContain("a\\u202Eb");
+    expect(container.textContent).not.toContain("\u202E");
   });
 });
 

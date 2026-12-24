@@ -69,7 +69,7 @@ function sectionsOf(
     });
     return first(good, CONTEXT_LIMITS.links, extra("links")).map(
       ({ label, address }): ContextLink => ({
-        label: clip(label, CONTEXT_LIMITS.label),
+        label: clip(label.trim() === "" ? address.host : label, CONTEXT_LIMITS.label),
         url: address.href,
         host: address.host,
       }),
@@ -86,6 +86,14 @@ function sectionsOf(
   }));
 }
 
+function parsedReply(json: unknown) {
+  try {
+    return Reply.safeParse(json);
+  } catch {
+    return null;
+  }
+}
+
 export function readReply(stdout: string): ReplyRead {
   if (stdout.length > CONTEXT_LIMITS.stdout) return failed([], "too large");
   let json: unknown;
@@ -94,7 +102,8 @@ export function readReply(stdout: string): ReplyRead {
   } catch {
     return failed([], "not JSON");
   }
-  const parsed = Reply.safeParse(json);
+  const parsed = parsedReply(json);
+  if (parsed === null) return failed([], "wrong shape");
   if (!parsed.success) {
     const [issue] = parsed.error.issues;
     return failed(issue?.path ?? [], (issue && KINDS[issue.code]) ?? "wrong shape");

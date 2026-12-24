@@ -145,6 +145,24 @@ describe("readReply", () => {
     expect(read.notes).toEqual(["prg left out links: each must be an https address with no user name or password, at most 300 characters."]);
   });
 
+  it.each([
+    ["items", `{"version":1,"sections":[{"title":"t","source":"s","items":[${"0,".repeat(125_000)}0]}]}`],
+    ["links", `{"version":1,"sections":[{"title":"t","source":"s","items":[{"text":"t","links":[${"0,".repeat(125_000)}0]}]}]}`],
+  ])("refuses a great many wrong %s without throwing", (_name, stdout) => {
+    expect(stdout.length).toBeLessThan(CONTEXT_LIMITS.stdout);
+    expect(readReply(stdout)).toEqual({ ok: false, detail: "reply: wrong shape" });
+  });
+
+  it.each(["", "  "])("shows the host for a link whose label is %j", (label) => {
+    const read = accepted(
+      readReply(
+        reply({ sections: [{ ...section, items: [{ text: "t", links: [{ label, url: "https://example.com/1" }] }] }] }),
+      ),
+    );
+
+    expect(read.sections[0]?.items[0]?.links[0]?.label).toBe("example.com");
+  });
+
   it("refuses a huge output quickly, without reading it", () => {
     const started = Date.now();
     const read = readReply(reply({ notes: ["x".repeat(5 * 1024 * 1024)] }));

@@ -54,6 +54,11 @@ function run(
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const { child, release } = spawnGroup(program, args, { cwd, env: environment(), stderr: "pipe" });
+    if (child.pid === undefined) {
+      release();
+      child.once("error", (error) => resolve(notStarted(program, error)));
+      return;
+    }
     const output: Buffer[] = [];
     let size = 0;
     let errors = Buffer.alloc(0);
@@ -94,15 +99,13 @@ function run(
       errors = Buffer.concat([errors, chunk]).subarray(-CONTEXT_LIMITS.stderr);
     });
     child.stdin.on("error", () => undefined);
-    child.on("error", (error) => {
-      if (child.pid === undefined) give(notStarted(program, error));
-    });
+    child.on("error", () => undefined);
     child.once("exit", () => {
+      clearTimeout(deadline);
       signalGroup(child, "SIGKILL");
       letGo = setTimeout(destroy, LET_GO_AFTER_MS);
     });
     child.once("close", (code, ended) => {
-      if (child.pid === undefined) return;
       if (code !== 0) {
         const how = code === null ? `signal ${ended}` : `code ${code}`;
         return give(failed("exit", lastLine(errors.toString()) ?? `the program ended with ${how}`));
@@ -127,6 +130,6 @@ export async function runContextCommand(
     if (signal.aborted) throw error;
     return notStarted(program.command[0], error);
   } finally {
-    await rm(cwd, { recursive: true, force: true });
+    await rm(cwd, { recursive: true, force: true }).catch(() => undefined);
   }
 }
