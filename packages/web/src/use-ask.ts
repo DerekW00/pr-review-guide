@@ -3,16 +3,14 @@ import {
   type AskRequest,
   type AskScope,
   type CiteView,
-  type DayUsage,
   type Effort,
   type LineRange,
   type ModelError,
   type ModelView,
   type PartKey,
-  type TokenUsage,
 } from "@prg/core";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useDraftActions, useSharedToday } from "./drafts.js";
+import { useDraftActions } from "./drafts.js";
 import type { LiveApi } from "./live-stream.js";
 import { hunkId, samePart } from "./parts.js";
 
@@ -45,7 +43,6 @@ export interface AskTurn {
   readonly parts: readonly AnswerPart[];
   readonly badCites: number;
   readonly model: string | null;
-  readonly usage: TokenUsage | null;
   readonly error: ModelError | null;
 }
 
@@ -67,7 +64,6 @@ export interface UseAskOptions {
   readonly part: PartKey;
   readonly path: string;
   readonly lines: LineRange;
-  readonly model: ModelView;
   readonly api: LiveApi;
   readonly onSkipPending?: SkipPending | undefined;
   readonly onAnnounce?: ((text: string) => void) | undefined;
@@ -81,7 +77,6 @@ export interface UseAskState {
   readonly threads: readonly AskThread[];
   readonly streaming: boolean;
   readonly skipping: boolean;
-  readonly today: DayUsage;
   readonly continuesThread: boolean;
   readonly announcement: string;
   readonly ask: (overrideQuestion?: string) => Promise<void>;
@@ -164,7 +159,6 @@ interface StreamTarget {
   readonly onBeforeSent: () => void;
   readonly updateThread: (threadId: number, updater: (thread: AskThread) => AskThread) => void;
   readonly updateTurn: (threadId: number, turnId: number, updater: (turn: AskTurn) => AskTurn) => void;
-  readonly onToday: (today: DayUsage) => void;
   readonly onAnnounce: (text: string) => void;
   readonly onFinish: (abortedWithoutTerminal: boolean) => void;
 }
@@ -187,7 +181,6 @@ async function runAskStream(target: StreamTarget): Promise<void> {
     onBeforeSent,
     updateThread,
     updateTurn,
-    onToday,
     onAnnounce,
     onFinish,
   } = target;
@@ -266,14 +259,13 @@ async function runAskStream(target: StreamTarget): Promise<void> {
           break;
         case "done":
           terminal = true;
-          onToday(frame.today);
           updateThread(threadId, (thread) => ({
             ...thread,
             serverThreadId:
               frame.end === "complete" && sentThreadId !== null ? sentThreadId : thread.serverThreadId,
             turns: thread.turns.map((turn) =>
               turn.id === turnId
-                ? { ...turn, status: frame.end, model: frame.model, usage: frame.usage }
+                ? { ...turn, status: frame.end, model: frame.model }
                 : turn,
             ),
           }));
@@ -282,7 +274,6 @@ async function runAskStream(target: StreamTarget): Promise<void> {
         case "error": {
           terminal = true;
           const refused = frame.code === "model_refused";
-          if (frame.today) onToday(frame.today);
           if (getQuestion() === "") {
             setQuestion(askedText);
           }
@@ -303,7 +294,6 @@ async function runAskStream(target: StreamTarget): Promise<void> {
                     parts: refused ? [] : turn.parts,
                     badCites: refused ? 0 : turn.badCites,
                     isHint: refused ? false : turn.isHint,
-                    usage: frame.usage,
                     error: nextError,
                   }
                 : turn,
@@ -329,13 +319,11 @@ export function useAsk({
   part,
   path,
   lines,
-  model,
   api,
   onSkipPending,
   onAnnounce,
 }: UseAskOptions): UseAskState {
   const draftActions = useDraftActions();
-  const [today, recordToday] = useSharedToday(model.today);
   const [question, setQuestionState] = useState("");
   const [scope, setScope] = useState<AskScope>("hunk");
   const [threads, setThreads] = useState<readonly AskThread[]>([]);
@@ -449,7 +437,6 @@ export function useAsk({
         parts: [],
         badCites: 0,
         model: null,
-        usage: null,
         error: null,
       };
 
@@ -501,7 +488,6 @@ export function useAsk({
         },
         updateThread,
         updateTurn,
-        onToday: recordToday,
         onAnnounce: announce,
         onFinish: () => {
           if (controllerRef.current === controller) {
@@ -514,7 +500,7 @@ export function useAsk({
         },
       });
     },
-    [announce, api, lines, part, path, recordToday, scope, setQuestion, unitRef, updateThread, updateThreads, updateTurn],
+    [announce, api, lines, part, path, scope, setQuestion, unitRef, updateThread, updateThreads, updateTurn],
   );
 
   const stop = useCallback(() => {
@@ -554,7 +540,6 @@ export function useAsk({
     threads,
     streaming,
     skipping,
-    today,
     continuesThread: continuedThread(threads, part, scope) !== null,
     announcement,
     ask,
@@ -608,7 +593,6 @@ interface LiveStore {
     path: string,
     lines: LineRange,
     api: LiveApi,
-    onToday: (today: DayUsage) => void,
     fallbackAnnounce: (text: string) => void,
     overrideQuestion?: string,
   ) => Promise<void>;
@@ -621,7 +605,6 @@ interface LiveStore {
     questionText: string,
     agreed: string,
     api: LiveApi | null,
-    onToday: (today: DayUsage) => void,
     fallbackAnnounce: (text: string) => void,
     onSkipPending: SkipPending | undefined,
   ) => Promise<void>;
@@ -741,7 +724,6 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       path: string,
       lines: LineRange,
       api: LiveApi,
-      onToday: (today: DayUsage) => void,
       fallbackAnnounce: (text: string) => void,
       overrideQuestion?: string,
     ) => {
@@ -768,7 +750,6 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
         parts: [],
         badCites: 0,
         model: null,
-        usage: null,
         error: null,
       };
 
@@ -843,7 +824,6 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
         },
         updateThread,
         updateTurn,
-        onToday,
         onAnnounce: speak,
         onFinish: () => {
           if (controllersRef.current.get(key) === controller) {
@@ -871,7 +851,6 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
       questionText: string,
       agreed: string,
       api: LiveApi | null,
-      onToday: (today: DayUsage) => void,
       fallbackAnnounce: (text: string) => void,
       onSkipPending: SkipPending | undefined,
     ) => {
@@ -896,7 +875,7 @@ function useLiveStore(onAnnounce: ((text: string) => void) | null, active: boole
         }
       }
       if (ok && api && mountedRef.current) {
-        await askFor(unitRef, part, path, lines, api, onToday, fallbackAnnounce, questionText);
+        await askFor(unitRef, part, path, lines, api, fallbackAnnounce, questionText);
       }
     },
     [askFor, updateEntry],
@@ -949,7 +928,6 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
   const sharedStore = useContext(LiveSessionContext);
   const localStore = useLiveStore(onAnnounce, sharedStore === null);
   const store = sharedStore ?? localStore;
-  const [today, recordToday] = useSharedToday(model?.today);
 
   const isOpen = useCallback(
     (part: PartKey) => (store.entries.get(entryKey(unitRef, part)) ?? EMPTY_ENTRY).open,
@@ -991,12 +969,11 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
         threads: entry.threads,
         streaming: entry.streaming,
         skipping: entry.skipping,
-        today,
         continuesThread: continuedThread(entry.threads, part, entry.scope) !== null,
         announcement: "",
         ask: (overrideQuestion) => {
           if (!api || !model) return Promise.resolve();
-          return store.askFor(unitRef, part, path, lines, api, recordToday, onAnnounce, overrideQuestion);
+          return store.askFor(unitRef, part, path, lines, api, onAnnounce, overrideQuestion);
         },
         stop: () => store.stopFor(unitRef, part),
         skipPendingAndAskAgain: (questionText, agreed) =>
@@ -1008,7 +985,6 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
             questionText,
             agreed,
             api,
-            recordToday,
             onAnnounce,
             onSkipPending,
           ),
@@ -1019,7 +995,7 @@ export function useUnitAsks({ unitRef, model, api, onAnnounce }: UseUnitAsksOpti
         consumeRestoreFocus: (seq) => store.consumeRestoreFocus(unitRef, part, seq),
       };
     },
-    [api, model, onAnnounce, recordToday, store, today, unitRef],
+    [api, model, onAnnounce, store, unitRef],
   );
 
   const discardQuestion = useCallback(

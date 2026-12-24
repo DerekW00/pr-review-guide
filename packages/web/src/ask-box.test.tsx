@@ -121,7 +121,7 @@ function ndjsonResponse(frames: readonly AskFrame[]): Response {
 }
 
 describe("AskBox", () => {
-  it("shows the pre-ask disclosure line with destination, host override, model and today tokens", () => {
+  it("shows the pre-ask disclosure line with destination, host override, and model", () => {
     const api = createLiveApi("t", vi.fn<typeof fetch>());
     const { rerender } = render(
       <AskBox
@@ -137,7 +137,7 @@ describe("AskBox", () => {
 
     expect(screen.getByText(/Goes to the Claude API:/)).toBeTruthy();
     expect(screen.getByText(/claude-opus-5-6/)).toBeTruthy();
-    expect(screen.getByText(/Today: 12,400 of 1,000,000 tokens/)).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Today:");
 
     rerender(
       <AskBox
@@ -154,7 +154,7 @@ describe("AskBox", () => {
     expect(screen.getByText(/Goes to proxy\.example\.test:/)).toBeTruthy();
   });
 
-  it("streams sent counts, plain text, cites, bad cites, removed notes, model label and token counts", async () => {
+  it("streams sent counts, plain text, cites, bad cites, removed notes, model label and no token counts", async () => {
     const user = userEvent.setup();
     const { fetcher, streams } = controlledFetch();
     const api = createLiveApi("tok", fetcher);
@@ -211,10 +211,7 @@ describe("AskBox", () => {
     });
 
     await waitFor(() => expect(status.textContent).toBe("Answer complete."));
-    expect(
-      screen.getByText("Input 14,212 · cache read 13,800 · cache write 0 · output 412 tokens, as the route reported"),
-    ).toBeTruthy();
-    expect(screen.getByText("Today: 40,824 of 1,000,000 tokens")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\d\s*(tokens|characters)/);
   });
 
   it("keeps follow-ups in one thread and starts a new readable thread on scope or hunk change", async () => {
@@ -428,13 +425,10 @@ describe("AskBox", () => {
     });
 
     await screen.findByText("The model declined to answer.", { selector: ".live-error-text" });
-    expect(screen.getByText("Today: 12,900 of 1,000,000 tokens")).toBeTruthy();
     expect(screen.queryByText("Text that must vanish")).toBeNull();
     expect(field.value).toBe("Refused prompt");
     expect(screen.getByRole("status").textContent).toBe("The model declined to answer.");
-    expect(
-      screen.getByText("Input 500 · cache read 0 · cache write 0 · output not reported, as the route reported"),
-    ).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\d\s*(tokens|characters)/);
     expect(setItem).not.toHaveBeenCalled();
     setItem.mockRestore();
   });

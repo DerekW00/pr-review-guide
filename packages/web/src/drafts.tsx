@@ -1,6 +1,4 @@
-import type { DayUsage } from "@prg/core";
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { localDay, mergeUsage, type UsageOfDay } from "./day-usage.js";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 export interface Draft {
   readonly words: string;
@@ -31,17 +29,10 @@ interface Drafts {
   readonly clearPrefix: (prefix: DraftName) => void;
 }
 
-interface UsageToday {
-  readonly known: UsageOfDay | null;
-  readonly record: (usage: DayUsage) => void;
-}
-
-const NO_USAGE: DayUsage = { tokens: 0, limit: 0 };
 const EMPTY: Draft = { words: "", ticked: new Set<string>(), revealed: false };
 
 const DraftsContext = createContext<Drafts | null>(null);
 const ScopeContext = createContext<DraftName>([]);
-const TodayContext = createContext<UsageToday | null>(null);
 
 function isNonEmpty(draft: Draft): boolean {
   return draft.words.trim() !== "" || draft.ticked.size > 0;
@@ -54,7 +45,6 @@ function startsWith(name: DraftName, prefix: DraftName): boolean {
 function RootDraftsProvider({ children }: { children: ReactNode }) {
   const [held, setHeld] = useState<ReadonlyMap<string, StoredDraft>>(new Map<string, StoredDraft>());
   const heldRef = useRef(held);
-  const usageToday = useUsageOfToday();
 
   const change = useCallback((key: string, name: DraftName, patch: Partial<Draft>) => {
     const next = new Map(heldRef.current);
@@ -102,11 +92,7 @@ function RootDraftsProvider({ children }: { children: ReactNode }) {
     () => ({ held, read, change, setWords, clearPrefix }),
     [held, read, change, setWords, clearPrefix],
   );
-  return (
-    <DraftsContext value={drafts}>
-      <TodayContext value={usageToday}>{children}</TodayContext>
-    </DraftsContext>
-  );
+  return <DraftsContext value={drafts}>{children}</DraftsContext>;
 }
 
 export function DraftsProvider({ children }: { children: ReactNode }) {
@@ -193,25 +179,4 @@ export function useHasDraftText(prefix: DraftName = []): boolean {
     if (entry.draft.words.trim() !== "" && startsWith(entry.name, prefix)) return true;
   }
   return false;
-}
-
-function useUsageOfToday(): UsageToday {
-  const [known, setKnown] = useState<UsageOfDay | null>(null);
-  const seenRef = useRef(new WeakSet<DayUsage>());
-  const record = useCallback((usage: DayUsage) => {
-    if (seenRef.current.has(usage)) return;
-    seenRef.current.add(usage);
-    setKnown((before) => mergeUsage(before, usage, localDay()));
-  }, []);
-  return useMemo(() => ({ known, record }), [known, record]);
-}
-
-export function useSharedToday(fromView: DayUsage | undefined): readonly [DayUsage, (usage: DayUsage) => void] {
-  const shared = useContext(TodayContext);
-  const own = useUsageOfToday();
-  const { known, record } = shared ?? own;
-  useLayoutEffect(() => {
-    if (fromView) record(fromView);
-  }, [fromView, record]);
-  return [known?.usage ?? fromView ?? NO_USAGE, record];
 }

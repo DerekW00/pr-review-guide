@@ -548,7 +548,7 @@ describe("rail scrolling, stack rail headings, stack header and alignment", () =
   });
 });
 
-describe("App-level live state, shared Today, and sent focus rules", () => {
+describe("App-level live state and sent focus rules", () => {
   it("keeps typed questions and threads across a Queue visit, warns on beforeunload, and writes nothing to browser storage", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const encoder = new TextEncoder();
@@ -634,65 +634,6 @@ describe("App-level live state, shared Today, and sent focus rules", () => {
     expect(await screen.findByText("Finished while away.")).toBeDefined();
     expect(setItem).not.toHaveBeenCalled();
     expect(window.localStorage.length + window.sessionStorage.length).toBe(0);
-  });
-
-  it("shares Today between AskBox and GenerateGuide on every done frame", async () => {
-    let finishGuide = () => {};
-    const written = new Promise<void>((resolve) => {
-      finishGuide = resolve;
-    });
-    const fetcher = vi.fn<typeof fetch>(async () =>
-      ndjson([
-          {
-            type: "sent",
-            thread: "aaaaaaaaaaaaaaaaaaaaaa",
-            turn: 1,
-            scope: "hunk",
-            hunks: 1,
-            listedOnly: 2,
-            chars: 200,
-            model: "claude-opus-5-6",
-            effort: "low",
-          },
-          { type: "text", text: "Ask done." },
-          {
-            type: "done",
-            end: "complete",
-            model: "claude-opus-5-6",
-            usage: { input: 200, cacheRead: 0, cacheWrite: 0, output: 20 },
-            today: { tokens: 4444, limit: 1_000_000 },
-          },
-      ]),
-    );
-    const guideFetcher = vi.fn<typeof fetch>(async () => {
-      await written;
-      return ndjson([
-        { type: "sent", hunks: 3, chars: 1200, model: "claude-opus-5-6", effort: "medium" },
-        {
-          type: "done",
-          cached: false,
-          model: "claude-opus-5-6",
-          usage: { input: 1000, cacheRead: 0, cacheWrite: 0, output: 300 },
-          today: { tokens: 8888, limit: 1_000_000 },
-        },
-      ]);
-    });
-
-    const { user } = await openUnit({ ...stackView, model: MODEL }, { fetcher, guideFetcher, inApp: true });
-
-    await user.keyboard("a");
-    await user.type(screen.getByRole("textbox", { name: "Your question" }), "Check today{Enter}");
-    await screen.findByText("Ask done.");
-
-    const guideRegion = document.querySelector<HTMLElement>(".live-guide");
-    expect(guideRegion?.textContent).toContain("Today: 4,444 of 1,000,000 tokens");
-
-    finishGuide();
-    await waitFor(() => {
-      const askBox = document.querySelector<HTMLElement>(".live-ask");
-      expect(askBox?.textContent).toContain("Today: 8,888 of 1,000,000 tokens");
-      expect(guideRegion?.textContent).toContain("Today: 8,888 of 1,000,000 tokens");
-    });
   });
 
   it("does not steal focus when sent arrives after the reader moved focus away from the question field", async () => {
