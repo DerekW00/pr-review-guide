@@ -2,26 +2,48 @@ import {
   END_STATE_LABELS,
   isOpen,
   type CardAction,
+  type CiteView,
   type Depth,
   type EndState,
+  type GuideConceptView,
+  type GuideStopView,
   type HunkView,
   type PartKey,
   type UnitAction,
   type UnitView,
 } from "@prg/core";
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 import { ApiError, type Api } from "./api.js";
 import { useAnnounce } from "./app.js";
 import { currentHeld, goesOn, markDecision, mayMark, pickCurrent, settling } from "./current-hunk.js";
 import { useHeldWords } from "./drafts.js";
-import { guideHunks, type ReadingOrder } from "./guide-section.js";
-import { readFocus, readFreeSpan, readRegions } from "./hunk-geometry.js";
+import {
+  conceptDomId,
+  guideHunks,
+  isShown,
+  NO_SECTIONS,
+  openGuideOf,
+  partsOf,
+  sameGuide,
+  sectionId,
+  sectionTextId,
+  sectionsAtFirst,
+  withGroup,
+  withoutStop,
+  withStop,
+  type GuidePart,
+  type OpenGuide,
+  type OpenSections,
+  type ReadingOrder,
+} from "./guide-parts.js";
+import { readFocus, readFreeSpan, readIdOnLine, readIdsNotPassed, readRegion, readRegions } from "./hunk-geometry.js";
 import { stopKey } from "./layer-section.js";
 import type { LiveApi } from "./live-stream.js";
 import {
   canSkip,
   countUnitHunks,
+  hunkAtLine,
   markToStatus,
   STATUS_ANNOUNCEMENT,
   hunkPlaceOf,
@@ -45,6 +67,7 @@ const NOTHING_TO_TAKE_BACK = "There is no mark to take back here.";
 const KEYS_PAUSED = "The text field closed. Click or press Tab to use the keys again.";
 const MOVED_TO_NEXT = "Moved to the next hunk";
 const MOVED_TO_END = "Moved to the end of the unit";
+const GUIDE_CAME = "The guide is here now";
 
 function pageClock(): number {
   return performance.now();
@@ -118,6 +141,15 @@ export function markPlace(hunk: string): string {
   return `mark:${hunk}`;
 }
 
+export function sectionPlace(stopId: string): string {
+  return `section:${stopId}`;
+}
+
+function withPlace(sections: OpenSections, guide: OpenGuide, place: Place | undefined): OpenSections {
+  const stop = guide.stops.find(({ id }) => id === place?.stopId);
+  return stop ? withStop(sections, stop) : sections;
+}
+
 function without(errors: PlaceErrors, place: string): PlaceErrors {
   if (!errors.has(place)) return errors;
   const next = new Map(errors);
@@ -131,30 +163,16 @@ function flipped(keys: ReadonlySet<string>, key: string): ReadonlySet<string> {
   return next;
 }
 
-function resumeTarget(view: UnitView): { stop: { pr: number; stopId: string } | null; hunk: string | null } {
-  let fallbackStop: { pr: number; stopId: string } | null = null;
-  let fallbackHunk: string | null = null;
-  for (const layer of view.layers) {
-    for (const stop of layer.stops) {
-      if (!fallbackStop) fallbackStop = { pr: layer.ref.number, stopId: stop.id };
-      const ordered = byFile(stop.hunks).flat();
-      for (const hunk of ordered) {
-        if (fallbackHunk === null) fallbackHunk = hunkId(hunk.part);
-        if (hunk.status === "open") {
-          return {
-            stop: { pr: layer.ref.number, stopId: stop.id },
-            hunk: hunkId(hunk.part),
-          };
-        }
-      }
-    }
-  }
-  return { stop: fallbackStop, hunk: fallbackHunk };
+interface KeptPlace {
+  readonly id: string;
+  readonly top: number | null;
 }
 
-function firstHunkId(view: UnitView): string | null {
-  const first = view.layers.flatMap(({ stops }) => stops.flatMap(({ hunks }) => byFile(hunks).flat()))[0];
-  return first ? hunkId(first.part) : null;
+function placeToKeep(id: string | null): KeptPlace | null {
+  if (id === null || (window.scrollY === 0 && !currentHeld(readFocus()))) return null;
+  const span = readRegion(id)?.span ?? null;
+  const inView = span !== null && span.top < window.innerHeight && span.bottom > 0;
+  return { id, top: inView ? span.top : null };
 }
 
 function nextUnmarked(places: readonly Place[], afterId: string | null): Place | undefined {
@@ -170,7 +188,10 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
   const parentAnnounce = useAnnounce();
   const [view, setView] = useState<UnitView | null>(null);
   const [openStops, setOpenStops] = useState<ReadonlySet<string>>(new Set<string>());
-  const [openGuideStops, setOpenGuideStops] = useState<ReadonlySet<string>>(new Set<string>());
+  const [sections, setSections] = useState<OpenSections>(NO_SECTIONS);
+  const [stopOnLine, setStopOnLine] = useState<string | null>(null);
+  const [textsOnPage, setTextsOnPage] = useState<readonly string[]>([]);
+  const [cited, setCited] = useState<CiteView | null>(null);
   const [currentHunk, setCurrentHunk] = useState<string | null>(null);
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set<string>());
   const [closedCards, setClosedCards] = useState<ReadonlySet<string>>(new Set<string>());
@@ -187,7 +208,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [recordPage, setRecordPage] = useState<string | null>(null);
-  const [order, setOrder] = useState<ReadingOrder>("rules");
+  const [chosenOrder, setChosenOrder] = useState<ReadingOrder>("model");
   const [loadAttempt, setLoadAttempt] = useState(0);
 
   const announce = useCallback(
@@ -225,11 +246,15 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     };
   }, []);
 
+  const guideRef = useRef<OpenGuide | null>(null);
+  const keptPlaceRef = useRef<KeptPlace | null>(null);
+  const guideCameRef = useRef<(guide: OpenGuide, view: UnitView) => void>(() => {});
+
   const show = useCallback((next: UnitView) => {
+    const guide = openGuideOf(next);
+    if (guide && !sameGuide(guide, guideRef.current)) guideCameRef.current(guide, next);
+    guideRef.current = guide;
     setView(next);
-    if (next.guide?.state === "open") return;
-    setOrder("rules");
-    setOpenGuideStops(new Set<string>());
   }, []);
 
   const trackShown = useCallback(
@@ -289,70 +314,6 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     [show],
   );
 
-  useEffect(() => {
-    let active = true;
-    setError(null);
-    setView(null);
-    setEditingEnded(false);
-    setLastMarked(null);
-    setTakenBack(null);
-    setMarkErrors(new Map<string, MarkError>());
-    setRecordPage(null);
-
-    async function load() {
-      const seq = ++seqRef.current;
-      setPendingCount((count) => count + 1);
-      setPendingPlace("load");
-      try {
-        const loaded = await api.unit(id);
-        if (!active || !mountedRef.current) return;
-        const target = resumeTarget(loaded);
-        appliedSeqRef.current = seq;
-        resumeAtRef.current = target.hunk === firstHunkId(loaded) ? null : target.hunk;
-        setView(loaded);
-        setOpenStops(new Set(target.stop ? [stopKey(target.stop.pr, target.stop.stopId)] : []));
-        setCurrentHunk(target.hunk);
-        setPendingPlace(null);
-
-        const openSeq = ++seqRef.current;
-        const opening = api.act(id, { action: "opened" });
-        queueRef.current = opening.then(
-          () => {},
-          () => {},
-        );
-        const opened = await opening;
-        if (!active || !mountedRef.current) return;
-        if (openSeq >= appliedSeqRef.current) {
-          appliedSeqRef.current = openSeq;
-          show(opened);
-        }
-        if (target.stop) {
-          trackShown({ action: "shown", ...target.stop });
-        }
-      } catch (err) {
-        if (active && mountedRef.current) {
-          setError({ place: "load", message: messageOf(err) });
-        }
-      } finally {
-        if (mountedRef.current) {
-          setPendingCount((count) => Math.max(0, count - 1));
-          setPendingPlace((current) => (current === "load" ? null : current));
-        }
-      }
-    }
-
-    void load();
-    return () => {
-      active = false;
-    };
-  }, [api, id, loadAttempt, show, trackShown]);
-
-  useEffect(() => {
-    if (!view || resumeAtRef.current === null) return;
-    document.getElementById(resumeAtRef.current)?.scrollIntoView({ block: "start" });
-    resumeAtRef.current = null;
-  }, [view]);
-
   const openRuleStop = useCallback(
     (pr: number, stopId: string) => {
       const key = stopKey(pr, stopId);
@@ -371,32 +332,20 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     [trackShown],
   );
 
-  const openGuideStop = useCallback(
-    (stopId: string) => {
-      let opened = false;
-      flushSync(() => {
-        setOpenGuideStops((prev) => {
-          if (prev.has(stopId)) return prev;
-          opened = true;
-          const next = new Set(prev);
-          next.add(stopId);
-          return next;
-        });
-      });
-      if (opened) trackShown({ action: "guide_shown", stopId });
-    },
-    [trackShown],
-  );
+  const openGuideStop = useCallback((stop: GuideStopView) => {
+    flushSync(() => setSections((prev) => (isShown(prev, stop) ? prev : withStop(prev, stop))));
+  }, []);
 
   const placesOf = useCallback(
     (
       targetView: UnitView,
       targetOrder: ReadingOrder,
       ruleStops: ReadonlySet<string>,
-      guideStops: ReadonlySet<string>,
+      openSections: OpenSections,
     ): Place[] => {
-      if (targetOrder === "model" && targetView.guide?.state === "open") {
-        return targetView.guide.stops.flatMap((stop) =>
+      const guide = targetOrder === "model" ? openGuideOf(targetView) : null;
+      if (guide) {
+        return partsOf(guide).flatMap(({ stop }) =>
           byFile(guideHunks(stop, targetView.layers))
             .flat()
             .map((hunk) => ({
@@ -405,8 +354,8 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
               stopId: stop.id,
               stopTitle: stop.title,
               pr: hunk.part.pr,
-              shown: guideStops.has(stop.id),
-              open: () => openGuideStop(stop.id),
+              shown: isShown(openSections, stop),
+              open: () => openGuideStop(stop),
             })),
         );
       }
@@ -429,11 +378,79 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     [openGuideStop, openRuleStop],
   );
 
+  useEffect(() => {
+    let active = true;
+    setError(null);
+    setView(null);
+    setEditingEnded(false);
+    setLastMarked(null);
+    setTakenBack(null);
+    setMarkErrors(new Map<string, MarkError>());
+    setRecordPage(null);
+
+    async function load() {
+      const seq = ++seqRef.current;
+      setPendingCount((count) => count + 1);
+      setPendingPlace("load");
+      try {
+        const loaded = await api.unit(id);
+        if (!active || !mountedRef.current) return;
+        const guide = openGuideOf(loaded);
+        const inOrder = placesOf(loaded, "model", new Set<string>(), NO_SECTIONS);
+        const target = inOrder.find(({ hunk }) => hunk.status === "open") ?? inOrder[0];
+        appliedSeqRef.current = seq;
+        guideRef.current = guide;
+        resumeAtRef.current = target && target !== inOrder[0] ? hunkId(target.hunk.part) : null;
+        setView(loaded);
+        setOpenStops(new Set(target && !guide ? [target.stopKey] : []));
+        setSections(guide ? withPlace(sectionsAtFirst(guide), guide, target) : NO_SECTIONS);
+        setCurrentHunk(target ? hunkId(target.hunk.part) : null);
+        setPendingPlace(null);
+
+        const openSeq = ++seqRef.current;
+        const opening = api.act(id, { action: "opened" });
+        queueRef.current = opening.then(
+          () => {},
+          () => {},
+        );
+        const opened = await opening;
+        if (!active || !mountedRef.current) return;
+        if (openSeq >= appliedSeqRef.current) {
+          appliedSeqRef.current = openSeq;
+          show(opened);
+        }
+        if (target && !guide) trackShown({ action: "shown", pr: target.pr, stopId: target.stopId });
+      } catch (err) {
+        if (active && mountedRef.current) {
+          setError({ place: "load", message: messageOf(err) });
+        }
+      } finally {
+        if (mountedRef.current) {
+          setPendingCount((count) => Math.max(0, count - 1));
+          setPendingPlace((current) => (current === "load" ? null : current));
+        }
+      }
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [api, id, loadAttempt, placesOf, show, trackShown]);
+
+  useEffect(() => {
+    if (!view || resumeAtRef.current === null) return;
+    document.getElementById(resumeAtRef.current)?.scrollIntoView({ block: "start" });
+    resumeAtRef.current = null;
+  }, [view]);
+
   const busy = pendingCount > 0;
   const counts: UnitCounts = view
     ? countUnitHunks(view.layers)
     : { total: 0, unmarked: 0, gaps: 0, skipped: 0, explained: 0, notApplicable: 0, openServer: 0 };
-  const places = view ? placesOf(view, order, openStops, openGuideStops) : [];
+  const guide = openGuideOf(view);
+  const order: ReadingOrder = guide ? chosenOrder : "rules";
+  const places = view ? placesOf(view, order, openStops, sections) : [];
   const activeHunk =
     currentHunk !== null && places.some(({ hunk }) => hunkId(hunk.part) === currentHunk)
       ? currentHunk
@@ -449,8 +466,14 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     return failure ? [{ place, error: failure }] : [];
   });
   const unitIsSaving = savingMark !== null || pendingPlace === "close" || pendingPlace === "override";
-  const latestRef = useRef({ activeHunk, order, openStops, openGuideStops, drawerOpen });
-  latestRef.current = { activeHunk, order, openStops, openGuideStops, drawerOpen };
+  const latestRef = useRef({ activeHunk, chosenOrder, openStops, sections, drawerOpen });
+  latestRef.current = { activeHunk, chosenOrder, openStops, sections, drawerOpen };
+  const guideParts = guide && order === "model" ? partsOf(guide) : [];
+  const readPart =
+    guideParts.find(({ stop }) => stop.id === stopOnLine) ??
+    guideParts.find(({ stop }) => stop.id === activePlace?.stopId) ??
+    null;
+  const notePart = readPart && !textsOnPage.includes(sectionTextId(readPart.stop.id)) ? readPart : null;
 
   const focusPlace = useCallback((place: Place) => {
     const targetId = hunkId(place.hunk.part);
@@ -489,70 +512,128 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
           if (first) setCurrentHunk(hunkId(first.part));
         }
       } else if (view && activePlace && activePlace.pr === pr && activePlace.stopId === stopId) {
-        const openPlace = placesOf(view, "rules", nextOpen, openGuideStops).find((p) => p.shown);
+        const openPlace = placesOf(view, "rules", nextOpen, sections).find((p) => p.shown);
         if (openPlace) setCurrentHunk(hunkId(openPlace.hunk.part));
       }
     },
-    [activePlace, openGuideStops, openStops, placesOf, trackShown, view],
+    [activePlace, openStops, placesOf, sections, trackShown, view],
+  );
+
+  const goToShown = useCallback(
+    (nextSections: OpenSections) => {
+      if (!view) return;
+      const shown = placesOf(view, "model", openStops, nextSections).filter((place) => place.shown);
+      if (shown.some(({ hunk }) => hunkId(hunk.part) === activeHunk)) return;
+      const first = shown[0];
+      if (first) setCurrentHunk(hunkId(first.hunk.part));
+    },
+    [activeHunk, openStops, placesOf, view],
   );
 
   const toggleGuideStop = useCallback(
-    (stopId: string) => {
-      const willOpen = !openGuideStops.has(stopId);
-      const nextOpen = flipped(openGuideStops, stopId);
-      setOpenGuideStops(nextOpen);
-      if (willOpen) {
-        trackShown({ action: "guide_shown", stopId });
-        if (view?.guide?.state === "open") {
-          const stop = view.guide.stops.find((s) => s.id === stopId);
-          const first = stop ? byFile(guideHunks(stop, view.layers)).flat()[0] : undefined;
-          if (first) setCurrentHunk(hunkId(first.part));
-        }
-      } else if (view && activePlace && activePlace.stopId === stopId) {
-        const openPlace = placesOf(view, "model", openStops, nextOpen).find((p) => p.shown);
-        if (openPlace) setCurrentHunk(hunkId(openPlace.hunk.part));
+    (stop: GuideStopView) => {
+      if (isShown(sections, stop)) {
+        const next = withoutStop(sections, stop);
+        setSections(next);
+        goToShown(next);
+        return;
       }
+      setSections(withStop(sections, stop));
+      const first = places.find(({ stopId }) => stopId === stop.id);
+      if (first) setCurrentHunk(hunkId(first.hunk.part));
     },
-    [activePlace, openGuideStops, openStops, placesOf, trackShown, view],
+    [goToShown, places, sections],
   );
+
+  const toggleSupporting = useCallback(() => {
+    if (!guide) return;
+    const next = withGroup(sections, guide.stops, !sections.supporting);
+    setSections(next);
+    goToShown(next);
+  }, [goToShown, guide, sections]);
 
   const changeOrder = useCallback(
     (nextOrder: ReadingOrder) => {
-      setOrder(nextOrder);
-      if (nextOrder === "model" && view?.guide?.state === "open") {
-        const firstStop = view.guide.stops[0];
-        if (firstStop && !openGuideStops.has(firstStop.id)) {
-          setOpenGuideStops((prev) => {
-            const next = new Set(prev);
-            next.add(firstStop.id);
-            return next;
-          });
-          trackShown({ action: "guide_shown", stopId: firstStop.id });
-        }
-        const firstHunk = firstStop ? byFile(guideHunks(firstStop, view.layers)).flat()[0] : undefined;
-        if (firstHunk) setCurrentHunk(hunkId(firstHunk.part));
-      } else if (nextOrder === "rules" && view) {
-        const openPlace = placesOf(view, "rules", openStops, openGuideStops).find((p) => p.shown);
-        if (openPlace) setCurrentHunk(hunkId(openPlace.hunk.part));
-      }
+      setChosenOrder(nextOrder);
+      if (!view) return;
+      const same = placesOf(view, nextOrder, openStops, sections).find(({ hunk }) => hunkId(hunk.part) === activeHunk);
+      if (same && !same.shown) same.open();
     },
-    [openGuideStops, openStops, placesOf, trackShown, view],
+    [activeHunk, openStops, placesOf, sections, view],
   );
+
+  const goToElement = useCallback((elementId: string, stopId: string) => {
+    const first = places.find((place) => place.stopId === stopId);
+    autoMoveRef.current = null;
+    if (first && !first.shown) first.open();
+    flushSync(() => {
+      setStopOnLine(null);
+      if (first) setCurrentHunk(hunkId(first.hunk.part));
+      setDrawerOpen(false);
+    });
+    const target = document.getElementById(elementId);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start" });
+  }, [places]);
+
+  guideCameRef.current = (came, next) => {
+    const kept = placeToKeep(activeHunk);
+    const inOrder = placesOf(next, chosenOrder, openStops, NO_SECTIONS);
+    const target =
+      inOrder.find(({ hunk }) => (kept ? hunkId(hunk.part) === kept.id : hunk.status === "open")) ?? inOrder[0];
+    keptPlaceRef.current = kept;
+    setSections(withPlace(sectionsAtFirst(came), came, chosenOrder === "model" ? target : undefined));
+    setStopOnLine(null);
+    if (target) setCurrentHunk(hunkId(target.hunk.part));
+    movedByItself(GUIDE_CAME);
+  };
+
+  useLayoutEffect(() => {
+    const kept = keptPlaceRef.current;
+    keptPlaceRef.current = null;
+    const now = kept && readRegion(kept.id)?.span;
+    if (now && kept.top !== null && now.top !== kept.top) window.scrollBy(0, now.top - kept.top);
+  }, [view]);
+
+  const reachedStop = order === "model" && activePlace?.shown ? activePlace.stopId : null;
+  const recordedRef = useRef<{ guide: OpenGuide | null; stops: Set<string> }>({ guide: null, stops: new Set() });
+  useEffect(() => {
+    if (busy || reachedStop === null) return;
+    if (!sameGuide(recordedRef.current.guide, guide)) recordedRef.current = { guide, stops: new Set() };
+    if (recordedRef.current.stops.has(reachedStop)) return;
+    recordedRef.current.stops.add(reachedStop);
+    trackShown({ action: "guide_shown", stopId: reachedStop });
+  }, [busy, guide, reachedStop, trackShown]);
+
+  const shownIds = places.filter(({ shown }) => shown).map(({ hunk }) => hunkId(hunk.part));
+  const stopIds = guideParts.map(({ stop }) => stop.id);
+  const layoutKey = JSON.stringify([shownIds, stopIds]);
 
   useEffect(() => {
     if (!view || places.length === 0) return;
+    function findSection(current: string | null) {
+      if (stopIds.length === 0) return;
+      const free = readFreeSpan();
+      const canMark = current !== null && mayMark({ regions: readRegions(shownIds), id: current, free });
+      const onLine = canMark ? null : readIdOnLine(stopIds.map(sectionId), free);
+      setStopOnLine(stopIds.find((stopId) => sectionId(stopId) === onLine) ?? null);
+      const notPassed = readIdsNotPassed(stopIds.map(sectionTextId), free);
+      setTextsOnPage((before) => (before.join() === notPassed.join() ? before : notPassed));
+    }
     function onScroll() {
       const next = pickCurrent({
-        regions: readRegions(places.filter(({ shown }) => shown).map(({ hunk }) => hunkId(hunk.part))),
+        regions: readRegions(shownIds),
         current: activeHunk,
         free: readFreeSpan(),
         held: currentHeld(readFocus()),
       });
       if (next !== null && next !== activeHunk) setCurrentHunk(next);
+      findSection(next);
     }
+    findSection(activeHunk);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
-  }, [activeHunk, places, view]);
+  }, [activeHunk, layoutKey, view]);
 
   const saveMark = useCallback(
     async (
@@ -607,13 +688,8 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       }
       if (!goOn) return;
 
-      const guideOpen = next.guide?.state === "open";
-      const nextPlaces = placesOf(
-        next,
-        guideOpen ? latest.order : "rules",
-        latest.openStops,
-        guideOpen ? latest.openGuideStops : new Set<string>(),
-      );
+      const { chosenOrder: orderNow, openStops: stopsNow, sections: sectionsNow } = latestRef.current;
+      const nextPlaces = placesOf(next, orderNow, stopsNow, sectionsNow);
       const target = nextUnmarked(nextPlaces, afterId);
       if (!target) {
         closeFormRef.current?.focus({ preventScroll: true });
@@ -676,6 +752,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
           return;
         case "bring_into_view":
           focusPlace(activePlace);
+          movedByItself(BROUGHT_INTO_VIEW);
           refuse(markPlace(targetId), BROUGHT_INTO_VIEW);
           return;
         case "mark":
@@ -686,14 +763,13 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
         statusLabel: STATUS_ANNOUNCEMENT[markToStatus(mark)],
       });
     },
-    [activePlace, focusPlace, inPlace, isSettling, locked, refuse, saveMark, waitsForSave],
+    [activePlace, focusPlace, inPlace, isSettling, locked, movedByItself, refuse, saveMark, waitsForSave],
   );
 
-  const onMarkFile = useCallback(
-    (fileKey: string, parts: readonly PartKey[], mark: Mark) => {
-      const first = parts[0];
-      const last = parts.at(-1);
-      if (locked || !first || !last) return;
+  const markSeveral = useCallback(
+    (placeKey: string, mark: Mark, marked: MarkedPlace) => {
+      const last = marked.parts.at(-1);
+      if (locked || !last) return;
       const noteAt = activeHunk === null ? "" : markPlace(activeHunk);
       if (waitsForSave()) {
         refuse(noteAt, STILL_SAVING);
@@ -704,20 +780,35 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
         return;
       }
       void saveMark(
-        `file:${fileKey}`,
-        { action: "mark_parts", parts: [...parts], mark },
-        parts.map(hunkId),
+        placeKey,
+        { action: "mark_parts", parts: [...marked.parts], mark },
+        marked.parts.map(hunkId),
         hunkId(last),
-        {
-          kind: "file",
-          id: hunkId(first),
-          path: first.path,
-          parts,
-          statusLabel: STATUS_ANNOUNCEMENT[markToStatus(mark)],
-        },
+        { ...marked, statusLabel: STATUS_ANNOUNCEMENT[markToStatus(mark)] },
       );
     },
     [activeHunk, isSettling, locked, refuse, saveMark, waitsForSave],
+  );
+
+  const onMarkFile = useCallback(
+    (fileKey: string, parts: readonly PartKey[], mark: Mark) => {
+      const first = parts[0];
+      if (first) markSeveral(`file:${fileKey}`, mark, { kind: "file", id: hunkId(first), path: first.path, parts });
+    },
+    [markSeveral],
+  );
+
+  const onMarkSection = useCallback(
+    (part: GuidePart) => {
+      const parts = places
+        .filter(({ stopId, hunk }) => stopId === part.stop.id && hunk.status === "open")
+        .map(({ hunk }) => hunk.part);
+      const first = parts[0];
+      if (!first) return;
+      const marked: MarkedPlace = { kind: "section", id: hunkId(first), path: first.path, parts, number: part.number };
+      markSeveral(sectionPlace(part.stop.id), "explained", marked);
+    },
+    [markSeveral, places],
   );
 
   const jumpToHunk = useCallback(
@@ -728,6 +819,22 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       focusPlace(place);
     },
     [focusPlace, places],
+  );
+
+  const showLine = useCallback(
+    (cite: CiteView): (() => void) | null => {
+      const target = hunkAtLine(
+        places.map(({ hunk }) => hunk),
+        cite,
+      );
+      if (target === null) return null;
+      return () => {
+        setCited(cite);
+        jumpToHunk(target);
+        document.getElementById(target)?.querySelector(".is-cited")?.scrollIntoView({ block: "nearest" });
+      };
+    },
+    [jumpToHunk, places],
   );
 
   const jumpToHunkRef = useRef(jumpToHunk);
@@ -1091,7 +1198,11 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     activeIndex,
     activePlace,
     openStops,
-    openGuideStops,
+    sections,
+    guide,
+    readPart,
+    notePart,
+    cited,
     unfolded,
     closedCards,
     drawerOpen,
@@ -1131,6 +1242,11 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     retryLoad: () => setLoadAttempt((count) => count + 1),
     toggleRuleStop,
     toggleGuideStop,
+    toggleSupporting,
+    goToSection: (stopId: string) => goToElement(sectionId(stopId), stopId),
+    goToConcept: ({ id: concept, stopId }: GuideConceptView) => goToElement(conceptDomId(concept), stopId),
+    showLine,
+    onMarkSection,
     selectHunk,
     selectFromRail,
     toggleFold,

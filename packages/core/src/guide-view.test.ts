@@ -1,67 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { modelTextOpen, withGuide } from "./guide-view.js";
+import { withGuide } from "./guide-view.js";
 import { StoredGuide } from "./guide.js";
-import { RecordEvent, type PartKey } from "./record.js";
+import type { PartKey } from "./record.js";
 import * as fixtures from "./record.fixtures.js";
-import type { Depth } from "./types.js";
 import type { UnitView } from "./views.js";
 
 const present = fixtures.keyOf(fixtures.part) as PartKey;
-const cardEvents: readonly RecordEvent[] = fixtures.cardEvents.map((each) => RecordEvent.parse(each));
-const gone = { ...fixtures.part, contentHash: "fedcba9876543210" };
-
-function open(depth: Depth, events: object[] = [], ruleDepth = depth): boolean {
-  return modelTextOpen({ depth, ruleDepth, events: events.map((each) => RecordEvent.parse(each)), parts: [present] });
-}
-
-describe("modelTextOpen", () => {
-  it.each<[Depth, boolean]>([
-    ["Skim", true],
-    ["Standard", true],
-    ["Deep", false],
-    ["Critical", false],
-  ])("with no events is %s: %s", (depth, expected) => {
-    expect(open(depth)).toBe(expected);
-  });
-
-  it("goes by the depth from the rules when the owner set a lower one", () => {
-    expect(open("Skim", [], "Deep")).toBe(false);
-  });
-
-  it.each([
-    ["explained", fixtures.selfMarked],
-    ["gap", fixtures.gap],
-    ["skipped", fixtures.skipped],
-    ["not applicable", fixtures.notApplicable],
-    ["answered", fixtures.answered],
-  ])("opens a Deep unit after a present part is %s", (_, event) => {
-    expect(open("Deep", [event])).toBe(true);
-  });
-
-  it("closes a Deep unit again when its only mark is taken back", () => {
-    expect(open("Deep", [fixtures.gap, fixtures.withdrawn])).toBe(false);
-    expect(open("Deep", [fixtures.skipped, fixtures.gap, fixtures.withdrawn])).toBe(true);
-  });
-
-  it("opens a Deep unit after a written prompt is answered or skipped, not after its offer", () => {
-    const prompt = (type: string) => cardEvents.filter((event) => event.type === type);
-    for (const type of ["prompt_answered", "prompt_skipped"]) {
-      expect(prompt(type)).toHaveLength(2);
-      for (const event of prompt(type)) expect(open("Deep", [event])).toBe(true);
-    }
-    expect(open("Deep", cardEvents.filter((event) => !/^prompt_(answered|skipped)$/.test(event.type)))).toBe(false);
-  });
-
-  it.each([
-    ["unit_opened", fixtures.allEvents[0]!],
-    ["stop_shown", fixtures.shown],
-    ["question_asked", fixtures.questionAsked],
-    ["depth_overridden", fixtures.overridden],
-    ["a mark on a part that is gone", { ...fixtures.selfMarked, ...gone }],
-  ])("keeps a Deep unit closed after %s", (_, event) => {
-    expect(open("Deep", [event])).toBe(false);
-  });
-});
 
 describe("withGuide", () => {
   const view: UnitView = {
@@ -76,7 +20,7 @@ describe("withGuide", () => {
   };
 
   it("adds no guide key when nothing is stored", () => {
-    expect("guide" in withGuide(view, null, [])).toBe(false);
+    expect("guide" in withGuide(view, null)).toBe(false);
   });
 
   const hunk = {
@@ -111,19 +55,70 @@ describe("withGuide", () => {
   };
 
   it("cites the file line of the present hunk", () => {
-    expect(withGuide(unit, stored, []).guide).toMatchObject({
+    expect(withGuide(unit, stored).guide).toMatchObject({
       state: "open",
       stops: [{ cite: { pr: 7, path: present.path, side: "new", line: 10, text: "+new" } }],
     });
   });
 
-  it("tells where an open guide came from, and nothing while it is closed", () => {
-    const origin = { route: "api", model: "claude-opus-5-6", at: "2026-12-23T10:00:00Z" } as const;
-    expect(withGuide(unit, { ...stored, origin }, []).guide).toMatchObject({ state: "open", origin });
-    expect(withGuide(unit, stored, []).guide).not.toHaveProperty("origin");
-    const deep: UnitView = { ...unit, depth: "Deep", ruleDepth: "Deep" };
-    const asked = [RecordEvent.parse(fixtures.questionAsked)];
-    expect(withGuide(deep, { ...stored, origin }, asked).guide).toEqual({ state: "closed" });
+  it.each(["Skim", "Deep", "Critical"] as const)("is open with no mark on a %s unit, and tells where it came from", (depth) => {
+    const origin = { route: "cli", model: "claude-opus-5-6", at: "2026-12-23T10:00:00Z" } as const;
+    const deep: UnitView = { ...unit, depth, ruleDepth: depth };
+    expect(withGuide(deep, { ...stored, origin }).guide).toMatchObject({ state: "open", origin });
+    expect(withGuide(deep, stored).guide).not.toHaveProperty("origin");
+  });
+
+  it("gives an older guide the defaults of the fields that it does not have", () => {
+    expect(withGuide(unit, StoredGuide.parse(stored)).guide).toMatchObject({
+      state: "open",
+      summary: null,
+      stops: [{ kind: "core", look: null }],
+      concepts: [],
+    });
+  });
+
+  it("gives the summary, the kind, the look line and each concept at the stop of its cite", () => {
+    const other = { ...present, occurrence: 1 };
+    const two: UnitView = {
+      ...unit,
+      layers: [{ ...layer, stops: [{ ...layer.stops[0]!, hunks: [hunk, { ...hunk, part: other }] }] }],
+    };
+    const concept = {
+      name: "Bounded retries",
+      explains: "A retry without a limit can repeat for ever.",
+      question: "What ends the loop?",
+      points: ["A count", "A deadline"],
+    };
+    const [stop] = stored.stops;
+    const guide: StoredGuide = {
+      ...stored,
+      summary: "One call now repeats.",
+      stops: [
+        { ...stop!, kind: "core", look: "The last try." },
+        { ...stop!, kind: "supporting", look: "The test name.", cite: { part: other, line: 1 }, hunks: [other] },
+      ],
+      concepts: [
+        { ...concept, here: { text: "The new line repeats.", cite: { part: other, line: 2 } } },
+        { ...concept, here: { text: "The old line did not.", cite: { part: present, line: 1 } } },
+      ],
+    };
+
+    expect(withGuide(two, StoredGuide.parse(guide)).guide).toMatchObject({
+      summary: "One call now repeats.",
+      stops: [
+        { id: "g1", kind: "core", look: "The last try." },
+        { id: "g2", kind: "supporting", look: "The test name." },
+      ],
+      concepts: [
+        {
+          id: "c1",
+          stopId: "g2",
+          ...concept,
+          here: { text: "The new line repeats.", cite: { side: "new", line: 10, text: "+new" } },
+        },
+        { id: "c2", stopId: "g1", here: { cite: { side: "old", line: 10, text: "-old" } } },
+      ],
+    });
   });
 
   it("reads a stored guide with and without an origin", () => {
@@ -137,12 +132,26 @@ describe("withGuide", () => {
     ["the commits differ", { commits: [{ pr: 7, commit: "bbb222" }] }],
     ["a present part is in no stop", { stops: [{ ...stored.stops[0]!, hunks: [] }] }],
     ["a part is in two stops", { stops: [stored.stops[0]!, stored.stops[0]!] }],
+    [
+      "a concept cites no present line",
+      {
+        concepts: [
+          {
+            name: "Retries",
+            explains: "They repeat.",
+            here: { text: "Here.", cite: { part: present, line: 3 } },
+            question: "When?",
+            points: ["One", "Two"],
+          },
+        ],
+      },
+    ],
     ["a cite has no present line", { context: [{ text: "Old rows.", cite: { part: present, line: 3 } }] }],
   ])("is outdated when %s", (_, change) => {
-    expect(withGuide(unit, { ...stored, ...change }, []).guide).toEqual({ state: "outdated" });
+    expect(withGuide(unit, { ...stored, ...change }).guide).toEqual({ state: "outdated" });
   });
 
   it("says when the stored guide is unreadable", () => {
-    expect(withGuide(view, "unreadable", []).guide).toEqual({ state: "unreadable" });
+    expect(withGuide(view, "unreadable").guide).toEqual({ state: "unreadable" });
   });
 });

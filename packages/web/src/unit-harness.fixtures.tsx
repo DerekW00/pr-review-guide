@@ -2,6 +2,7 @@ import {
   isOpen,
   type AskFrame,
   type CardAction,
+  type GuideFrame,
   type HunkView,
   type ModelView,
   type PartKey,
@@ -11,7 +12,7 @@ import {
 } from "@prg/core";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { act } from "react";
+import { act, type JSXElementConstructor, type ReactNode } from "react";
 import { vi } from "vitest";
 import type { Api } from "./api.js";
 import { App } from "./app.js";
@@ -86,16 +87,22 @@ interface Waiting {
   readonly fail: (error: Error) => void;
 }
 
-export interface OpenAsk {
+export interface OpenCall<Frame> {
   readonly body: string;
-  readonly send: (...frames: readonly AskFrame[]) => Promise<void>;
+  readonly signal: AbortSignal | null | undefined;
+  readonly send: (...frames: readonly Frame[]) => Promise<void>;
   readonly end: () => Promise<void>;
 }
+
+export type OpenAsk = OpenCall<AskFrame>;
+export type OpenGuideCall = OpenCall<GuideFrame>;
 
 interface HarnessOptions {
   readonly slow?: readonly (UnitAction["action"] | CardAction["action"])[];
   readonly now?: () => number;
+  readonly stopStatus?: number;
   readonly take?: (view: UnitView, action: UnitAction) => UnitView;
+  readonly wrapper?: JSXElementConstructor<{ children: ReactNode }>;
 }
 
 export function media(initial: number) {
@@ -130,13 +137,15 @@ export function media(initial: number) {
   };
 }
 
-export async function openApp(initial: UnitView, { slow = [], now = unhurriedClock(), take = afterAction }: HarnessOptions = {}) {
+export async function openApp(initial: UnitView, { slow = [], now = unhurriedClock(), stopStatus = 200, take = afterAction, wrapper }: HarnessOptions = {}) {
   measureRegions();
   const server = { view: initial };
   const actions: UnitAction[] = [];
   const cardActions: CardAction[] = [];
   const waiting: Waiting[] = [];
   const asks: OpenAsk[] = [];
+  const guides: OpenGuideCall[] = [];
+  const stops: string[] = [];
 
   function answer(name: string, apply: () => UnitView): Promise<UnitView> {
     if (!slow.some((each) => each === name)) return Promise.resolve().then(apply);
@@ -165,7 +174,11 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
     recordPage: async () => "",
   };
 
-  const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
+  const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+    if (input === "/api/model/guide/stop") {
+      stops.push(String(init?.body));
+      return new Response("{}", { status: stopStatus, headers: { "content-type": "application/json" } });
+    }
     const encoder = new TextEncoder();
     let controller: ReadableStreamDefaultController<Uint8Array> | null = null;
     const body = new ReadableStream<Uint8Array>({
@@ -173,8 +186,9 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
         controller = started;
       },
     });
-    asks.push({
+    const call: OpenCall<AskFrame | GuideFrame> = {
       body: String(init?.body),
+      signal: init?.signal,
       send: (...frames) =>
         act(async () => {
           for (const frame of frames) controller?.enqueue(encoder.encode(`${JSON.stringify(frame)}\n`));
@@ -185,12 +199,14 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
           controller?.close();
           await new Promise((resolve) => setTimeout(resolve, 0));
         }),
-    });
+    };
+    if (input === "/api/model/guide") guides.push(call);
+    else asks.push(call);
     return new Response(body, { status: 200, headers: { "content-type": "application/x-ndjson" } });
   });
 
   window.history.replaceState(null, "", `/#unit=${encodeURIComponent(initial.id)}`);
-  const page = render(<App api={api} live={createLiveApi("secret-token", fetcher)} now={now} />);
+  const page = render(<App api={api} live={createLiveApi("secret-token", fetcher)} now={now} />, wrapper && { wrapper });
   await loaded();
 
   return {
@@ -200,6 +216,8 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
     actions,
     cardActions,
     asks,
+    guides,
+    stops,
     marks: () => actions.filter(({ action }) => action === "mark" || action === "mark_parts"),
     undone: () => actions.filter(({ action }) => action === "withdraw"),
     next: async (settle: (each: Waiting) => void = ({ accept }) => accept()) => {

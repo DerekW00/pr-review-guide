@@ -147,10 +147,18 @@ function leaked(saved: string, texts: readonly string[]): string[] {
 }
 
 describe("the model route of the built tool on fixtures", () => {
-  it("is off until set, checks a guide, gates it and keeps its text out of the record", async () => {
+  it("is off until set, checks a guide, shows it before any mark and keeps its text out of the record", async () => {
     const written = JSON.parse(readFileSync(FIXTURE_GUIDE, "utf8")) as Guide;
     const guideTexts = [
-      ...written.stops.flatMap((stop) => [stop.title, stop.reason]),
+      written.summary!,
+      ...written.stops.flatMap((stop) => [stop.title, stop.reason, stop.look!]),
+      ...written.concepts!.flatMap(({ name, explains, here, question, points }) => [
+        name,
+        explains,
+        here.text,
+        question,
+        ...points,
+      ]),
       ...written.context.map((each) => each.text),
       written.question,
       written.raiseDepth!.reason,
@@ -175,6 +183,7 @@ describe("the model route of the built tool on fixtures", () => {
     expect(exported.hunks).toHaveLength(21);
     const cites = [
       ...written.stops.map((stop) => stop.cite),
+      ...written.concepts!.map(({ here }) => here.cite),
       ...written.context.flatMap((each) => each.cite ?? []),
       written.raiseDepth!.cite,
     ];
@@ -209,15 +218,16 @@ describe("the model route of the built tool on fixtures", () => {
     settings("off");
     const plainBody = await unitBody();
     settings("agent");
-    const closedBody = await unitBody();
-    const closed = JSON.parse(closedBody) as UnitView;
-    expect(closed.guide).toEqual({ state: "closed" });
-    expect(leaked(closedBody, guideTexts)).toEqual(leaked(plainBody, guideTexts));
-    expect({ ...closed, guide: undefined }).toEqual({ ...JSON.parse(plainBody), guide: undefined });
+    const unread = await unit();
+    const guide = openGuide(unread.guide);
+    expect(leaked(plainBody, guideTexts.filter((text) => text.length > 20))).toEqual([]);
+    expect({ ...unread, guide: undefined }).toEqual({ ...JSON.parse(plainBody), guide: undefined });
+    expect(guide.summary).toBe(written.summary);
+    expect(guide.concepts.map(({ stopId }) => stopId)).toEqual(["g2", "g1"]);
 
-    const part = closed.layers[0]!.stops[0]!.hunks[0]!.part;
+    const part = unread.layers[0]!.stops[0]!.hunks[0]!.part;
     const marked = await done({ action: "mark", part, mark: "skip" });
-    const guide = openGuide(marked.guide);
+    expect(marked.guide).toEqual(guide);
     expect(guide.stops).toHaveLength(4);
     expect(guide.question).toBe(written.question);
     expect(guide.raised?.depth).toBe("Critical");
@@ -243,7 +253,7 @@ describe("the model route of the built tool on fixtures", () => {
       expect(leaked(record, guideTexts)).toEqual([]);
       expect(leaked(record, lines)).toEqual([]);
     }
-    for (const view of [closed, marked, reread, shown]) {
+    for (const view of [unread, marked, reread, shown]) {
       expect(JSON.stringify(view.guide)).not.toMatch(REFUSED_WORDING);
     }
 

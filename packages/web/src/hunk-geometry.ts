@@ -1,4 +1,4 @@
-import type { ReaderFocus, Region, Span } from "./current-hunk.js";
+import { readingLine, type ReaderFocus, type Region, type Span } from "./current-hunk.js";
 import { isField, takesLetters } from "./typing-target.js";
 
 export function hasRealRect(rect: DOMRect): boolean {
@@ -29,6 +29,22 @@ export function readRegion(id: string): Region | null {
 
 export function readRegions(ids: readonly string[]): Region[] {
   return ids.flatMap((id) => readRegion(id) ?? []);
+}
+
+export function readIdOnLine(ids: readonly string[], free: Span): string | null {
+  const line = readingLine(free);
+  const onLine = ids.find((id) => {
+    const span = spanOf(document.getElementById(id));
+    return span !== null && span.top <= line && span.bottom > line;
+  });
+  return onLine ?? null;
+}
+
+export function readIdsNotPassed(ids: readonly string[], free: Span): string[] {
+  return ids.filter((id) => {
+    const span = spanOf(document.getElementById(id));
+    return span !== null && span.top >= free.top;
+  });
 }
 
 function holdsText(field: Element): boolean {

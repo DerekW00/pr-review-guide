@@ -37,7 +37,9 @@ function guideFile(name: string): string {
 
 const written = Guide.parse(JSON.parse(readFileSync(guideFile(STORED), "utf8")));
 const modelTexts = [
-  ...written.stops.flatMap((stop) => [stop.title, stop.reason]),
+  written.summary!,
+  ...written.stops.flatMap((stop) => [stop.title, stop.reason, stop.look!]),
+  ...written.concepts!.flatMap(({ name, explains, here, question, points }) => [name, explains, here.text, question, ...points]),
   ...written.context.map((each) => each.text),
   written.question,
   written.raiseDepth!.reason,
@@ -134,14 +136,6 @@ describe("guide in the unit view", () => {
     expect(withAgent).toBeDefined();
   });
 
-  it("keeps the text of a Deep unit on the server until a mark", async () => {
-    await bringIn();
-    const view = await workbench().unit(TOP);
-    expect(view.guide).toEqual({ state: "closed" });
-    const sent = JSON.stringify(view);
-    for (const text of [written.question, ...written.stops.map((stop) => stop.reason)]) expect(sent).not.toContain(text);
-  });
-
   it("opens the guide of a Skim unit at once", async () => {
     await bringIn("honojs__hono__5527.json");
     const view = await workbench().unit(DOCS);
@@ -149,17 +143,22 @@ describe("guide in the unit view", () => {
     expect(opened(view.guide).stops).toHaveLength(2);
   });
 
-  it("opens after the first mark and moves nothing", async () => {
+  it("is open on a Deep unit before any mark and moves nothing", async () => {
     const plain = await workbench().unit(TOP);
     const queued = await workbench().queue();
     await bringIn();
     const bench = workbench();
-    const view = await bench.unit(TOP);
-    expect((await bench.act(TOP, { action: "opened" })).guide).toEqual({ state: "closed" });
-    expect((await bench.act(TOP, { action: "shown", pr: 13094, stopId: "auth" })).guide).toEqual({ state: "closed" });
-
-    const after = await mark(bench, view);
+    const after = await bench.unit(TOP);
     const guide = opened(after.guide);
+    expect(after.openHunks).toBe(21);
+    expect(guide.summary).toBe(written.summary);
+    expect(guide.stops.map(({ kind, look }) => ({ kind, look }))).toEqual(
+      written.stops.map(({ kind, look }) => ({ kind, look })),
+    );
+    expect(guide.concepts.map(({ id, name, stopId }) => ({ id, name, stopId }))).toEqual([
+      { id: "c1", name: written.concepts![0]!.name, stopId: "g2" },
+      { id: "c2", name: written.concepts![1]!.name, stopId: "g1" },
+    ]);
     expect(guide.stops.map((stop) => stop.id)).toEqual(["g1", "g2", "g3", "g4"]);
     expect(guide.stops.flatMap((stop) => stop.hunks)).toHaveLength(21);
     expect(guide.question).toBe(written.question);
@@ -182,20 +181,13 @@ describe("guide in the unit view", () => {
     expect((await workbench().queue()).items.map((item) => item.id)).toEqual(queued.items.map((item) => item.id));
   });
 
-  it("closes again when the only mark is taken back", async () => {
+  it("stays open when the only mark is taken back", async () => {
     await bringIn();
     const bench = workbench();
     const view = await bench.unit(TOP);
     expect((await mark(bench, view)).guide).toMatchObject({ state: "open" });
     const after = await bench.act(TOP, { action: "withdraw", parts: [hunkOf(view).part] });
-    expect(after.guide).toEqual({ state: "closed" });
-    await expect(bench.act(TOP, { action: "guide_shown", stopId: "g1" })).rejects.toThrow(NOT_AVAILABLE);
-  });
-
-  it("stays closed when the owner only lowers the depth", async () => {
-    await bringIn();
-    const view = await workbench().act(TOP, { action: "override", depth: "Skim", reason: "read before" });
-    expect(view).toMatchObject({ depth: "Skim", guide: { state: "closed" } });
+    expect(after.guide).toEqual(opened(view.guide));
   });
 
   it("is outdated after a push, also in the view that a mark returns", async () => {
@@ -251,17 +243,17 @@ describe("guide_shown", () => {
     expect(record()).toBe(before);
   });
 
-  it("is refused on a closed guide and for a stop that is not there", async () => {
-    await bringIn();
-    const bench = workbench();
-    const view = await bench.unit(TOP);
-    await expect(bench.act(TOP, { action: "guide_shown", stopId: "g3" })).rejects.toMatchObject({
+  it("is refused with no open guide and for a stop that is not there", async () => {
+    breakStored();
+    await expect(workbench().act(TOP, { action: "guide_shown", stopId: "g3" })).rejects.toMatchObject({
       name: "UserError",
       message: NOT_AVAILABLE,
     });
     expect(record()).toBe("");
 
-    await mark(bench, view);
+    await bringIn();
+    const bench = workbench();
+    await mark(bench, await bench.unit(TOP));
     const before = record();
     await expect(bench.act(TOP, { action: "guide_shown", stopId: "g9" })).rejects.toThrow(NOT_AVAILABLE);
     expect(record()).toBe(before);

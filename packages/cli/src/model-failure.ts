@@ -2,7 +2,7 @@ import type { ModelError, ModelErrorCode } from "@prg/core";
 import { UserError } from "./errors.js";
 
 const FAILURES: Readonly<Record<ModelErrorCode, readonly [status: number, text: string]>> = {
-  route_off: [409, "Calls to the Claude API are off for this repository."],
+  route_off: [409, "Live model calls are off for this repository."],
   no_key: [409, "prg found no API key that it can use. Run: ant auth login. Or set ANTHROPIC_API_KEY and start prg again."],
   key_refused: [409, "The Claude API refused the key, or the key may not use this model."],
   daily_limit: [409, 'The daily limit is reached. You can change "model.dailyTokens" in the settings file.'],

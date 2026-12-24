@@ -20,7 +20,7 @@ import {
 } from "./fake-api.fixtures.js";
 import { servePrs } from "./fixtures-runner.js";
 import { createLiveModel } from "./live-model.js";
-import { apiSource } from "./model-client.js";
+import { liveSource } from "./model-client.js";
 import { ModelFailure } from "./model-failure.js";
 import { startServer, TOKEN_HEADER, type ModelDesk, type RunningServer } from "./server.js";
 import { readSettings } from "./settings.js";
@@ -51,7 +51,7 @@ const DONE = {
 
 const liveDesk: ModelDesk = {
   async *ask(ref, { question }, signal) {
-    const source = apiSource(await readSettings(configDir), ref, "DIFF", configDir);
+    const source = liveSource(await readSettings(configDir), ref, "DIFF", configDir);
     const events = createLiveModel(configDir, now).call(
       {
         kind: "ask",
@@ -74,6 +74,8 @@ const liveDesk: ModelDesk = {
   async *guide() {
     yield* [];
   },
+  stopGuide: () => undefined,
+  close: () => undefined,
 };
 
 function asking(ask: ModelDesk["ask"]): ModelDesk {

@@ -23,8 +23,14 @@ export const AskRequest = z.strictObject({
 });
 export type AskRequest = z.infer<typeof AskRequest>;
 
-export const LiveGuideRequest = z.strictObject({ ref: z.string(), regenerate: z.boolean() });
+export const LiveGuideRequest = z.strictObject({
+  ref: z.string(),
+  regenerate: z.boolean(),
+  automatic: z.boolean().optional(),
+});
 export type LiveGuideRequest = z.infer<typeof LiveGuideRequest>;
+
+export const StopGuideRequest = z.strictObject({ ref: z.string() });
 
 export interface TokenUsage {
   readonly input: number;
@@ -77,7 +83,14 @@ export interface ModelError {
   readonly problems?: readonly string[];
 }
 
-export type ErrorFrame = { readonly type: "error"; readonly usage: TokenUsage | null } & ModelError;
+export type ErrorFrame = {
+  readonly type: "error";
+  readonly usage: TokenUsage | null;
+  readonly today?: DayUsage;
+} & ModelError;
+
+export const GUIDE_PHASES = ["waiting", "writing", "checking", "retrying"] as const;
+export type GuidePhase = (typeof GUIDE_PHASES)[number];
 
 export type AskFrame =
   | {
@@ -115,7 +128,7 @@ export type GuideFrame =
       readonly effort: Effort;
       readonly host?: string;
     }
-  | { readonly type: "progress"; readonly phase: "writing" | "checking" | "retrying"; readonly chars: number }
+  | { readonly type: "progress"; readonly phase: GuidePhase; readonly chars: number }
   | {
       readonly type: "done";
       readonly cached: boolean;
@@ -123,4 +136,5 @@ export type GuideFrame =
       readonly usage: TokenUsage | null;
       readonly today: DayUsage;
     }
+  | { readonly type: "stopped" }
   | ErrorFrame;

@@ -47,7 +47,7 @@ export function formatDayUsage({ tokens, limit }: DayUsage): string {
 
 export function formatTokenUsage({ input, cacheRead, cacheWrite, output }: TokenUsage): string {
   const out = output === null ? "output not reported" : `output ${formatCount(output)} tokens`;
-  return `Input ${formatCount(input)} · cache read ${formatCount(cacheRead)} · cache write ${formatCount(cacheWrite)} · ${out}, as the API reported`;
+  return `Input ${formatCount(input)} · cache read ${formatCount(cacheRead)} · cache write ${formatCount(cacheWrite)} · ${out}, as the route reported`;
 }
 
 export function formatPreAskPrefix(
@@ -85,21 +85,14 @@ export function formatPreGuideLine(model: ModelView, today: DayUsage): string {
 export function formatSentLine(
   sent: SentScopeSummary,
   requestedScope: AskScope,
-  unitTooLarge: boolean,
 ): string {
   const total = sent.hunks + sent.listedOnly;
   const counts = `${formatCount(sent.hunks)} of ${formatCount(total)} ${total === 1 ? "hunk" : "hunks"}`;
   const hostPart = sent.host === undefined ? "" : ` to ${showBidi(sent.host)}`;
   const scopeLabel = SENT_SCOPE_LABEL[sent.scope];
   if (SCOPE_RANK[sent.scope] < SCOPE_RANK[requestedScope]) {
-    const base = `Sent ${scopeLabel} only (${counts})${hostPart}.`;
-    if (sent.scope === "hunk" || unitTooLarge) {
-      return `${base} ${requestedScope === "unit" ? "The whole unit" : "This file"} is too large for one question.`;
-    }
-    if (requestedScope === "unit") {
-      return `${base} The whole unit opens after your first mark, answer or skip.`;
-    }
-    return base;
+    const asked = requestedScope === "unit" ? "The whole unit" : "This file";
+    return `Sent ${scopeLabel} only (${counts})${hostPart}. ${asked} is too large for one question.`;
   }
   return `Sent ${scopeLabel} (${counts})${hostPart}`;
 }

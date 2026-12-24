@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AskFrame, GuideFrame, PartKey, UnitView } from "@prg/core";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CANARY, end, start, startFakeApi, stream, text, type FakeApi } from "./fake-api.fixtures.js";
+import { cliStart, cliText, fakeCli } from "./fake-cli.fixtures.js";
 import { partOf, wireOf, writtenGuide } from "./live-desk.fixtures.js";
 import { changedLines, fakeGh, leakedLines, startOpen, type Served } from "./served.fixtures.js";
 
@@ -85,11 +86,8 @@ describe("live questions and guides of the built tool on fixtures", () => {
     const guide = await framesOf<GuideFrame>(await served.post("/api/model/guide", { ref: UNIT, regenerate: false }));
     expect(guide.at(-1)).toMatchObject({ type: "done", cached: false });
     const refresh = { ref: UNIT, action: { action: "refresh" } };
-    const closed = (await (await served.post("/api/unit/actions", refresh)).json()) as UnitView;
-    expect(closed.guide).toEqual({ state: "closed" });
-    const mark = { ref: UNIT, action: { action: "mark", part, mark: "skip" } };
-    const opened = (await (await served.post("/api/unit/actions", mark)).json()) as UnitView;
-    expect(opened.guide).toMatchObject({ state: "open", question: written.question, origin: { route: "api" } });
+    const opened = (await (await served.post("/api/unit/actions", refresh)).json()) as UnitView;
+    expect(opened.guide).toMatchObject({ state: "open", summary: written.summary, origin: { route: "api" } });
 
     settings("off");
     expect((await ask(part, sent.thread, "Still?")).status).toBe(409);
@@ -104,5 +102,30 @@ describe("live questions and guides of the built tool on fixtures", () => {
       expect(leakedLines(each, changedLines("fixtures"))).toEqual([]);
     }
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+describe("a guide from Claude Code while prg ends", () => {
+  it.each(["hang", "ignore-stop"] as const)("does not go on without prg: %s", async (then) => {
+    const home = mkdtempSync(join(tmpdir(), "prg-cli-e2e-"));
+    const cli = fakeCli(home);
+    cli.wrap();
+    cli.answer({ lines: [cliStart(), cliText("{")], then });
+    writeFileSync(
+      join(home, "settings.json"),
+      JSON.stringify({ recordDirs: { [REPOSITORY]: join(home, "records") }, modelRoute: { [REPOSITORY]: "cli" } }),
+    );
+    const prg = await startOpen([UNIT, "--fixtures", "fixtures", "--config-dir", home], { ...process.env, PATH: cli.path });
+    try {
+      await prg.post("/api/model/guide", { ref: UNIT, regenerate: false });
+      expect(cli.running()).not.toEqual([]);
+      await prg.stop();
+      await vi.waitFor(() => expect(cli.running()).toEqual([]), 5000);
+      expect(cli.calls().map(({ cwd }) => existsSync(cwd))).toEqual([false]);
+    } finally {
+      await prg.stop();
+      cli.clear();
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

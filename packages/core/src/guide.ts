@@ -2,7 +2,22 @@ import { z } from "zod";
 import { PartKey } from "./record.js";
 import { DEPTHS } from "./types.js";
 
-export const GUIDE_LIMITS = { title: 80, text: 300, stops: 30, context: 6 } as const;
+export const GUIDE_LIMITS = {
+  title: 80,
+  text: 300,
+  reason: 500,
+  look: 240,
+  summary: 600,
+  stops: 30,
+  context: 6,
+  concepts: 3,
+  conceptName: 60,
+  explains: 700,
+  conceptQuestion: 240,
+  fewestPoints: 2,
+  points: 4,
+  point: 160,
+} as const;
 
 const text = z.string().regex(/\S/);
 const positive = z.int().positive();
@@ -13,12 +28,18 @@ const commits = z.array(z.strictObject({ pr: positive, commit: text }));
 export const Cite = z.strictObject({ hunk: hunkId, line: positive, quote: text });
 export type Cite = z.infer<typeof Cite>;
 
+export const StopKind = z.enum(["core", "supporting"]);
+export type StopKind = z.infer<typeof StopKind>;
+
+const stopText = { title: text, kind: StopKind.optional(), reason: text, look: text.optional() };
+const conceptText = { name: text, explains: text, question: text, points: z.array(text) };
+
 export const Guide = z.strictObject({
   unit: text,
   commits,
-  stops: z
-    .array(z.strictObject({ title: text, reason: text, cite: Cite, hunks: z.array(hunkId).min(1) }))
-    .min(1),
+  summary: text.optional(),
+  stops: z.array(z.strictObject({ ...stopText, cite: Cite, hunks: z.array(hunkId).min(1) })).min(1),
+  concepts: z.array(z.strictObject({ ...conceptText, here: z.strictObject({ text, cite: Cite }) })).optional(),
   context: z.array(z.strictObject({ text, cite: Cite.nullable() })),
   question: text,
   raiseDepth: z.strictObject({ depth, reason: text, cite: Cite }).optional(),
@@ -29,7 +50,7 @@ export const StoredCite = z.strictObject({ part: PartKey, line: positive });
 export type StoredCite = z.infer<typeof StoredCite>;
 
 export const GuideOrigin = z.strictObject({
-  route: z.enum(["agent", "api"]),
+  route: z.enum(["agent", "api", "cli"]),
   model: text.nullable(),
   at: z.iso.datetime({ offset: true }),
 });
@@ -38,7 +59,9 @@ export type GuideOrigin = z.infer<typeof GuideOrigin>;
 export const StoredGuide = z.strictObject({
   unit: text,
   commits,
-  stops: z.array(z.strictObject({ title: text, reason: text, cite: StoredCite, hunks: z.array(PartKey) })),
+  summary: text.optional(),
+  stops: z.array(z.strictObject({ ...stopText, cite: StoredCite, hunks: z.array(PartKey) })),
+  concepts: z.array(z.strictObject({ ...conceptText, here: z.strictObject({ text, cite: StoredCite }) })).optional(),
   context: z.array(z.strictObject({ text, cite: StoredCite.nullable() })),
   question: text,
   raiseDepth: z.strictObject({ depth, reason: text, cite: StoredCite }).nullable(),

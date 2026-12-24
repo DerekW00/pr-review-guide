@@ -282,6 +282,7 @@ async function runAskStream(target: StreamTarget): Promise<void> {
         case "error": {
           terminal = true;
           const refused = frame.code === "model_refused";
+          if (frame.today) onToday(frame.today);
           if (getQuestion() === "") {
             setQuestion(askedText);
           }

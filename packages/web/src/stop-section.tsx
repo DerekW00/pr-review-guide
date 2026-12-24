@@ -1,8 +1,9 @@
-import { showBidi, type HunkView, type PartKey, type StopView } from "@prg/core";
+import { showBidi, type CiteView, type HunkView, type PartKey, type StopView } from "@prg/core";
 import { useId, useState, type ReactNode } from "react";
 import { DiffText } from "./diff-text.js";
 import { isFirstClick } from "./mark-buttons.js";
 import {
+  hunkAtLine,
   hunkCountLabel,
   hunkGroupLabel,
   lineLabel,
@@ -25,6 +26,7 @@ export interface HunkSlots {
   readonly currentHunk: string | null;
   readonly unfolded: ReadonlySet<string>;
   readonly wrapLines: boolean;
+  readonly cited: CiteView | null;
   readonly locked: boolean;
   readonly onSelect: (part: PartKey) => void;
   readonly onToggleFold: (part: PartKey) => void;
@@ -37,6 +39,7 @@ function Hunk({
   currentHunk,
   unfolded,
   wrapLines,
+  cited,
   locked,
   savingMark,
   markErrors,
@@ -120,7 +123,16 @@ function Hunk({
             onDismiss={() => onDismissMarkError(place)}
           />
         )}
-        {!folded && <DiffText path={part.path} text={text} oldRange={oldRange} newRange={newRange} wrap={wrapLines} />}
+        {!folded && (
+          <DiffText
+            path={part.path}
+            text={text}
+            oldRange={oldRange}
+            newRange={newRange}
+            wrap={wrapLines}
+            cited={cited !== null && hunkAtLine([hunk], cited) !== null ? cited : null}
+          />
+        )}
       </div>
       {afterHunk?.(hunk)}
     </div>
@@ -238,9 +250,30 @@ function FileSection({ fileKey, hunks, elsewhere, named, ...slots }: FileProps) 
   );
 }
 
-interface StopProps extends HunkSlots {
+interface StopFilesProps extends HunkSlots {
   readonly stop: StopView;
   readonly unitHunks: readonly HunkView[];
+}
+
+export function StopFiles({ stop, unitHunks, ...slots }: StopFilesProps) {
+  const severalPrs = new Set(stop.hunks.map((hunk) => hunk.part.pr)).size > 1;
+  return byFile(stop.hunks).map((hunks) => {
+    const [{ part }] = hunks;
+    const inUnit = unitHunks.filter((hunk) => sameFile(hunk.part, part)).length;
+    return (
+      <FileSection
+        key={`${part.pr} ${part.path}`}
+        fileKey={`${stop.id}:${part.pr}:${part.path}`}
+        named={severalPrs ? `#${part.pr} ${part.path}` : part.path}
+        hunks={hunks}
+        elsewhere={inUnit - hunks.length}
+        {...slots}
+      />
+    );
+  });
+}
+
+interface StopProps extends StopFilesProps {
   readonly open: boolean;
   readonly onToggle: () => void;
 }
@@ -248,7 +281,6 @@ interface StopProps extends HunkSlots {
 export function StopSection({ stop, unitHunks, open, onToggle, ...slots }: StopProps) {
   const content = useId();
   const unmarked = stop.hunks.filter((hunk) => hunk.status === "open").length;
-  const severalPrs = new Set(stop.hunks.map((hunk) => hunk.part.pr)).size > 1;
   return (
     <section className="stop">
       <h3 className="stop-header">
@@ -257,22 +289,7 @@ export function StopSection({ stop, unitHunks, open, onToggle, ...slots }: StopP
         </button>
       </h3>
       <div id={content} hidden={!open}>
-        {open &&
-          byFile(stop.hunks).map((hunks) => {
-            const [{ part }] = hunks;
-            const inUnit = unitHunks.filter((hunk) => sameFile(hunk.part, part)).length;
-            const fileKey = `${stop.id}:${part.pr}:${part.path}`;
-            return (
-              <FileSection
-                key={`${part.pr} ${part.path}`}
-                fileKey={fileKey}
-                named={severalPrs ? `#${part.pr} ${part.path}` : part.path}
-                hunks={hunks}
-                elsewhere={inUnit - hunks.length}
-                {...slots}
-              />
-            );
-          })}
+        {open && <StopFiles stop={stop} unitHunks={unitHunks} {...slots} />}
       </div>
     </section>
   );

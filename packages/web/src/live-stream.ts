@@ -1,5 +1,6 @@
 import {
   EFFORTS,
+  GUIDE_PHASES,
   MODEL_ERRORS,
   type AskFrame,
   type AskRequest,
@@ -21,11 +22,12 @@ const BAD_FRAME = "prg sent a reply that this page could not read.";
 const SCOPES: readonly AskScope[] = ["hunk", "file", "unit"];
 const CITE_SIDES: readonly CiteView["side"][] = ["old", "new"];
 const ASK_ENDS: readonly ("complete" | "cut_off")[] = ["complete", "cut_off"];
-const GUIDE_PHASES: readonly ("writing" | "checking" | "retrying")[] = ["writing", "checking", "retrying"];
+const LAST_FRAMES = new Set(["done", "error", "stopped"]);
 
 export interface LiveApi {
   ask(request: AskRequest, signal: AbortSignal): AsyncIterable<AskFrame>;
   guide(request: LiveGuideRequest, signal: AbortSignal): AsyncIterable<GuideFrame>;
+  stopGuide(ref: string): Promise<void>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -107,7 +109,9 @@ function parseErrorFrame(value: Record<string, unknown>): ErrorFrame | null {
   if (value.usage !== null && usage === null) return null;
   const error = parseModelError(value);
   if (!error) return null;
-  return { type: "error", usage, ...error };
+  if (value.today === undefined) return { type: "error", usage, ...error };
+  const today = parseDayUsage(value.today);
+  return today && { type: "error", usage, today, ...error };
 }
 
 export function parseAskFrame(value: unknown): AskFrame | null {
@@ -205,6 +209,8 @@ export function parseGuideFrame(value: unknown): GuideFrame | null {
       if (!today) return null;
       return { type: "done", cached: value.cached, model: value.model, usage, today };
     }
+    case "stopped":
+      return { type: "stopped" };
     case "error":
       return parseErrorFrame(value);
     default:
@@ -242,6 +248,10 @@ function decodeLine<Frame>(line: string, parse: (value: unknown) => Frame | null
   return parse(value);
 }
 
+function headersOf(token: string) {
+  return { "x-prg-token": token, "content-type": "application/json" };
+}
+
 async function* streamFrames<Frame extends { readonly type: string }>(
   path: "/api/model/ask" | "/api/model/guide",
   token: string,
@@ -255,10 +265,7 @@ async function* streamFrames<Frame extends { readonly type: string }>(
   try {
     response = await fetcher(path, {
       method: "POST",
-      headers: {
-        "x-prg-token": token,
-        "content-type": "application/json",
-      },
+      headers: headersOf(token),
       body: JSON.stringify(payload),
       signal,
     });
@@ -286,7 +293,7 @@ async function* streamFrames<Frame extends { readonly type: string }>(
   signal.addEventListener("abort", onAbort, { once: true });
 
   let buffer = "";
-  let lastType: string | null = null;
+  let lastType = "";
   try {
     while (true) {
       let chunk: ReadableStreamReadResult<Uint8Array>;
@@ -329,7 +336,7 @@ async function* streamFrames<Frame extends { readonly type: string }>(
       yield frame;
     }
 
-    if (!signal.aborted && lastType !== "done" && lastType !== "error") {
+    if (!signal.aborted && !LAST_FRAMES.has(lastType)) {
       yield endedError();
     }
   } finally {
@@ -342,5 +349,14 @@ export function createLiveApi(token: string, fetcher: typeof fetch = fetch): Liv
   return {
     ask: (request, signal) => streamFrames("/api/model/ask", token, request, signal, parseAskFrame, fetcher),
     guide: (request, signal) => streamFrames("/api/model/guide", token, request, signal, parseGuideFrame, fetcher),
+    async stopGuide(ref) {
+      const response = await fetcher("/api/model/guide/stop", {
+        method: "POST",
+        headers: headersOf(token),
+        body: JSON.stringify({ ref }),
+        keepalive: true,
+      });
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+    },
   };
 }

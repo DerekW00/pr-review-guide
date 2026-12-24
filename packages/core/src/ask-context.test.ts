@@ -17,7 +17,7 @@ function partOf(id: string): PartKey {
 }
 
 function charsOf(scope: AskScope): number {
-  return askContext(source, partOf("h1"), scope, true, ALL)!.chars;
+  return askContext(source, partOf("h1"), scope, ALL)!.chars;
 }
 
 describe("askContext", () => {
@@ -26,7 +26,7 @@ describe("askContext", () => {
     ["file", ["h1", "h2"], ["h3", "h4"]],
     ["unit", ["h1", "h2", "h3", "h4"], []],
   ])("sends the %s and lists every other hunk", (scope, sent, listedOnly) => {
-    const context = askContext(source, partOf("h1"), scope, true, ALL);
+    const context = askContext(source, partOf("h1"), scope, ALL);
     expect(context?.scope).toBe(scope);
     expect(ids(context?.sent)).toEqual(sent);
     expect(ids(context?.listedOnly)).toEqual(listedOnly);
@@ -37,7 +37,7 @@ describe("askContext", () => {
     const [unit, file, hunk] = [charsOf("unit"), charsOf("file"), charsOf("hunk")];
     expect(unit).toBeGreaterThan(file);
     expect(file).toBeGreaterThan(hunk);
-    const scopeAt = (limit: number) => askContext(source, partOf("h1"), "unit", true, limit)?.scope ?? null;
+    const scopeAt = (limit: number) => askContext(source, partOf("h1"), "unit", limit)?.scope ?? null;
     expect([unit, unit - 1, file, file - 1, hunk, hunk - 1].map(scopeAt)).toEqual([
       "unit",
       "file",
@@ -49,19 +49,13 @@ describe("askContext", () => {
   });
 
   it("never sends more than was asked for", () => {
-    expect(askContext(source, partOf("h1"), "hunk", true, charsOf("hunk") - 1)).toBeNull();
-  });
-
-  it("sends at most the file of the anchor while the gate is closed", () => {
-    const scopeOf = (wanted: AskScope) => askContext(source, partOf("h1"), wanted, false, ALL)?.scope;
-    expect((["hunk", "file", "unit"] as const).map(scopeOf)).toEqual(["hunk", "file", "file"]);
-    expect(ids(askContext(source, partOf("h1"), "unit", false, ALL)?.sent)).toEqual(["h1", "h2"]);
+    expect(askContext(source, partOf("h1"), "hunk", charsOf("hunk") - 1)).toBeNull();
   });
 
   it("gives nothing for a part that is not in the unit", () => {
     const gone = { ...partOf("h1"), occurrence: 5 };
     expect(anchorHunk(source, gone)).toBeUndefined();
     expect(anchorHunk(source, partOf("h4"))?.id).toBe("h4");
-    expect(askContext(source, gone, "hunk", true, ALL)).toBeNull();
+    expect(askContext(source, gone, "hunk", ALL)).toBeNull();
   });
 });

@@ -139,6 +139,31 @@ describe("createLiveApi", () => {
     ]);
   });
 
+  it("ends a guide stream with the frame that says it was stopped", async () => {
+    const frames: readonly GuideFrame[] = [{ type: "progress", phase: "waiting", chars: 0 }, { type: "stopped" }];
+    const lines = frames.map((frame) => `${JSON.stringify(frame)}\n`).join("");
+    const api = createLiveApi("t", async () => streamResponse([new TextEncoder().encode(lines)]));
+    expect(await collect(api.guide(GUIDE_REQUEST, new AbortController().signal))).toEqual(frames);
+  });
+
+  it("keeps the tokens of the day on an error, and refuses them in a wrong shape", () => {
+    const error = { type: "error", usage: USAGE, code: "check_failed", error: "No." };
+    expect(parseGuideFrame({ ...error, today: TODAY })).toEqual({ ...error, today: TODAY });
+    expect(parseGuideFrame(error)).toEqual(error);
+    expect(parseGuideFrame({ ...error, today: { tokens: "135" } })).toBeNull();
+  });
+
+  it("asks prg to stop the guide of a unit, also while the page closes", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => new Response("{}", { status: 200 }));
+    await createLiveApi("secret-token", fetcher).stopGuide("octo/widgets#7");
+    const [url, init] = fetcher.mock.calls[0] ?? [];
+    expect(url).toBe("/api/model/guide/stop");
+    expect(init?.method).toBe("POST");
+    expect(init?.keepalive).toBe(true);
+    expect(new Headers(init?.headers).get("x-prg-token")).toBe("secret-token");
+    expect(JSON.parse(String(init?.body))).toEqual({ ref: "octo/widgets#7" });
+  });
+
   it("rejects frames with invalid shapes", async () => {
     const encoder = new TextEncoder();
     const badFrames = [

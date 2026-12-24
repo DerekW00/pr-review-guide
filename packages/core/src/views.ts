@@ -66,4 +66,5 @@ export interface UnitView {
   readonly cards?: CardsView;
   readonly guide?: GuideView;
   readonly model?: ModelView;
+  readonly settingsFile?: string;
 }

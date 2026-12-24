@@ -1,12 +1,30 @@
 import { z } from "zod";
 import type { GuideSource } from "./guide-source.js";
+import { StopKind } from "./guide.js";
 import { DEPTHS } from "./types.js";
 
 const cite = z.strictObject({ hunk: z.string(), line: z.number(), quote: z.string() });
 
 export const WireGuide = z.strictObject({
+  summary: z.string(),
   stops: z.array(
-    z.strictObject({ title: z.string(), reason: z.string(), cite, hunks: z.array(z.string()) }),
+    z.strictObject({
+      title: z.string(),
+      kind: StopKind,
+      reason: z.string(),
+      look: z.string(),
+      cite,
+      hunks: z.array(z.string()),
+    }),
+  ),
+  concepts: z.array(
+    z.strictObject({
+      name: z.string(),
+      explains: z.string(),
+      here: z.strictObject({ text: z.string(), cite }),
+      question: z.string(),
+      points: z.array(z.string()),
+    }),
   ),
   context: z.array(z.strictObject({ text: z.string(), cite: cite.nullable() })),
   question: z.string(),

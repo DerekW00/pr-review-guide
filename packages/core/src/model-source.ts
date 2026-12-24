@@ -37,8 +37,12 @@ export function modelSourceChars(source: GuideSource, context: SentHunks | "all"
   return renderModelSource(source, context, "0".repeat(MODEL_KEY_LENGTH)).length;
 }
 
-function tagged(tag: "tool_note" | "owner_question", text: string): string {
+function tagged(tag: "tool_note" | "owner_question" | "earlier_answer", text: string): string {
   return `<${tag}>\n${text.replaceAll("<", "&lt;")}\n</${tag}>`;
+}
+
+export function earlierAnswerText(text: string): string {
+  return tagged("earlier_answer", text);
 }
 
 export function askText(notes: readonly string[], question: string): string {

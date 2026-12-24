@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UserError } from "./errors.js";
 import {
-  ApiRouteOff,
+  LiveRouteOff,
   modelRouteFor,
   modelRouteOff,
   noRecordLocation,
@@ -150,6 +150,9 @@ describe("model route", () => {
     ['{"modelRoute":{"OCTO/widgets":"api"}}', "api"],
     ['{"modelRoute":{"Octo/Widgets":"api","octo/widgets":"api"}}', "api"],
     ['{"modelRoute":{"Octo/Widgets":"api","octo/widgets":"agent"}}', "agent"],
+    ['{"modelRoute":{"OCTO/widgets":"cli"}}', "cli"],
+    ['{"modelRoute":{"Octo/Widgets":"api","octo/widgets":"cli"}}', "agent"],
+    ['{"modelRoute":{"Octo/Widgets":"cli","octo/widgets":"off"}}', "off"],
     ['{"modelRoute":{"Octo/Widgets":"agent","octo/widgets":"api"}}', "agent"],
     ['{"modelRoute":{"Octo/Widgets":"api","octo/widgets":"off"}}', "off"],
     ['{"modelRoute":{"Octo/Widgets":"off","octo/widgets":"api","OCTO/WIDGETS":"agent"}}', "off"],
@@ -166,11 +169,11 @@ describe("model route", () => {
     );
   });
 
-  it("names the value for the API when that is what was wanted", () => {
-    const error = new ApiRouteOff(configDir, ref);
+  it("names both values that let a call out when that is what was wanted", () => {
+    const error = new LiveRouteOff(configDir, ref);
     expect(error).toBeInstanceOf(UserError);
     expect(error.message).toBe(
-      `calls to the Claude API are off for octo/widgets. To allow them, set "modelRoute": {"octo/widgets": "api"} in ${join(configDir, "settings.json")}`,
+      `live model calls are off for octo/widgets. To allow them, set "modelRoute": {"octo/widgets": "cli"} in ${join(configDir, "settings.json")} to use your own Claude Code, or "api" to use the Claude API`,
     );
   });
 });

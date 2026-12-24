@@ -191,53 +191,14 @@ describe("the route", () => {
   });
 });
 
-describe("the closed gate", () => {
-  it("sends at most the file, with a note, and a question does not open it", async () => {
+describe("a Deep unit with no mark", () => {
+  it("sends the whole unit when that is asked, with no note", async () => {
     world.api.answer(answer("It."));
     const got = await world.ask(part, { scope: "unit" });
-    expect(sentOf(got)).toMatchObject({ scope: "file", hunks: 3, listedOnly: 18 });
-    expect(new Set(sentDocument().hunks.map(({ path }) => path))).toEqual(new Set([part.path]));
-    expect(questionText()).toMatch(/<tool_note>\n[^<]*overview[^<]*<\/tool_note>/);
-    world.api.answer(answer("It."));
-    expect(sentOf(await world.ask(part, { scope: "unit" })).scope).toBe("file");
-    expect(world.events()).toMatchObject([{ scope: "file" }, { scope: "file" }]);
-  });
-
-  it("counts when it closes while the question waits for its turn", async () => {
-    const readme = partOf(await world.unit(SKIM), "README.md");
-    let release = () => {};
-    const waiting = new Promise<void>((resolve) => (release = resolve));
-    let asking = false;
-    world.beforeRead = (path) => {
-      if (path.includes("hono")) asking = true;
-      return path.endsWith("/pulls/13094") ? waiting : undefined;
-    };
-    const mark = world.act({ action: "mark", part, mark: "skip" });
-    const override = world.act({ action: "override", depth: "Critical", reason: "keys" }, SKIM);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    world.api.answer(answer("It."));
-    const asked = world.ask(readme, { ref: SKIM, scope: "unit" });
-    await vi.waitFor(() => expect(asking).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    release();
-    await Promise.all([mark, override]);
-    expect(sentOf(await asked).scope).toBe("file");
-    expect(questionText()).toContain("overview");
-  });
-
-  it("is open after a mark, for the whole unit and without the note", async () => {
-    await world.act({ action: "mark", part, mark: "skip" });
-    world.api.answer(answer("It."));
-    expect(sentOf(await world.ask(part, { scope: "unit" }))).toMatchObject({ scope: "unit", hunks: 21, listedOnly: 0 });
+    expect(sentOf(got)).toMatchObject({ scope: "unit", hunks: 21, listedOnly: 0 });
+    expect(sentDocument().hunks).toHaveLength(21);
     expect(questionText()).not.toContain("overview");
-  });
-
-  it("is closed again after the only mark is taken back", async () => {
-    await world.act({ action: "mark", part, mark: "skip" });
-    await world.act({ action: "withdraw", parts: [part] });
-    world.api.answer(answer("It."));
-    await world.ask(part);
-    expect(questionText()).toContain("overview");
+    expect(world.events()).toMatchObject([{ scope: "unit" }]);
   });
 });
 
@@ -285,7 +246,7 @@ describe("a thread", () => {
 
     world.api.answer(stream(start(), text(0, "It is"), end("refusal")));
     const refused = await world.ask(part, { thread });
-    expect(refused.error).toMatchObject({ code: "model_refused", usage: { input: 120, output: 50 } });
+    expect(refused.error).toMatchObject({ code: "model_refused", usage: { input: 120, output: 50 }, today: { tokens: 480 } });
     expect(shown(refused)).toBe("<sent>It is<error>");
 
     world.api.answer(open(start(), text(0, "It adds. ", "Then")));
@@ -318,16 +279,6 @@ describe("a thread", () => {
     await ended(world.ask(part, { thread }));
     expect(world.api.calls).toHaveLength(1);
     expect(world.events()).toHaveLength(1);
-  });
-
-  it("ends when it held the unit and the gate is closed again", async () => {
-    const readme = partOf(await world.unit(SKIM), "README.md");
-    world.api.answer(answer("It."));
-    const { thread, scope } = sentOf(await world.ask(readme, { ref: SKIM, scope: "unit" }));
-    expect(scope).toBe("unit");
-    await world.act({ action: "override", depth: "Critical", reason: "keys" }, SKIM);
-    const got = await world.ask(readme, { ref: SKIM, scope: "unit", thread });
-    expect(got.error?.code).toBe("thread_ended");
   });
 
   it("ends when the base branch changed and the commits did not", async () => {

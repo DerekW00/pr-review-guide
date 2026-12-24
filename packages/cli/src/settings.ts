@@ -11,6 +11,9 @@ import { teachingFields } from "./teaching-settings.js";
 
 const repoName = z.string().regex(/^[^/\s]+\/[^/\s]+$/);
 
+const LIVE_ROUTES = ["api", "cli"] as const;
+export type LiveRoute = (typeof LIVE_ROUTES)[number];
+
 const settingsShape = z.strictObject({
   port: z.int().min(1024).max(65535).optional(),
   dailyMinutes: z.int().min(1).max(1440).default(60),
@@ -21,7 +24,7 @@ const settingsShape = z.strictObject({
     )
     .default({}),
   ...teachingFields,
-  modelRoute: z.record(repoName, z.enum(["off", "agent", "api"])).default({}),
+  modelRoute: z.record(repoName, z.enum(["off", "agent", ...LIVE_ROUTES])).default({}),
   model: z
     .strictObject({
       id: z
@@ -41,7 +44,7 @@ const settingsShape = z.strictObject({
 export type Settings = Readonly<z.infer<typeof settingsShape>>;
 export type ModelRoute = Settings["modelRoute"][string];
 
-function settingsPath(configDir: string): string {
+export function settingsPath(configDir: string): string {
   return join(configDir, "settings.json");
 }
 
@@ -105,18 +108,24 @@ export function modelRouteOff(configDir: string, { owner, repo }: PrRef): UserEr
   );
 }
 
-export class ApiRouteOff extends ModelRefusal {
+export class LiveRouteOff extends ModelRefusal {
   constructor(configDir: string, { owner, repo }: PrRef) {
     super(
       "route_off",
-      `calls to the Claude API are off for ${owner}/${repo}. To allow them, set "modelRoute": {"${owner}/${repo}": "api"} in ${settingsPath(configDir)}`,
+      `live model calls are off for ${owner}/${repo}. To allow them, set "modelRoute": {"${owner}/${repo}": "cli"} in ${settingsPath(configDir)} to use your own Claude Code, or "api" to use the Claude API`,
     );
   }
 }
 
-export async function apiSettings(configDir: string, ref: PrRef): Promise<Settings> {
+export function liveRouteFor(settings: Settings, ref: PrRef): LiveRoute | null {
+  const route = modelRouteFor(settings, ref);
+  return LIVE_ROUTES.find((each) => each === route) ?? null;
+}
+
+export async function liveSettings(configDir: string, ref: PrRef, only?: LiveRoute): Promise<Settings> {
   const settings = await readSettings(configDir);
-  if (modelRouteFor(settings, ref) !== "api") throw new ApiRouteOff(configDir, ref);
+  const route = liveRouteFor(settings, ref);
+  if (route === null || (only !== undefined && route !== only)) throw new LiveRouteOff(configDir, ref);
   return settings;
 }
 

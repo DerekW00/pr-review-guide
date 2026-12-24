@@ -7,6 +7,7 @@ export function isFirstClick(event: MouseEvent): boolean {
 }
 
 interface MarkButtonsProps {
+  readonly id?: string;
   readonly className: string;
   readonly hunk: HunkView;
   readonly saving: boolean;
@@ -14,10 +15,11 @@ interface MarkButtonsProps {
   readonly onMark: (mark: Mark) => void;
 }
 
-export function MarkButtons({ className, hunk, saving, skipNoteId, onMark }: MarkButtonsProps) {
+export function MarkButtons({ id, className, hunk, saving, skipNoteId, onMark }: MarkButtonsProps) {
   const skipAllowed = canSkip(hunk.status);
   return (
     <div
+      id={id}
       className={className}
       role="group"
       aria-label={showBidi(`Marks for ${hunk.part.path}, ${lineLabel(hunk.oldRange, hunk.newRange)}`)}

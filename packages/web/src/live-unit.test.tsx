@@ -5,7 +5,6 @@ import {
   type AskFrame,
   type CardAction,
   type GuideFrame,
-  type GuideView,
   type ModelView,
   type UnitAction,
   type UnitView,
@@ -17,6 +16,7 @@ import type { Api } from "./api.js";
 import { App } from "./app.js";
 import { areaQuestion, compareCard, withCards } from "./cards.fixtures.js";
 import { DraftsProvider } from "./drafts.js";
+import { guide } from "./guide.fixtures.js";
 import { createLiveApi } from "./live-stream.js";
 import { hunkId } from "./parts.js";
 import { UnitScreen } from "./unit-screen.js";
@@ -92,10 +92,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const unfinished: typeof fetch = async () =>
+  new Response(new ReadableStream<Uint8Array>(), { status: 200, headers: { "content-type": "application/x-ndjson" } });
+
 async function openUnit(
   initial: UnitView,
   options: {
     readonly fetcher?: typeof fetch;
+    readonly guideFetcher?: typeof fetch;
     readonly act?: (action: UnitAction, current: UnitView) => Promise<UnitView>;
     readonly cardAct?: (action: CardAction, current: UnitView) => Promise<UnitView>;
     readonly inApp?: boolean;
@@ -105,7 +109,10 @@ async function openUnit(
   const unitActions: UnitAction[] = [];
   const cardActions: CardAction[] = [];
   const fetcher = options.fetcher ?? vi.fn<typeof fetch>(async () => new Response("unexpected", { status: 500 }));
-  const live = createLiveApi("secret-token", fetcher);
+  const guideFetcher = options.guideFetcher ?? unfinished;
+  const live = createLiveApi("secret-token", (url, init) =>
+    url === "/api/model/guide" ? guideFetcher(url, init) : fetcher(url, init),
+  );
   const api: Api = {
     queue: () => Promise.reject(new Error("not used")),
     unit: async () => current,
@@ -390,7 +397,7 @@ describe("AskBox on the unit page", () => {
 });
 
 describe("GenerateGuide on the unit page", () => {
-  it("renders inside the reasons block when no guide exists and sends refresh on done", async () => {
+  it("stands in the place of the guide while none exists, sends refresh on done and moves under the guide", async () => {
     const fetcher = vi.fn<typeof fetch>(async () =>
       ndjson([
         { type: "sent", hunks: 3, chars: 1200, model: "claude-opus-5-6", effort: "medium" },
@@ -403,19 +410,25 @@ describe("GenerateGuide on the unit page", () => {
         },
       ]),
     );
-    const { unitActions, user } = await openUnit(
+    let openGuide = () => {};
+    const guideOpen = new Promise<void>((resolve) => {
+      openGuide = resolve;
+    });
+    const { unitActions } = await openUnit(
       { ...stackView, model: MODEL },
       {
-        fetcher,
-        act: async (action, current) =>
-          action.action === "refresh" ? { ...current, guide: { state: "closed" } } : current,
+        guideFetcher: async (url, init) => {
+          await guideOpen;
+          return fetcher(url, init);
+        },
+        act: async (action, current) => (action.action === "refresh" ? { ...current, guide } : current),
       },
     );
 
-    const reasonsBlock = document.querySelector<HTMLElement>(".reasons-block");
-    expect(reasonsBlock).not.toBeNull();
-    const btn = within(reasonsBlock!).getByRole("button", { name: "Write a reading guide" });
-    await user.click(btn);
+    const writer = screen.getByRole("region", { name: "Reading guide" });
+    const firstLayer = screen.getByRole("heading", { level: 2, name: "Rotate session keys" });
+    expect(writer.compareDocumentPosition(firstLayer) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    openGuide();
 
     await waitFor(() => expect(unitActions).toContainEqual({ action: "refresh" }));
     const guideRegion = await screen.findByRole("region", { name: "Guide" });
@@ -437,8 +450,8 @@ describe("GenerateGuide on the unit page", () => {
         },
       ]);
     });
-    const closedGuide: GuideView = { state: "closed" };
-    const { unitActions, user } = await openUnit({ ...stackView, guide: closedGuide, model: MODEL }, { fetcher });
+    const { unitActions, user } = await openUnit({ ...stackView, guide, model: MODEL }, { guideFetcher: fetcher });
+    expect(requests).toEqual([]);
 
     const guideRegion = screen.getByRole("region", { name: "Guide" });
     const btn = within(guideRegion).getByRole("button", { name: "Write it again" });
@@ -621,9 +634,12 @@ describe("App-level live state, shared Today, and sent focus rules", () => {
   });
 
   it("shares Today between AskBox and GenerateGuide on every done frame", async () => {
-    const fetcher = vi.fn<typeof fetch>(async (url) => {
-      if (url === "/api/model/ask") {
-        return ndjson([
+    let finishGuide = () => {};
+    const written = new Promise<void>((resolve) => {
+      finishGuide = resolve;
+    });
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      ndjson([
           {
             type: "sent",
             thread: "aaaaaaaaaaaaaaaaaaaaaa",
@@ -643,8 +659,10 @@ describe("App-level live state, shared Today, and sent focus rules", () => {
             usage: { input: 200, cacheRead: 0, cacheWrite: 0, output: 20 },
             today: { tokens: 4444, limit: 1_000_000 },
           },
-        ]);
-      }
+      ]),
+    );
+    const guideFetcher = vi.fn<typeof fetch>(async () => {
+      await written;
       return ndjson([
         { type: "sent", hunks: 3, chars: 1200, model: "claude-opus-5-6", effort: "medium" },
         {
@@ -657,7 +675,7 @@ describe("App-level live state, shared Today, and sent focus rules", () => {
       ]);
     });
 
-    const { user } = await openUnit({ ...stackView, model: MODEL }, { fetcher, inApp: true });
+    const { user } = await openUnit({ ...stackView, model: MODEL }, { fetcher, guideFetcher, inApp: true });
 
     await user.keyboard("a");
     await user.type(screen.getByRole("textbox", { name: "Your question" }), "Check today{Enter}");
@@ -666,7 +684,7 @@ describe("App-level live state, shared Today, and sent focus rules", () => {
     const guideRegion = document.querySelector<HTMLElement>(".live-guide");
     expect(guideRegion?.textContent).toContain("Today: 4,444 of 1,000,000 tokens");
 
-    await user.click(screen.getByRole("button", { name: "Write a reading guide" }));
+    finishGuide();
     await waitFor(() => {
       const askBox = document.querySelector<HTMLElement>(".live-ask");
       expect(askBox?.textContent).toContain("Today: 8,888 of 1,000,000 tokens");

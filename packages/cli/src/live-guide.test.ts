@@ -8,6 +8,7 @@ import {
   DEEP,
   DEEP_UNIT,
   partOf,
+  SKIM,
   startWorld,
   STORED,
   wireOf,
@@ -53,7 +54,7 @@ const phases = (frames: readonly { readonly type: string }[]) => [
 ];
 
 describe("a live guide", () => {
-  it("is checked, stored with its origin and closed on the page until a mark", async () => {
+  it("is checked, stored with its origin and open on the page at once", async () => {
     world.api.answer(wrote(written));
     const got = await world.guide();
     expect(phases(got.frames)).toEqual(["sent", "writing", "checking", "done"]);
@@ -67,7 +68,7 @@ describe("a live guide", () => {
     });
     expect(world.api.calls[0]?.body).toMatchObject({
       system: GUIDE_SYSTEM,
-      max_tokens: 16_000,
+      max_tokens: 32_000,
       output_config: { effort: "medium", format: { type: "json_schema" } },
     });
     expect(got.body).not.toContain(written.question);
@@ -78,11 +79,14 @@ describe("a live guide", () => {
     });
 
     const view = await world.act({ action: "refresh" });
-    expect(view.guide).toEqual({ state: "closed" });
-    expect(JSON.stringify(view)).not.toContain(written.question);
+    expect(view.depth).toBe("Deep");
+    expect(view.guide).toMatchObject({
+      state: "open",
+      summary: written.summary,
+      concepts: [{ stopId: "g2" }, { stopId: "g1" }],
+      origin: { route: "api", model: "claude-opus-5-6" },
+    });
     expect(world.events()).toEqual([]);
-    const marked = await world.act({ action: "mark", part: partOf(view, "jwt/adapter.ts"), mark: "skip" });
-    expect(marked.guide).toMatchObject({ state: "open", origin: { route: "api", model: "claude-opus-5-6" } });
   });
 
   it("is not asked for again at the same commits, but on demand", async () => {
@@ -155,6 +159,16 @@ describe("a live guide", () => {
     expect(got.body).not.toContain("SECRET-LINE");
     expect(world.api.calls).toHaveLength(2);
     expect(existsSync(join(world.configDir, "guides"))).toBe(false);
+  });
+
+  it.each(["summary", "concepts"])("without the field %s fails the check, although an imported one may", async (field) => {
+    const wire = JSON.stringify(JSON.parse(wireOf(written)), (key, value: unknown) => (key === field ? undefined : value));
+    const reply = stream(start(), text(0, wire), end("end_turn"));
+    world.api.answer(reply, reply);
+    const { error } = await world.guide();
+    expect(error?.code).toBe("check_failed");
+    expect(error?.problems).toEqual([expect.stringMatching(`^${field}: `)]);
+    expect(stored()).toBeNull();
   });
 
   it("that copies the diff is refused without the copied line", async () => {
@@ -286,49 +300,183 @@ describe("a live guide", () => {
     const before = stored();
     const question = "What happens to a stored key without an algorithm?";
     world.api.answer(wrote({ ...written, question }));
-    const stop = new AbortController();
     let looked = false;
     world.beforeRead = async () => {
-      if (world.api.calls.length < 2) return;
+      if (world.api.calls.length < 2 || looked) return;
       looked = true;
-      stop.abort();
+      await world.stopGuide();
       await new Promise((resolve) => setTimeout(resolve, 50));
     };
-    const response = await world.post("guide", { ref: DEEP, regenerate: true }, stop.signal);
-    await response.text().catch(() => undefined);
-    await vi.waitFor(() => expect(looked).toBe(true));
+    expect((await world.guide(true)).frames.at(-1)).toEqual({ type: "stopped" });
+    expect(looked).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(stored()).toEqual(before);
     expect(readdirSync(join(world.configDir, "guides"))).toEqual([STORED]);
   });
 
-  it("is stopped with the page and stores nothing", async () => {
+  it("ends at the API with Stop and stores nothing", async () => {
     world.api.answer(open(start(), text(0, "{")));
-    const stop = new AbortController();
-    await world.post("guide", { ref: DEEP, regenerate: false }, stop.signal);
-    stop.abort();
+    const response = await world.post("guide", { ref: DEEP, regenerate: false });
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(1));
+    await world.stopGuide();
     await world.api.calls[0]?.closed;
+    expect((await response.text()).trimEnd().split("\n").at(-1)).toBe('{"type":"stopped"}');
     world.api.answer(refuse(401, "authentication_error"));
-    await vi.waitFor(async () => expect((await world.guide()).error?.code).toBe("key_refused"));
+    expect((await world.guide()).error?.code).toBe("key_refused");
     expect(existsSync(join(world.configDir, "guides"))).toBe(false);
+  });
+
+  it("drops a concept that breaks a rule, without a second call", async () => {
+    world.api.answer(wrote(bad((guide) => void (guide.concepts![0]!.explains = "One asks and another approves."))));
+    const got = await world.guide();
+    expect(got.frames.at(-1)).toMatchObject({ type: "done", cached: false });
+    expect(world.api.calls).toHaveLength(1);
+    expect(stored()?.concepts?.map(({ name }) => name)).toEqual([written.concepts![1]!.name]);
+  });
+});
+
+function held(guide: Guide): { readonly reply: Reply; finish(): void } {
+  const json = wireOf(guide);
+  let finish = () => undefined as void;
+  return {
+    reply: (response) => {
+      open(start(), text(0, json))(response);
+      finish = () => void response.end(end("end_turn"));
+    },
+    finish: () => finish(),
+  };
+}
+
+async function leave(ref = DEEP): Promise<void> {
+  const page = new AbortController();
+  await world.post("guide", { ref, regenerate: false, automatic: true }, page.signal);
+  page.abort();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+}
+
+describe("a guide and the pages that wait for it", () => {
+  it("is finished and stored when the page is left, and a reload joins the same call", async () => {
+    const slow = held(written);
+    world.api.answer(slow.reply);
+    await leave();
+    const joined = world.opened();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    slow.finish();
+    const { frames } = await joined;
+    expect(frames[0]).toMatchObject({ type: "sent", hunks: 21 });
+    expect(frames.at(-1)).toMatchObject({ type: "done", cached: false });
+    expect(world.api.calls).toHaveLength(1);
+    expect(stored()?.question).toBe(written.question);
+  });
+
+  it("is one call for two pages of the unit, also through the other pull request of the stack", async () => {
+    const slow = held(written);
+    world.api.answer(slow.reply);
+    const pages = [world.opened(DEEP), world.opened(DEEP_UNIT)];
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    slow.finish();
+    for (const { frames } of await Promise.all(pages)) expect(frames.at(-1)).toMatchObject({ type: "done" });
+    expect(world.api.calls).toHaveLength(1);
+  });
+
+  it("that failed is not paid for again by a page that opens, only on demand", async () => {
+    world.api.answer(wrote(longTitle), wrote(longTitle));
+    const failed = await world.opened();
+    expect(failed.error).toMatchObject({ code: "check_failed", today: { tokens: 480 } });
+    const again = await world.opened();
+    expect(again.frames).toEqual([failed.frames.at(-1)]);
+    expect(world.api.calls).toHaveLength(2);
+    world.api.answer(wrote(written));
+    expect((await world.guide()).frames.at(-1)).toMatchObject({ type: "done" });
+    expect(world.api.calls).toHaveLength(3);
+  });
+
+  it("that failed after the page was left is told to the next page, with no call", async () => {
+    const slow = held(bad((guide) => void (guide.summary = "LGTM")));
+    world.api.answer(slow.reply, stream(start(), end("refusal")));
+    await leave();
+    slow.finish();
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(2));
+    await vi.waitFor(async () => expect((await world.opened()).error?.code).toBe("model_refused"));
+    expect(world.api.calls).toHaveLength(2);
+  });
+
+  it("starts again by itself after new commits, and after a failure that cost nothing", async () => {
+    world.api.answer(refuse(401, "authentication_error"));
+    expect((await world.opened()).error?.code).toBe("key_refused");
+    world.api.answer(wrote(longTitle), wrote(longTitle));
+    expect((await world.opened()).error?.code).toBe("check_failed");
+    changed(world, 13095, { headSha: "f".repeat(40) });
+    world.api.answer(refuse(401, "authentication_error"));
+    expect((await world.opened()).error?.code).toBe("key_refused");
+    expect(world.api.calls).toHaveLength(4);
+  });
+
+  it("that was stopped stays stopped for a page that opens, and Stop reaches every page", async () => {
+    world.api.answer(open(start(), text(0, "{")));
+    const pages = [world.opened(DEEP), world.opened(DEEP_UNIT)];
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await world.stopGuide();
+    for (const { frames } of await Promise.all(pages)) expect(frames.at(-1)).toEqual({ type: "stopped" });
+    expect((await world.opened()).frames).toEqual([{ type: "stopped" }]);
+    expect(world.api.calls).toHaveLength(1);
+  });
+
+  it("waits for the guide of another unit, and then starts", async () => {
+    const slow = held(written);
+    world.api.answer(slow.reply, stream(start(), end("refusal")));
+    const first = world.opened();
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(1));
+    const second = world.opened(SKIM);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(world.api.calls).toHaveLength(1);
+    slow.finish();
+    expect((await first).frames.at(-1)).toMatchObject({ type: "done" });
+    const { frames, error } = await second;
+    expect(frames[0]).toEqual({ type: "progress", phase: "waiting", chars: 0 });
+    expect(error?.code).toBe("model_refused");
+    expect(world.api.calls).toHaveLength(2);
+  });
+
+  it("starts nothing for a page that left while it waited", async () => {
+    const slow = held(written);
+    world.api.answer(slow.reply);
+    const first = world.opened();
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(1));
+    await leave(SKIM);
+    slow.finish();
+    await first;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(world.api.calls).toHaveLength(1);
   });
 });
 
 describe("one at a time", () => {
   it("holds for guides over the second try, and a question may run beside", async () => {
     world.api.answer(wrote(longTitle), open(start(), text(0, "{")));
-    const stop = new AbortController();
-    await world.post("guide", { ref: DEEP, regenerate: false }, stop.signal);
+    const first = world.guide();
     await vi.waitFor(() => expect(world.api.calls).toHaveLength(2));
-    expect((await world.guide()).error?.code).toBe("busy");
+    const second = world.guide();
     world.api.answer(stream(start(), text(0, "It."), end("end_turn")));
     expect((await world.ask(partOf(await world.unit(), "jwt/adapter.ts"))).status).toBe(200);
-    stop.abort();
+    expect(world.api.calls).toHaveLength(3);
+    await world.stopGuide();
     await world.api.calls[1]?.closed;
+    for (const { frames } of await Promise.all([first, second])) expect(frames.at(-1)).toEqual({ type: "stopped" });
   });
 });
 
 describe("the model part of the view", () => {
+  it("gives way to the settings file in use when no route is on", async () => {
+    expect("settingsFile" in (await world.unit())).toBe(false);
+    for (const route of ["agent", "off"]) {
+      world.settings(route);
+      expect((await world.unit()).settingsFile).toBe(join(world.configDir, "settings.json"));
+    }
+  });
+
   it("is there with the route api only", async () => {
     expect((await world.unit()).model).toEqual({
       model: "claude-opus-5-6",

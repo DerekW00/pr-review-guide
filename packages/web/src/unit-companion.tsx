@@ -1,5 +1,6 @@
 import { showBidi, type UnitView } from "@prg/core";
 import { useId, type MouseEvent, type RefObject } from "react";
+import type { GuidePart } from "./guide-parts.js";
 import { hasNotes, HunkNotes, notesOf } from "./hunk-notes.js";
 import type { LiveApi } from "./live-stream.js";
 import { unitHash } from "./location.js";
@@ -14,6 +15,7 @@ import {
   type UnitCounts,
 } from "./marks.js";
 import { hunkId } from "./parts.js";
+import { SectionNote } from "./section-note.js";
 import { UnsavedWords, type UnsavedText } from "./unsaved-words.js";
 import type { UnitAsks } from "./use-ask.js";
 import { markPlace, type ActionError, type FailedMark, type Place, type PlaceErrors, type UnitScreenState } from "./use-unit-screen.js";
@@ -27,6 +29,7 @@ interface UnitCompanionProps {
   readonly placesCount: number;
   readonly activeIndex: number;
   readonly activePlace: Place | undefined;
+  readonly notePart: GuidePart | null;
   readonly isDrawerMode: boolean;
   readonly locked: boolean;
   readonly busy: boolean;
@@ -66,6 +69,7 @@ export function UnitCompanion({
   placesCount,
   activeIndex,
   activePlace,
+  notePart,
   isDrawerMode,
   locked,
   busy,
@@ -202,8 +206,9 @@ export function UnitCompanion({
         )}
       </div>
 
-      {(showNotes || showAsk || unsaved.length > 0) && (
+      {(notePart || showNotes || showAsk || unsaved.length > 0) && (
         <div className="companion-body">
+          {notePart && <SectionNote part={notePart} className="companion-guide" />}
           <UnsavedWords texts={unsaved} />
           {showNotes && (
             <HunkNotes

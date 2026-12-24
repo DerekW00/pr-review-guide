@@ -496,7 +496,7 @@ describe("a card step", () => {
 describe("a unit without cards", () => {
   it.each([unitView, withCards({})])("renders as before", async (view) => {
     await open(view);
-    expect(screen.queryByRole("region")).toBeNull();
+    expect(screen.queryAllByRole("region").map((each) => each.querySelector("h2")?.textContent)).toEqual(["No guide"]);
     expect(screen.queryByRole("button", { name: /Other cards/ })).toBeNull();
   });
 });

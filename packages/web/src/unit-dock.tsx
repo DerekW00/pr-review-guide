@@ -1,8 +1,9 @@
 import { showBidi, type UnitView } from "@prg/core";
-import { useId, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import type { GuidePart } from "./guide-parts.js";
 import { followDockHeight } from "./hunk-geometry.js";
 import { unitHash } from "./location.js";
-import { MarkButtons, SkipNote } from "./mark-buttons.js";
+import { isFirstClick, MarkButtons, SkipNote } from "./mark-buttons.js";
 import { FailedElsewhere, LastMarkedBar, MarkState, TakeBack } from "./mark-notes.js";
 import {
   fileNameOf,
@@ -13,6 +14,7 @@ import {
   type UnitCounts,
 } from "./marks.js";
 import { hunkId } from "./parts.js";
+import { SectionNote } from "./section-note.js";
 import { markPlace, type FailedMark, type Place, type PlaceErrors } from "./use-unit-screen.js";
 
 interface UnitDockProps {
@@ -21,6 +23,8 @@ interface UnitDockProps {
   readonly placesCount: number;
   readonly activeIndex: number;
   readonly activePlace: Place | undefined;
+  readonly notePart: GuidePart | null;
+  readonly foldsMarks: boolean;
   readonly locked: boolean;
   readonly savingMark: string | null;
   readonly markErrors: PlaceErrors;
@@ -48,6 +52,8 @@ export function UnitDock({
   placesCount,
   activeIndex,
   activePlace,
+  notePart,
+  foldsMarks,
   locked,
   savingMark,
   markErrors,
@@ -69,6 +75,8 @@ export function UnitDock({
   onJumpToUnsaved,
 }: UnitDockProps) {
   const skipNoteId = useId();
+  const marksId = useId();
+  const [marksOpen, setMarksOpen] = useState(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
   const hasDock = activePlace !== undefined;
 
@@ -85,9 +93,21 @@ export function UnitDock({
   const showEndOffer = counts.unmarked === 0 && counts.total > 0 && view.endState === null;
   const progressText = `${formatProgressCounts(counts)} · ${activeIndex + 1}/${placesCount}`;
 
+  const marks = !locked && (!foldsMarks || marksOpen) && (
+    <MarkButtons
+      id={marksId}
+      className="dock-marks"
+      hunk={hunk}
+      saving={savingMark !== null}
+      skipNoteId={skipNoteId}
+      onMark={onMark}
+    />
+  );
+
   return (
     <div ref={dockRef} className="unit-dock" role="region" aria-label="Current hunk actions">
       <div className="dock-inner">
+        {notePart && <SectionNote part={notePart} className="dock-guide" short />}
         {unsavedCount > 0 && (
           <div className="back-bar">
             <span>{unsavedCount === 1 ? "1 text is not saved" : `${unsavedCount} texts are not saved`}</span>
@@ -126,6 +146,8 @@ export function UnitDock({
           </div>
         )}
 
+        {foldsMarks && marks}
+
         <div className="dock-place">
           <div className="dock-where">
             <span className="dock-file" title={fullPath} aria-label={fullPath}>
@@ -159,18 +181,23 @@ export function UnitDock({
                 Next with no mark
               </a>
             )}
+            {foldsMarks && !locked && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-expanded={marksOpen}
+                aria-controls={marksId}
+                onClick={(event) => {
+                  if (isFirstClick(event)) setMarksOpen((open) => !open);
+                }}
+              >
+                Mark
+              </button>
+            )}
           </div>
         </div>
 
-        {!locked && (
-          <MarkButtons
-            className="dock-marks"
-            hunk={hunk}
-            saving={savingMark !== null}
-            skipNoteId={skipNoteId}
-            onMark={onMark}
-          />
-        )}
+        {!foldsMarks && marks}
       </div>
     </div>
   );

@@ -9,8 +9,8 @@ import {
   type PartKey,
 } from "@prg/core";
 import { useCallback, useEffect, useId, useRef, type FormEvent, type KeyboardEvent } from "react";
+import { CiteChip, type CiteTarget } from "./cite-chip.js";
 import {
-  citeFileName,
   formatCount,
   formatDayUsage,
   formatLines,
@@ -39,8 +39,6 @@ const SCOPE_LABELS: Readonly<Record<AskScope, string>> = {
   file: "This file",
   unit: "The whole unit",
 };
-
-export type CiteTarget = (cite: CiteView) => (() => void) | null;
 
 export interface AskBoxProps {
   readonly unitRef: string;
@@ -105,38 +103,6 @@ function groupParagraphs(parts: readonly AnswerPart[]): readonly AnswerParagraph
     .map((group) => ({ items: group.items, cites: group.cites }));
 }
 
-function CiteChip({
-  cite,
-  onShowLine,
-}: {
-  readonly cite: CiteView;
-  readonly onShowLine: CiteTarget | undefined;
-}) {
-  const label = showBidi(`${citeFileName(cite.path)}:${cite.line}`);
-  const place = showBidi(`#${cite.pr} ${cite.path}, ${cite.side} line ${cite.line}`);
-  const show = onShowLine?.(cite) ?? null;
-  if (show) {
-    return (
-      <button
-        type="button"
-        className="live-cite-chip live-cite-chip-btn"
-        title={place}
-        onClick={(event) => {
-          event.stopPropagation();
-          show();
-        }}
-      >
-        {label}
-      </button>
-    );
-  }
-  return (
-    <span className="live-cite-chip" title={place}>
-      {label}
-    </span>
-  );
-}
-
 function AnswerPiece({
   part,
   onShowLine,
@@ -172,7 +138,6 @@ function AnswerPiece({
 
 interface TurnViewProps {
   readonly turn: AskTurn;
-  readonly unitTooLarge: boolean;
   readonly streaming: boolean;
   readonly skipping: boolean;
   readonly canSkipPending: boolean;
@@ -181,7 +146,7 @@ interface TurnViewProps {
   readonly onSkipAndAskAgain: (question: string, agreed: string) => Promise<void>;
 }
 
-function TurnView({ turn, unitTooLarge, streaming, skipping, canSkipPending, pendingWords, onShowLine, onSkipAndAskAgain }: TurnViewProps) {
+function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onShowLine, onSkipAndAskAgain }: TurnViewProps) {
   const { sent, requestedScope, parts, badCites, model, usage, error, status, isHint } = turn;
   const refused = error?.code === "model_refused";
   const hasModelContent = sent !== null || parts.length > 0;
@@ -198,7 +163,7 @@ function TurnView({ turn, unitTooLarge, streaming, skipping, canSkipPending, pen
           {hasModelContent && (
             <div className="live-answer-head">
               <span className="live-model-label">{modelHeading}</span>
-              {sent && <span className="live-sent">{formatSentLine(sent, requestedScope, unitTooLarge)}</span>}
+              {sent && <span className="live-sent">{formatSentLine(sent, requestedScope)}</span>}
             </div>
           )}
           {listedOnlyLine && <p className="live-listed-only">{listedOnlyLine}</p>}
@@ -271,7 +236,6 @@ function TurnView({ turn, unitTooLarge, streaming, skipping, canSkipPending, pen
 }
 
 interface ThreadViewProps {
-  readonly unitTooLarge: boolean;
   readonly thread: AskThread;
   readonly showHeader: boolean;
   readonly streaming: boolean;
@@ -283,7 +247,6 @@ interface ThreadViewProps {
 }
 
 function ThreadView({
-  unitTooLarge,
   thread,
   showHeader,
   streaming,
@@ -305,7 +268,6 @@ function ThreadView({
         <TurnView
           key={turn.id}
           turn={turn}
-          unitTooLarge={unitTooLarge}
           streaming={streaming}
           skipping={skipping}
           canSkipPending={canSkipPending}
@@ -479,7 +441,6 @@ function AskBoxContent({
             <ThreadView
               key={thread.id}
               thread={thread}
-              unitTooLarge={model.chars > model.maxContextChars}
               showHeader={threads.length > 1}
               streaming={streaming}
               skipping={skipping}

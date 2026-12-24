@@ -4,15 +4,15 @@ import { skipWith } from "./card-panel.js";
 import { CardLinks } from "./card-links.js";
 import { CloseForm } from "./close-form.js";
 import { useDraft, type DraftName } from "./drafts.js";
-import { GenerateGuide } from "./generate-guide.js";
+import { GuideWriterPanel, type GuideWriter } from "./generate-guide.js";
 import { GuideSection } from "./guide-section.js";
 import { HunkCards } from "./hunk-cards.js";
 import { hasNotes, HunkNotes, notesOf } from "./hunk-notes.js";
 import { InlineError } from "./inline-error.js";
-import { LayerSection, LayerSummary } from "./layer-section.js";
+import { LayerSection } from "./layer-section.js";
 import type { LiveApi } from "./live-stream.js";
 import { OverrideForm } from "./override-form.js";
-import { hunkAtLine } from "./marks.js";
+import { NoRouteBox, whyNoGuide } from "./no-route-box.js";
 import { hunkId } from "./parts.js";
 import type { HunkSlots } from "./stop-section.js";
 import { ThreadList } from "./thread-list.js";
@@ -42,6 +42,7 @@ interface UnitStreamProps {
   readonly view: UnitView;
   readonly state: UnitScreenState;
   readonly live: LiveApi | null;
+  readonly writer: GuideWriter;
   readonly isDrawerMode: boolean;
   readonly isNarrow: boolean;
   readonly wrapLines: boolean;
@@ -53,27 +54,29 @@ export function UnitStream({
   view,
   state,
   live,
+  writer,
   isDrawerMode,
   isNarrow,
   wrapLines,
 }: UnitStreamProps) {
   const locked = view.endState !== null && !state.editingEnded;
-  const modelOrder = state.order === "model" && view.guide?.state === "open";
+  const { guide } = state;
   const isStack = view.layers.length > 1;
   const singleLayer = view.layers.length === 1 ? view.layers[0] : undefined;
   const unitTitle = isStack ? `Stack of ${view.layers.length} pull requests` : (view.layers[0]?.title ?? view.id);
-  const hasGuide = view.guide !== undefined && (view.guide.state === "open" || view.guide.state === "closed");
-  const generateGuide =
+  const missing = view.guide === undefined || view.guide.state === "open" ? "none" : view.guide.state;
+  const writerPanel =
     view.model && live ? (
-      <GenerateGuide
-        unitRef={view.id}
-        model={view.model}
-        hasGuide={hasGuide}
-        api={live}
-        onDone={state.onRefresh}
-        onAnnounce={state.announce}
-      />
+      <GuideWriterPanel writer={writer} model={view.model} hasGuide={guide !== null}>
+        {guide === null && state.places.length > 0 && (
+          <p className="live-meta">
+            {whyNoGuide(missing)} {writer.running ? "Until it is written, the" : "The"} hunks are below in the order of
+            the rules.
+          </p>
+        )}
+      </GuideWriterPanel>
     ) : null;
+  const firstRef = view.layers[0]?.ref;
 
   const { area, open: card } = view.cards ?? {};
   const pending: PendingQuestion | null =
@@ -118,13 +121,7 @@ export function UnitStream({
             layout="wide"
             focusSeq={askState.focusSeq}
             onClose={() => state.closeAsk(hunk.part)}
-            onShowLine={(cite) => {
-              const target = hunkAtLine(
-                state.places.map((each) => each.hunk),
-                cite,
-              );
-              return target === null ? null : () => state.jumpToHunk(target);
-            }}
+            onShowLine={state.showLine}
           />
         </div>
       );
@@ -175,6 +172,7 @@ export function UnitStream({
     currentHunk: state.activeHunk,
     unfolded: state.unfolded,
     wrapLines,
+    cited: state.cited,
     locked,
     onSelect: state.selectHunk,
     onToggleFold: state.toggleFold,
@@ -278,28 +276,30 @@ export function UnitStream({
         )}
       </header>
 
-      {view.guide === undefined && view.layers.length === 0 && generateGuide && (
-        <div className="reasons-block">{generateGuide}</div>
+      {guide ? (
+        <GuideSection
+          guide={guide}
+          layers={view.layers}
+          order={state.order}
+          sections={state.sections}
+          onOrder={state.changeOrder}
+          onToggle={state.toggleGuideStop}
+          onToggleSupporting={state.toggleSupporting}
+          onGoToConcept={state.goToConcept}
+          onMarkSection={state.onMarkSection}
+          onShowLine={state.showLine}
+          footer={writerPanel}
+          {...slots}
+        />
+      ) : (
+        (writerPanel ??
+        (state.places.length > 0 && firstRef && (
+          <NoRouteBox missing={missing} repository={firstRef} settingsFile={view.settingsFile} />
+        )))
       )}
 
-      {modelOrder ? (
-        <>
-          {view.layers.map((layer) => (
-            <LayerSummary key={layer.ref.number} layer={layer} showTitle={isStack} />
-          ))}
-          {view.guide && (
-            <GuideSection
-              guide={view.guide}
-              layers={view.layers}
-              order={state.order}
-              openStops={state.openGuideStops}
-              onOrder={state.changeOrder}
-              onToggle={state.toggleGuideStop}
-              footer={generateGuide}
-              {...slots}
-            />
-          )}
-          {view.layers.map(
+      {state.order === "model"
+        ? view.layers.map(
             (layer) =>
               layer.otherThreads.length > 0 && (
                 <div key={layer.ref.number} className="other-threads">
@@ -307,35 +307,17 @@ export function UnitStream({
                   <ThreadList threads={layer.otherThreads} />
                 </div>
               ),
-          )}
-        </>
-      ) : (
-        <>
-          {view.guide && (
-            <GuideSection
-              guide={view.guide}
-              layers={view.layers}
-              order={state.order}
-              openStops={state.openGuideStops}
-              onOrder={state.changeOrder}
-              onToggle={state.toggleGuideStop}
-              footer={generateGuide}
-              {...slots}
-            />
-          )}
-          {view.layers.map((layer, index) => (
+          )
+        : view.layers.map((layer) => (
             <LayerSection
               key={layer.ref.number}
               layer={layer}
               openStops={state.openStops}
               onToggle={state.toggleRuleStop}
               showTitle={isStack}
-              afterReasons={index === 0 && view.guide === undefined ? generateGuide : undefined}
               {...slots}
             />
           ))}
-        </>
-      )}
 
       {view.cards && (
         <CardLinks

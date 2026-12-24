@@ -7,8 +7,19 @@ import { modelSource } from "./model.fixtures.js";
 
 const source = modelSource("Deep");
 const cite = { hunk: "h1", line: 2, quote: "+new a" };
+const concept = {
+  name: "Idempotent retries",
+  explains: "A repeated call must have the effect of one call.",
+  here: { text: "The call can run twice.", cite },
+  question: "What happens on the second run?",
+  points: ["It finds the first result", "It writes nothing new"],
+};
 const wire = {
-  stops: [{ title: "All", reason: "Every change.", cite, hunks: ["h1", "h2", "h3", "h4"] }],
+  summary: "Two files change together.",
+  stops: [
+    { title: "All", kind: "core", reason: "Every change.", look: "The new call.", cite, hunks: ["h1", "h2", "h3", "h4"] },
+  ],
+  concepts: [concept],
   context: [{ text: "Part of the change is missing.", cite: null }],
   question: "What happens when the call fails?",
   raiseDepth: null,
@@ -24,11 +35,16 @@ describe("WireGuide", () => {
     expect(WireGuide.safeParse({ ...wire, unit: "me/tool#1" }).success).toBe(false);
   });
 
+  it.each(["summary", "concepts"] as const)("needs the field %s", (field) => {
+    const { [field]: _, ...rest } = wire;
+    expect(WireGuide.safeParse(rest).success).toBe(false);
+  });
+
   it("becomes a schema where every object is closed and lists every key as required", () => {
     const text = JSON.stringify(z.toJSONSchema(WireGuide));
     expect(text).not.toMatch(/"(pattern|minimum|maximum|minItems|minLength|exclusiveMinimum)"/);
     expect(text.match(/"type":"object"/g)).toHaveLength(text.match(/"additionalProperties":false/g)!.length);
-    expect(z.toJSONSchema(WireGuide)).toMatchObject({ required: ["stops", "context", "question", "raiseDepth"] });
+    expect(z.toJSONSchema(WireGuide)).toMatchObject({ required: ["summary", "stops", "concepts", "context", "question", "raiseDepth"] });
   });
 });
 
@@ -36,7 +52,14 @@ describe("fromWire", () => {
   it("fills the unit and the commits, so a good guide passes the unchanged check", () => {
     expect(checked(wire)).toMatchObject({
       ok: true,
-      stored: { unit: source.unit, commits: source.commits, raiseDepth: null },
+      stored: {
+        unit: source.unit,
+        commits: source.commits,
+        raiseDepth: null,
+        summary: wire.summary,
+        stops: [{ kind: "core", look: "The new call." }],
+        concepts: [{ ...concept, here: { text: concept.here.text, cite: { part: { path: "src/a.ts" }, line: 2 } } }],
+      },
     });
   });
 

@@ -8,7 +8,6 @@ import {
   layersOf,
   matchedEvents,
   modelSourceChars,
-  modelTextOpen,
   offerEvents,
   plainLine,
   planDay,
@@ -42,6 +41,7 @@ import {
   type UnitView,
 } from "@prg/core";
 import { CARDS_DIR } from "./card-store.js";
+import { CLI_HOST } from "./cli-client.js";
 import { localIso } from "./clock.js";
 import { UserError } from "./errors.js";
 import { GhError, listMyPrs, loadPr, loadStanding, loadThreads, type PrStanding, type Runner } from "./gh.js";
@@ -53,6 +53,7 @@ import { usageToday } from "./model-usage.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
 import {
+  liveRouteFor,
   modelRouteFor,
   modelRouteOff,
   namesRepository,
@@ -60,6 +61,7 @@ import {
   otherRepository,
   readSettings,
   recordDirFor,
+  settingsPath,
 } from "./settings.js";
 import { createCardDesk } from "./unit-cards.js";
 import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
@@ -79,7 +81,6 @@ export interface WorkbenchOptions {
 }
 
 export interface AskMoment {
-  readonly gateOpen: boolean;
   readonly cards: CardsView | null;
 }
 
@@ -360,14 +361,14 @@ export function createWorkbench({
 
   async function modelSide(ref: PrRef, triaged: TriagedUnit): Promise<ModelSide> {
     const settings = await readSettings(configDir);
-    const route = modelRouteFor(settings, ref);
-    if (route === "off") return { guide: null, model: null };
+    if (modelRouteFor(settings, ref) === "off") return { guide: null, model: null };
     const guide = await readGuide(configDir, triaged.id);
     const source = sourceOf(triaged);
     const named = triaged.layers.every(({ pr, repository }) => namesRepository(pr.ref, repository));
-    if (route !== "api" || !named || source.hunks.length === 0) return { guide, model: null };
+    const route = liveRouteFor(settings, ref);
+    if (route === null || !named || source.hunks.length === 0) return { guide, model: null };
     const { id, askEffort, guideEffort, maxContextChars, dailyTokens } = settings.model;
-    const host = await modelHost();
+    const host = route === "cli" ? CLI_HOST : await modelHost();
     return {
       guide,
       model: {
@@ -388,8 +389,8 @@ export function createWorkbench({
     { guide, model }: ModelSide,
     history: readonly RecordEvent[],
   ): UnitView {
-    const view = withGuide(buildUnitView(triaged, threads, history), guide, unitEvents(triaged, history));
-    return model ? { ...view, model } : view;
+    const view = withGuide(buildUnitView(triaged, threads, history), guide);
+    return model ? { ...view, model } : { ...view, settingsFile: settingsPath(configDir) };
   }
 
   function sentSource({ triaged }: LoadedUnit): GuideSource {
@@ -616,13 +617,8 @@ export function createWorkbench({
           inTurn(async () => {
             const { path, unit, history } = recordOf(await readRecords(dir), dir, triaged);
             const view = buildUnitView(triaged, threads, history);
-            const { depth, ruleDepth } = view;
-            const events = unitEvents(triaged, history);
-            const situation = await desk.at(triaged, depth, dir);
-            const turn = prepare({
-              gateOpen: modelTextOpen({ depth, ruleDepth, events, parts: currentParts(triaged) }),
-              cards: situation && cardsView(situation),
-            });
+            const situation = await desk.at(triaged, view.depth, dir);
+            const turn = prepare({ cards: situation && cardsView(situation) });
             const { layer, hunk } = hunkAt(view, part);
             const place = { ...hunk.part, commit: layer.commit, range: hunk.newRange };
             await appendEvents(path, [

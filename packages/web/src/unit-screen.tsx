@@ -2,6 +2,7 @@ import { showBidi } from "@prg/core";
 import { useEffect, useId } from "react";
 import type { Api } from "./api.js";
 import { useAnnounce, useInShell, useWrapLines } from "./app.js";
+import { useGuideWriter } from "./generate-guide.js";
 import type { LiveApi } from "./live-stream.js";
 import { UnitCompanion } from "./unit-companion.js";
 import { UnitDock } from "./unit-dock.js";
@@ -27,6 +28,16 @@ export function UnitScreen({ id, api, live = null, now }: UnitScreenProps) {
   const railId = useId();
   const view = state.view;
   const { closeDrawer, setDrawerOpen } = state;
+  const writer = useGuideWriter({
+    unitRef: view?.id ?? id,
+    run: JSON.stringify([view?.id, view?.layers.map(({ ref, commit }) => [ref.number, commit])]),
+    auto: view !== null && view.endState === null && state.guide === null && state.places.length > 0,
+    model: view?.model,
+    hasGuide: state.guide !== null,
+    api: live,
+    onDone: state.onRefresh,
+    onAnnounce: state.announce,
+  });
 
   useEffect(() => {
     if (!isDrawerMode) setDrawerOpen(false);
@@ -65,7 +76,7 @@ export function UnitScreen({ id, api, live = null, now }: UnitScreenProps) {
             <UnitRail
               railId={railId}
               view={view}
-              order={state.order}
+              readPart={state.readPart}
               counts={state.counts}
               places={state.places}
               activeHunk={state.activeHunk}
@@ -74,6 +85,7 @@ export function UnitScreen({ id, api, live = null, now }: UnitScreenProps) {
               drawerOpen={state.drawerOpen}
               onCloseDrawer={closeDrawer}
               onSelectPlace={state.selectFromRail}
+              onGoToSection={state.goToSection}
               onJumpNextOpen={state.jumpNextOpen}
               onJumpToDepth={state.jumpToDepth}
               onJumpToEnd={state.jumpToEnd}
@@ -86,6 +98,7 @@ export function UnitScreen({ id, api, live = null, now }: UnitScreenProps) {
               view={view}
               state={state}
               live={live}
+              writer={writer}
               isDrawerMode={isDrawerMode}
               isNarrow={isNarrow}
               wrapLines={wrapLines}
@@ -101,6 +114,7 @@ export function UnitScreen({ id, api, live = null, now }: UnitScreenProps) {
                 placesCount={state.places.length}
                 activeIndex={state.activeIndex}
                 activePlace={state.activePlace}
+                notePart={state.notePart}
                 isDrawerMode={isDrawerMode}
                 locked={locked}
                 busy={state.busy}
@@ -140,6 +154,8 @@ export function UnitScreen({ id, api, live = null, now }: UnitScreenProps) {
               placesCount={state.places.length}
               activeIndex={state.activeIndex}
               activePlace={state.activePlace}
+              notePart={state.notePart}
+              foldsMarks={state.readPart !== null}
               locked={locked}
               savingMark={state.savingMark}
               markErrors={state.markErrors}

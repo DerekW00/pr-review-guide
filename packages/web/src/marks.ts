@@ -141,7 +141,8 @@ interface MarkedParts {
 
 export type MarkedPlace =
   | (MarkedParts & { readonly kind: "hunk"; readonly range: string })
-  | (MarkedParts & { readonly kind: "file" });
+  | (MarkedParts & { readonly kind: "file" })
+  | (MarkedParts & { readonly kind: "section"; readonly number: number });
 
 export type LastMarked = MarkedPlace & { readonly statusLabel: string };
 
@@ -150,6 +151,7 @@ export function hunkPlaceOf({ part, oldRange, newRange }: HunkView): MarkedPlace
 }
 
 function markedPlaceLabel(marked: MarkedPlace): string {
+  if (marked.kind === "section") return `${hunkCountLabel(marked.parts.length)} in section ${marked.number}`;
   const what = marked.kind === "file" ? hunkCountLabel(marked.parts.length) : marked.range;
   return `${what} in ${fileNameOf(marked.path)}`;
 }
@@ -165,11 +167,11 @@ export function takenBackText(marked: MarkedPlace, layers: readonly LayerView[])
 
 export function lastMarkedText(marked: LastMarked): string {
   const text = `Marked ${markedPlaceLabel(marked)}`;
-  return marked.kind === "file" ? text : `${text} (${marked.statusLabel})`;
+  return marked.kind === "hunk" ? `${text} (${marked.statusLabel})` : text;
 }
 
 export function goBackLabel(marked: LastMarked): string {
-  return marked.kind === "file" ? "Go back" : "Go back to the last hunk";
+  return marked.kind === "hunk" ? "Go back to the last hunk" : "Go back";
 }
 
 export function hunkGroupLabel(hunk: HunkView): string {

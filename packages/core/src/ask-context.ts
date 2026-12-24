@@ -38,12 +38,11 @@ export function askContext(
   source: GuideSource,
   anchor: PartKey,
   wanted: AskScope,
-  gateOpen: boolean,
   maxChars: number,
 ): AskContext | null {
   const hunk = anchorHunk(source, anchor);
   if (!hunk) return null;
-  for (const scope of LADDER[wanted === "unit" && !gateOpen ? "file" : wanted]) {
+  for (const scope of LADDER[wanted]) {
     const sent = source.hunks.filter((each) => inScope(scope, hunk, each));
     const listedOnly = source.hunks.filter((each) => !inScope(scope, hunk, each));
     const chars = modelSourceChars(source, { scope, sent, listedOnly });

@@ -1,6 +1,6 @@
-import { showBidi, type CardsView, type UnitView } from "@prg/core";
+import { MODEL_LABEL, showBidi, type CardsView, type UnitView } from "@prg/core";
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
-import type { ReadingOrder } from "./guide-section.js";
+import { openGuideOf, partsOf, type GuidePart } from "./guide-parts.js";
 import { hasRealRect } from "./hunk-geometry.js";
 import { unitHash } from "./location.js";
 import {
@@ -17,7 +17,7 @@ import type { Place } from "./use-unit-screen.js";
 interface UnitRailProps {
   readonly railId: string;
   readonly view: UnitView;
-  readonly order: ReadingOrder;
+  readonly readPart: GuidePart | null;
   readonly counts: UnitCounts;
   readonly places: readonly Place[];
   readonly activeHunk: string | null;
@@ -26,6 +26,7 @@ interface UnitRailProps {
   readonly drawerOpen: boolean;
   readonly onCloseDrawer: () => void;
   readonly onSelectPlace: (place: Place) => void;
+  readonly onGoToSection: (stopId: string) => void;
   readonly onJumpNextOpen: (event: MouseEvent) => void;
   readonly onJumpToDepth: (event: MouseEvent) => void;
   readonly onJumpToEnd: (event: MouseEvent) => void;
@@ -43,6 +44,7 @@ interface RailFileGroup {
 
 interface RailStopGroup {
   readonly key: string;
+  readonly id: string;
   readonly pr: number;
   readonly title: string;
   readonly files: RailFileGroup[];
@@ -60,7 +62,7 @@ function groupPlaces(places: readonly Place[]): RailStopGroup[] {
   for (const place of places) {
     let stopGroup = stops.find((group) => group.key === place.stopKey);
     if (!stopGroup) {
-      stopGroup = { key: place.stopKey, pr: place.pr, title: place.stopTitle, files: [] };
+      stopGroup = { key: place.stopKey, id: place.stopId, pr: place.pr, title: place.stopTitle, files: [] };
       stops.push(stopGroup);
     }
     let fileGroup = stopGroup.files.find((file) =>
@@ -108,29 +110,20 @@ interface StopTreeProps {
   readonly stop: RailStopGroup;
   readonly activeHunk: string | null;
   readonly cards: CardsView | undefined;
-  readonly prTitles: ReadonlyMap<number, string> | null;
   readonly onSelectPlace: (place: Place) => void;
 }
 
-function StopTree({ stop, activeHunk, cards, prTitles, onSelectPlace }: StopTreeProps) {
+function StopTree({ stop, activeHunk, cards, onSelectPlace }: StopTreeProps) {
   return (
     <div className="outline-stop">
       <div className="outline-stop-title">{showBidi(stop.title)}</div>
       {stop.files.map((file, fileIndex) => {
         const prev = fileIndex > 0 ? stop.files[fileIndex - 1] : undefined;
-        const showPr = prTitles !== null && (prev === undefined || prev.pr !== file.pr);
-        const prTitle = prTitles?.get(file.pr) ?? "";
-        const showDir = file.dir !== "" && (showPr || file.dir !== prev?.dir);
+        const showDir = file.dir !== "" && file.dir !== prev?.dir;
         const safeDir = showBidi(file.dir);
         const safePath = showBidi(file.path);
-        const safePrLabel = showBidi(`#${file.pr} ${prTitle}`);
         return (
           <div key={file.key} className="outline-file">
-            {showPr && (
-              <div className="outline-pr outline-pr-in-stop" title={safePrLabel}>
-                <span className="mono">#{file.pr}</span> {showBidi(prTitle)}
-              </div>
-            )}
             {showDir && (
               <div className="outline-dir" title={safeDir} aria-label={safeDir}>
                 {shortDir(safeDir)}
@@ -168,10 +161,79 @@ function StopTree({ stop, activeHunk, cards, prTitles, onSelectPlace }: StopTree
   );
 }
 
+function railName(file: RailFileGroup, files: readonly RailFileGroup[]): string {
+  const alike = files.filter(({ name }) => name === file.name);
+  const pr = alike.some((each) => each.pr !== file.pr) ? `#${file.pr} ` : "";
+  const folder = alike.some((each) => each.dir !== file.dir) ? `${file.dir.split("/").at(-1)}/` : "";
+  return `${pr}${folder}${file.name}`;
+}
+
+interface GuideTreeProps {
+  readonly parts: readonly GuidePart[];
+  readonly readPart: GuidePart;
+  readonly groups: readonly RailStopGroup[];
+  readonly activeHunk: string | null;
+  readonly cards: CardsView | undefined;
+  readonly onSelectPlace: (place: Place) => void;
+  readonly onGoToSection: (stopId: string) => void;
+}
+
+function GuideTree({ parts, readPart, groups, activeHunk, cards, onSelectPlace, onGoToSection }: GuideTreeProps) {
+  return (
+    <>
+      <p className="outline-model">
+        <span className="model-label">{MODEL_LABEL}</span>
+      </p>
+      {parts.map(({ number, stop }, index) => {
+        const files = groups.find(({ id }) => id === stop.id)?.files ?? [];
+        const here = readPart.stop.id === stop.id;
+        const activeFile = here
+          ? files.find(({ places }) => places.some(({ hunk }) => hunkId(hunk.part) === activeHunk))
+          : undefined;
+        const startsGroup = stop.kind === "supporting" && parts[index - 1]?.stop.kind !== "supporting";
+        return (
+          <div key={stop.id} className="outline-stop">
+            {startsGroup && <div className="outline-stop-title">Supporting changes</div>}
+            <button
+              type="button"
+              className={here ? "outline-section is-here" : "outline-section"}
+              aria-current={here && !activeFile ? "location" : undefined}
+              onClick={() => onGoToSection(stop.id)}
+            >
+              {showBidi(`${number}. ${stop.title}`)}
+            </button>
+            {files.map((file) => {
+              const active = file === activeFile;
+              const cues = [...new Set(file.places.flatMap((place) => cuesOf(place, cards)))];
+              const target = file.places.find(({ hunk }) => hunk.status === "open") ?? file.places[0];
+              return (
+                <button
+                  key={file.key}
+                  type="button"
+                  className={active ? "outline-file-btn is-active" : "outline-file-btn"}
+                  title={showBidi(`#${file.pr} ${file.path}`)}
+                  aria-current={active ? "location" : undefined}
+                  onClick={() => target && onSelectPlace(target)}
+                >
+                  <span className="outline-hunk-label mono">{showBidi(railName(file, files))}</span>
+                  <span className="outline-signs" aria-hidden="true">
+                    {file.places.map(({ hunk }) => STATUS_SIGNS[hunk.status]).join("")}
+                  </span>
+                  {cues.length > 0 && <span className="outline-hunk-cue">{cues.join(", ")}</span>}
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 export function UnitRail({
   railId,
   view,
-  order,
+  readPart,
   counts,
   places,
   activeHunk,
@@ -180,6 +242,7 @@ export function UnitRail({
   drawerOpen,
   onCloseDrawer,
   onSelectPlace,
+  onGoToSection,
   onJumpNextOpen,
   onJumpToDepth,
   onJumpToEnd,
@@ -208,10 +271,10 @@ export function UnitRail({
   const marked = counts.total - counts.unmarked;
   const fillWidth = counts.total === 0 ? 0 : (marked / counts.total) * 100;
   const isStack = view.layers.length > 1;
-  const modelOrder = order === "model" && view.guide?.state === "open";
+  const guide = readPart === null ? null : openGuideOf(view);
   const prTitles = new Map(view.layers.map((layer) => [layer.ref.number, layer.title]));
   const stops = groupPlaces(places);
-  const prGroups = isStack && !modelOrder ? groupByPr(stops, prTitles) : null;
+  const prGroups = isStack && !guide ? groupByPr(stops, prTitles) : null;
 
   useEffect(() => {
     if (activeHunk === null) return;
@@ -227,7 +290,21 @@ export function UnitRail({
     } else if (rowRect.bottom > listRect.bottom) {
       list.scrollTop += rowRect.bottom - listRect.bottom;
     }
-  }, [activeHunk, drawerOpen]);
+  }, [activeHunk, drawerOpen, readPart?.stop.id]);
+
+  const meta = !isNarrow && (
+    <div className={guide ? "rail-unit-meta is-after" : "rail-unit-meta"}>
+      <p className="rail-count-text nums">{formatProgressCounts(counts)}</p>
+      <div className="rail-track" aria-hidden="true">
+        <div className="rail-track-fill" style={{ width: `${fillWidth}%` }} />
+      </div>
+      {!isDrawerMode && counts.unmarked > 0 && (
+        <a href={unitHash(view.id)} className="btn btn-sm rail-next-open" onClick={onJumpNextOpen}>
+          Next with no mark <kbd aria-hidden="true">n</kbd>
+        </a>
+      )}
+    </div>
+  );
 
   return (
     <>
@@ -247,53 +324,50 @@ export function UnitRail({
             </button>
           </div>
         )}
-        {!isNarrow && (
-          <div className="rail-unit-meta">
-            <p className="rail-count-text nums">{formatProgressCounts(counts)}</p>
-            <div className="rail-track" aria-hidden="true">
-              <div className="rail-track-fill" style={{ width: `${fillWidth}%` }} />
-            </div>
-            {!isDrawerMode && counts.unmarked > 0 && (
-              <a href={unitHash(view.id)} className="btn btn-sm rail-next-open" onClick={onJumpNextOpen}>
-                Next with no mark <kbd aria-hidden="true">n</kbd>
-              </a>
-            )}
-          </div>
-        )}
+        {!guide && meta}
 
-        <nav ref={treeRef} className="outline-tree" aria-label="Stops, files and hunks">
-          {prGroups
-            ? prGroups.map((prGroup) => {
-                const safeLabel = showBidi(`#${prGroup.pr} ${prGroup.title}`);
-                return (
-                  <div key={prGroup.key} className="outline-pr-group">
-                    <div className="outline-pr" title={safeLabel}>
-                      <span className="mono">#{prGroup.pr}</span> {showBidi(prGroup.title)}
-                    </div>
-                    {prGroup.stops.map((stop) => (
-                      <StopTree
-                        key={stop.key}
-                        stop={stop}
-                        activeHunk={activeHunk}
-                        cards={view.cards}
-                        prTitles={null}
-                        onSelectPlace={onSelectPlace}
-                      />
-                    ))}
-                  </div>
-                );
-              })
-            : stops.map((stop) => (
-                <StopTree
-                  key={stop.key}
-                  stop={stop}
-                  activeHunk={activeHunk}
-                  cards={view.cards}
-                  prTitles={isStack && modelOrder ? prTitles : null}
-                  onSelectPlace={onSelectPlace}
-                />
-              ))}
+        <nav ref={treeRef} className="outline-tree" aria-label={guide ? "Sections and files" : "Stops, files and hunks"}>
+          {guide && readPart ? (
+            <GuideTree
+              parts={partsOf(guide)}
+              readPart={readPart}
+              groups={stops}
+              activeHunk={activeHunk}
+              cards={view.cards}
+              onSelectPlace={onSelectPlace}
+              onGoToSection={onGoToSection}
+            />
+          ) : prGroups ? (
+            prGroups.map((prGroup) => (
+              <div key={prGroup.key} className="outline-pr-group">
+                <div className="outline-pr" title={showBidi(`#${prGroup.pr} ${prGroup.title}`)}>
+                  <span className="mono">#{prGroup.pr}</span> {showBidi(prGroup.title)}
+                </div>
+                {prGroup.stops.map((stop) => (
+                  <StopTree
+                    key={stop.key}
+                    stop={stop}
+                    activeHunk={activeHunk}
+                    cards={view.cards}
+                    onSelectPlace={onSelectPlace}
+                  />
+                ))}
+              </div>
+            ))
+          ) : (
+            stops.map((stop) => (
+              <StopTree
+                key={stop.key}
+                stop={stop}
+                activeHunk={activeHunk}
+                cards={view.cards}
+                onSelectPlace={onSelectPlace}
+              />
+            ))
+          )}
         </nav>
+
+        {guide && meta}
 
         <div className="rail-footer">
           <div className="rail-jump-links">

@@ -80,14 +80,14 @@ function saved(): string {
 }
 
 describe("cards beside a guide", () => {
-  it("opens the guide of a Deep unit from an answered card question, and keeps both to the end", async () => {
+  it("shows the guide of a Deep unit beside an open card question, and keeps both to the end", async () => {
     const workbench = bench();
     const first = await workbench.unit(UNIT);
-    expect(first).toMatchObject({ depth: "Deep", guide: { state: "closed" }, cards: { open: { card: CARD } } });
+    expect(first).toMatchObject({ depth: "Deep", guide: { state: "open" }, cards: { open: { card: CARD } } });
     await workbench.act(UNIT, { action: "opened" });
     const stopId = first.layers[0]!.stops[0]!.id;
     const shown = await workbench.act(UNIT, { action: "shown", pr: 21, stopId });
-    expect(shown).toMatchObject({ guide: { state: "closed" }, cards: { area: { area: "auth", state: "open" } } });
+    expect(shown).toMatchObject({ guide: { state: "open" }, cards: { area: { area: "auth", state: "open" } } });
 
     const answered = await workbench.cardAct(UNIT, { action: "answer_area", area: "auth", words: "signing in" });
     expect(answered).toMatchObject({
@@ -122,7 +122,7 @@ describe("cards beside a guide", () => {
     expect(answered.cards?.area?.state).toBe("answered");
   });
 
-  it("keeps the guide closed in review when a study session meets the card of its unit", async () => {
+  it("keeps the guide out of a study session that meets the card of its unit", async () => {
     const LATER = later.ref;
     const cite = { hunk: "h1", line: 3, quote: "+export async function forgetDevice(deviceId: string): Promise<string> {" };
     const guide: Guide = {
@@ -165,9 +165,6 @@ describe("cards beside a guide", () => {
     for (const text of [QUESTION, REASON]) expect(JSON.stringify([shown, met])).not.toContain(text);
 
     const back = await bench().unit(LATER);
-    expect(back).toMatchObject({ depth: "Deep", guide: { state: "closed" } });
-    const hunk = back.layers[0]!.stops[0]!.hunks[0]!;
-    const marked = await workbench.act(LATER, { action: "mark", part: hunk.part, mark: "gap" });
-    expect(marked.guide).toMatchObject({ state: "open", question: QUESTION });
+    expect(back).toMatchObject({ depth: "Deep", guide: { state: "open", question: QUESTION } });
   });
 });

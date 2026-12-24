@@ -12,7 +12,7 @@ import {
 import { askNotes } from "./ask-notes.js";
 import { askedTurns, createAskThreads, type AskThread } from "./ask-threads.js";
 import type { DeskParts } from "./model-desk.js";
-import { apiSource, type ModelTurn } from "./model-client.js";
+import { liveSource, type ModelTurn } from "./model-client.js";
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { usageToday } from "./model-usage.js";
 import type { ModelDesk } from "./server.js";
@@ -29,15 +29,14 @@ function aboutOf({ version }: ModelUnit, { part, scope }: AskRequest): string {
 export function createLiveAsk({ workbench, configDir, now, live, blockKey }: DeskParts): ModelDesk["ask"] {
   const threads = createAskThreads(now);
 
-  function threadFor(unit: ModelUnit, gateOpen: boolean, request: AskRequest, maxChars: number): AskThread {
+  function threadFor(unit: ModelUnit, request: AskRequest, maxChars: number): AskThread {
     const about = aboutOf(unit, request);
     if (request.thread !== null) {
       const thread = threads.find(request.thread, about);
-      const { scope, chars } = thread.context;
-      if ((scope === "unit" && !gateOpen) || chars > maxChars) throw new ModelFailure("thread_ended");
+      if (thread.context.chars > maxChars) throw new ModelFailure("thread_ended");
       return thread;
     }
-    const context = askContext(unit.source, request.part, request.scope, gateOpen, maxChars);
+    const context = askContext(unit.source, request.part, request.scope, maxChars);
     if (!context) throw new ModelFailure("too_large");
     return { about, context, text: renderModelSource(unit.source, context, blockKey(unit.source)), turns: [] };
   }
@@ -49,12 +48,12 @@ export function createLiveAsk({ workbench, configDir, now, live, blockKey }: Des
     if (!anchorHunk(unit.source, request.part)) throw new ModelRefusal("moved", PART_CHANGED);
     if (signal.aborted) return;
     const { thread, scope, turn, notes } = await unit.asked(request.part, (moment) => {
-      const thread = threadFor(unit, moment.gateOpen, request, maxContextChars);
+      const thread = threadFor(unit, request, maxContextChars);
       return { thread, scope: thread.context.scope, turn: askedTurns(thread) + 1, notes: askNotes(moment) };
     });
     const { sent, listedOnly, chars } = thread.context;
     const asked: ModelTurn = { role: "user", text: askText(notes, request.question) };
-    const source = apiSource(settings, unit.ref, thread.text, configDir);
+    const source = liveSource(settings, unit.ref, thread.text, configDir);
 
     const id = request.thread ?? threads.create();
     const turns = [...thread.turns, asked];
@@ -109,7 +108,7 @@ export function createLiveAsk({ workbench, configDir, now, live, blockKey }: Des
             const { stop, usage } = event;
             if (stop !== "end_turn" && stop !== "max_tokens") {
               const failure = new ModelFailure(stop === "refusal" ? "model_refused" : "api_error");
-              yield { type: "error", usage, ...failure.view() };
+              yield { type: "error", usage, today: await usageToday(configDir, dailyTokens, now()), ...failure.view() };
               return;
             }
             const today = await usageToday(configDir, dailyTokens, now());

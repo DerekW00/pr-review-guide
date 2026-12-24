@@ -212,7 +212,7 @@ describe("AskBox", () => {
 
     await waitFor(() => expect(status.textContent).toBe("Answer complete."));
     expect(
-      screen.getByText("Input 14,212 · cache read 13,800 · cache write 0 · output 412 tokens, as the API reported"),
+      screen.getByText("Input 14,212 · cache read 13,800 · cache write 0 · output 412 tokens, as the route reported"),
     ).toBeTruthy();
     expect(screen.getByText("Today: 40,824 of 1,000,000 tokens")).toBeTruthy();
   });
@@ -422,16 +422,18 @@ describe("AskBox", () => {
         code: "model_refused",
         error: "The model declined to answer.",
         usage: { input: 500, cacheRead: 0, cacheWrite: 0, output: null },
+        today: { tokens: 12_900, limit: 1_000_000 },
       });
       streams[0]?.close();
     });
 
     await screen.findByText("The model declined to answer.", { selector: ".live-error-text" });
+    expect(screen.getByText("Today: 12,900 of 1,000,000 tokens")).toBeTruthy();
     expect(screen.queryByText("Text that must vanish")).toBeNull();
     expect(field.value).toBe("Refused prompt");
     expect(screen.getByRole("status").textContent).toBe("The model declined to answer.");
     expect(
-      screen.getByText("Input 500 · cache read 0 · cache write 0 · output not reported, as the API reported"),
+      screen.getByText("Input 500 · cache read 0 · cache write 0 · output not reported, as the route reported"),
     ).toBeTruthy();
     expect(setItem).not.toHaveBeenCalled();
     setItem.mockRestore();
@@ -677,7 +679,7 @@ describe("AskBox", () => {
 
     await screen.findByText("Only file sent.");
     expect(
-      screen.getByText("Sent this file only (3 of 21 hunks). The whole unit opens after your first mark, answer or skip."),
+      screen.getByText("Sent this file only (3 of 21 hunks). The whole unit is too large for one question."),
     ).toBeTruthy();
     expect(screen.getByText("The paths and line ranges of 18 more hunks were sent, not their code.")).toBeTruthy();
 

@@ -105,7 +105,8 @@ describe("UnitScreen", () => {
       "#7 · commit 0123456",
       "#8 · commit fedcba9",
     ]);
-    expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent).slice(0, 2)).toEqual([
+    expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent).slice(0, 3)).toEqual([
+      "No guide",
       "Rotate session keys",
       "Use the new keys",
     ]);

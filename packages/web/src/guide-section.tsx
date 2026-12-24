@@ -3,84 +3,241 @@ import {
   RAISED_LABEL,
   showBidi,
   type CiteView,
+  type GuideConceptView,
   type GuideStopView,
-  type GuideView,
   type LayerView,
 } from "@prg/core";
 import { useId, type ReactNode } from "react";
-import { samePart } from "./parts.js";
-import { PathText } from "./path-text.js";
-import { StopSection, type HunkSlots } from "./stop-section.js";
-
-export type ReadingOrder = "rules" | "model";
+import { CiteChip, type CiteTarget } from "./cite-chip.js";
+import { ConceptBlock } from "./concept-block.js";
+import {
+  guideHunks,
+  isShown,
+  partsOf,
+  sectionId,
+  sectionTextId,
+  type GuidePart,
+  type OpenGuide,
+  type OpenSections,
+  type ReadingOrder,
+} from "./guide-parts.js";
+import { LayerSummary } from "./layer-section.js";
+import { isFirstClick } from "./mark-buttons.js";
+import { MarkState } from "./mark-notes.js";
+import { hunkCountLabel } from "./marks.js";
+import { StopFiles, type HunkSlots } from "./stop-section.js";
+import { sectionPlace } from "./use-unit-screen.js";
 
 const ORDERS: readonly { order: ReadingOrder; label: string }[] = [
-  { order: "rules", label: "Order from the rules" },
   { order: "model", label: "Order from the model" },
+  { order: "rules", label: "Order from the rules" },
 ];
 
-const byModel = (text: string) => `${MODEL_LABEL}: ${text}`;
-
-const NOT_OPEN: Readonly<Record<Exclude<GuideView["state"], "open">, string>> = {
-  unreadable: "The stored guide cannot be read. Import it again.",
-  outdated: "This guide is outdated: the pull request has other commits now. Export again.",
-  closed: "A guide is stored. It opens after you mark or skip one hunk, or answer or skip one question, of this unit.",
-};
-
-interface GuideProps extends HunkSlots {
+interface SectionProps extends HunkSlots {
   readonly layers: readonly LayerView[];
-  readonly order: ReadingOrder;
-  readonly openStops: ReadonlySet<string>;
-  readonly onOrder: (order: ReadingOrder) => void;
-  readonly onToggle: (stopId: string) => void;
+  readonly sections: OpenSections;
+  readonly onToggle: (stop: GuideStopView) => void;
+  readonly onMarkSection: (part: GuidePart) => void;
+  readonly onShowLine: CiteTarget;
 }
 
-function Cite({ cite: { pr, path, side, line, text } }: { cite: CiteView }) {
+interface GuideProps extends SectionProps {
+  readonly guide: OpenGuide;
+  readonly order: ReadingOrder;
+  readonly onOrder: (order: ReadingOrder) => void;
+  readonly onToggleSupporting: () => void;
+  readonly onGoToConcept: (concept: GuideConceptView) => void;
+  readonly footer?: ReactNode;
+}
+
+function Cite({ cite, onShowLine }: { readonly cite: CiteView | null; readonly onShowLine: CiteTarget }) {
+  if (cite === null) return <span className="meta">No line cited</span>;
+  return <CiteChip cite={cite} onShowLine={onShowLine} />;
+}
+
+function GuideTop({
+  guide: { summary, raised, concepts, context, question },
+  onShowLine,
+  onGoToConcept,
+  heading,
+}: Pick<GuideProps, "guide" | "onShowLine" | "onGoToConcept"> & { readonly heading: string }) {
   return (
-    <>
-      <p className="place">
-        #{pr} <PathText path={path} />, {side} line {line}
+    <div className="guide-top" data-model-text="summary">
+      <div className="guide-head">
+        <h2 id={heading}>Guide</h2>
+        <span className="model-label">{MODEL_LABEL}</span>
+      </div>
+      {summary !== null && <p className="guide-summary">{showBidi(summary)}</p>}
+      {raised && (
+        <p className="guide-raised">
+          <span>{showBidi(`${raised.depth}, ${RAISED_LABEL}: ${raised.reason}`)}</span>{" "}
+          <Cite cite={raised.cite} onShowLine={onShowLine} />
+        </p>
+      )}
+      {concepts.length > 0 && (
+        <div className="guide-concepts">
+          <strong className="guide-word">Concepts</strong>
+          <ul aria-label="Concepts in this change">
+            {concepts.map((concept) => (
+              <li key={concept.id}>
+                <button type="button" className="btn btn-sm btn-quiet" onClick={() => onGoToConcept(concept)}>
+                  {showBidi(concept.name)}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p className="guide-question">
+        <strong className="guide-word">Keep in mind</strong> <span>{showBidi(question)}</span>
       </p>
-      <code className="cited">{showBidi(text)}</code>
-    </>
+      {context.length > 0 && (
+        <details className="guide-more">
+          <summary>Context ({context.length})</summary>
+          <ul className="context">
+            {context.map(({ text, cite }, index) => (
+              <li key={index}>
+                <span>{showBidi(text)}</span> <Cite cite={cite} onShowLine={onShowLine} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
   );
 }
 
-export function guideHunks({ hunks }: GuideStopView, layers: readonly LayerView[]) {
-  const present = layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
-  return hunks.flatMap((part) => present.filter((hunk) => samePart(hunk.part, part)));
+function GuideStop({
+  part,
+  layers,
+  sections,
+  onToggle,
+  onMarkSection,
+  onShowLine,
+  ...slots
+}: SectionProps & { readonly part: GuidePart }) {
+  const { number, stop, concepts } = part;
+  const heading = useId();
+  const content = useId();
+  const open = isShown(sections, stop);
+  const hunks = guideHunks(stop, layers);
+  const unitHunks = layers.flatMap((layer) => layer.stops.flatMap((each) => each.hunks));
+  const unmarked = hunks.filter(({ status }) => status === "open").length;
+  const prs = layers.map(({ ref }) => ref.number).filter((pr) => stop.hunks.some((each) => each.pr === pr));
+  const from = layers.length > 1 ? ` from ${prs.map((pr) => `#${pr}`).join(", ")}` : "";
+  const place = sectionPlace(stop.id);
+  return (
+    <section id={sectionId(stop.id)} className="guide-stop" aria-labelledby={heading} tabIndex={-1}>
+      <div className="guide-stop-head">
+        <h3 id={heading}>
+          <button
+            type="button"
+            className="stop-toggle"
+            aria-expanded={open}
+            aria-controls={content}
+            onClick={() => onToggle(stop)}
+          >
+            {showBidi(`${number}. ${stop.title}`)}
+          </button>
+        </h3>
+        <span className="meta">
+          {hunkCountLabel(hunks.length)}
+          {from}, {unmarked} with no mark
+        </span>
+        {open && !slots.locked && unmarked > 0 && (
+          <button
+            type="button"
+            className="btn btn-sm btn-quiet mark-section"
+            aria-disabled={slots.savingMark !== null || undefined}
+            onClick={(event) => {
+              if (isFirstClick(event)) onMarkSection(part);
+            }}
+          >
+            Mark section read, I can explain it
+          </button>
+        )}
+      </div>
+      <MarkState
+        saving={slots.savingMark === place}
+        error={slots.markErrors.get(place)}
+        onDismiss={() => slots.onDismissMarkError(place)}
+      />
+      <div id={content} hidden={!open}>
+        {open && (
+          <>
+            <div id={sectionTextId(stop.id)} className="guide-text" data-model-text="section">
+              <p>
+                <span className="guide-does">{showBidi(stop.reason)}</span>{" "}
+                <CiteChip cite={stop.cite} onShowLine={onShowLine} />
+              </p>
+              {stop.look !== null && (
+                <p className="guide-look">
+                  <strong className="guide-word">Look for</strong>
+                  <span>{showBidi(stop.look)}</span>
+                </p>
+              )}
+              <span className="model-label">{MODEL_LABEL}</span>
+            </div>
+            <StopFiles stop={{ id: stop.id, title: stop.title, hunks }} unitHunks={unitHunks} {...slots} />
+            {concepts.map((concept) => (
+              <ConceptBlock key={concept.id} concept={concept} onShowLine={onShowLine} />
+            ))}
+          </>
+        )}
+      </div>
+    </section>
+  );
 }
 
-function OpenGuide({
-  guide: { raised, context, question, stops },
-  layers,
+export function GuideSection({
+  guide,
   order,
-  openStops,
   onOrder,
-  onToggle,
-  ...slots
-}: GuideProps & { guide: Extract<GuideView, { state: "open" }> }) {
+  onToggleSupporting,
+  onGoToConcept,
+  footer,
+  ...props
+}: GuideProps) {
+  const heading = useId();
   const legend = useId();
-  const unitHunks = layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
-
+  const group = useId();
+  const parts = partsOf(guide);
+  const core = parts.filter(({ stop }) => stop.kind === "core");
+  const supporting = parts.filter(({ stop }) => stop.kind === "supporting");
   return (
-    <>
-      {raised && (
+    <section aria-labelledby={heading} className="guide">
+      <GuideTop heading={heading} guide={guide} onShowLine={props.onShowLine} onGoToConcept={onGoToConcept} />
+      {order === "model" && (
         <>
-          <p className="model">{byModel(`${raised.depth}, ${RAISED_LABEL}: ${showBidi(raised.reason)}`)}</p>
-          <Cite cite={raised.cite} />
+          {core.map((part) => (
+            <GuideStop key={part.stop.id} part={part} {...props} />
+          ))}
+          {supporting.length > 0 && (
+            <div className="guide-supporting">
+              <button
+                type="button"
+                className="stop-toggle"
+                aria-expanded={props.sections.supporting}
+                aria-controls={group}
+                onClick={onToggleSupporting}
+              >
+                Supporting changes ({supporting.length} {supporting.length === 1 ? "section" : "sections"})
+              </button>
+              <div id={group} hidden={!props.sections.supporting}>
+                {props.sections.supporting &&
+                  supporting.map((part) => <GuideStop key={part.stop.id} part={part} {...props} />)}
+              </div>
+            </div>
+          )}
+          <details className="guide-more">
+            <summary>What the rules found, and what they did not check</summary>
+            {props.layers.map((layer) => (
+              <LayerSummary key={layer.ref.number} layer={layer} showTitle={props.layers.length > 1} />
+            ))}
+          </details>
         </>
       )}
-      <ul className="context">
-        {context.map(({ text, cite }, index) => (
-          <li key={index}>
-            <p className="model">{byModel(showBidi(text))}</p>
-            {cite ? <Cite cite={cite} /> : <p className="place">No line cited</p>}
-          </li>
-        ))}
-      </ul>
-      <p className="model">{byModel(showBidi(question))}</p>
-      <fieldset className="radio-group" role="radiogroup" aria-labelledby={legend}>
+      <fieldset className="radio-group guide-order" role="radiogroup" aria-labelledby={legend}>
         <legend id={legend}>Reading order</legend>
         {ORDERS.map((each) => (
           <label key={each.order} className="radio-opt">
@@ -89,42 +246,6 @@ function OpenGuide({
           </label>
         ))}
       </fieldset>
-      {order === "model" &&
-        stops.map((stop) => {
-          const shown = { id: stop.id, title: byModel(stop.title), hunks: guideHunks(stop, layers) };
-          const prs = layers.map((layer) => layer.ref.number).filter((pr) => stop.hunks.some((part) => part.pr === pr));
-          return (
-            <div key={stop.id} className="guide-stop">
-              <p className="model">{byModel(showBidi(stop.reason))}</p>
-              <Cite cite={stop.cite} />
-              <p className="meta">Hunks from {prs.map((pr) => `#${pr}`).join(", ")}</p>
-              <StopSection
-                stop={shown}
-                unitHunks={unitHunks}
-                open={openStops.has(stop.id)}
-                onToggle={() => onToggle(stop.id)}
-                {...slots}
-              />
-            </div>
-          );
-        })}
-    </>
-  );
-}
-
-export function GuideSection({
-  guide,
-  footer,
-  ...props
-}: GuideProps & { guide: GuideView; footer?: ReactNode | undefined }) {
-  const heading = useId();
-  return (
-    <section aria-labelledby={heading} className="guide">
-      <div className="guide-head">
-        <h2 id={heading}>Guide</h2>
-        {guide.state === "open" && <span className="model-label">{MODEL_LABEL}</span>}
-      </div>
-      {guide.state === "open" ? <OpenGuide guide={guide} {...props} /> : <p>{NOT_OPEN[guide.state]}</p>}
       {footer}
     </section>
   );

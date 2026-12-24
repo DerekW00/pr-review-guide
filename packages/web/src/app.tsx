@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { Api } from "./api.js";
 import { DraftScope, DraftsProvider } from "./drafts.js";
+import { GuideRunsProvider } from "./generate-guide.js";
 import { KEYS } from "./keys.js";
 import type { LiveApi } from "./live-stream.js";
 import { isStudy, readHash, STUDY_HASH } from "./location.js";
@@ -323,6 +324,7 @@ export function App({
       <ShellContext value={true}>
         <AnnounceContext value={announce}>
           <LiveSessionProvider onAnnounce={announce}>
+            <GuideRunsProvider>
             <WrapContext value={wrapLines}>
             <div className={`app-shell${wrapLines ? " is-wrap-lines" : ""}`}>
             <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
@@ -409,6 +411,7 @@ export function App({
             {keysOpen && <KeysDialog onClose={closeKeys} />}
           </div>
           </WrapContext>
+          </GuideRunsProvider>
           </LiveSessionProvider>
         </AnnounceContext>
       </ShellContext>

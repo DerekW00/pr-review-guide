@@ -21,7 +21,7 @@ import {
   type FakeApi,
   type Reply,
 } from "./fake-api.fixtures.js";
-import { apiSource, createModelClient, modelHost, type ApiSource, type ModelEvent, type ModelRequest } from "./model-client.js";
+import { liveSource, createModelClient, modelHost, type LiveSource, type ModelEvent, type ModelRequest } from "./model-client.js";
 import { ModelFailure } from "./model-failure.js";
 import { readSettings, type Settings } from "./settings.js";
 
@@ -54,7 +54,7 @@ function request(extra: Partial<ModelRequest> = {}): ModelRequest {
   return {
     kind: "ask",
     system: "You answer.",
-    source: apiSource(base, ref, "DIFF", configDir),
+    source: liveSource(base, ref, "DIFF", configDir),
     turns: [{ role: "user", text: "What does it do?" }],
     effort: "low",
     maxTokens: 8000,
@@ -84,7 +84,7 @@ function last(events: readonly ModelEvent[]) {
   return found;
 }
 
-describe("apiSource", () => {
+describe("liveSource", () => {
   it.each([
     {},
     { "octo/gears": "api" },
@@ -93,19 +93,19 @@ describe("apiSource", () => {
     { "octo/widgets": "api", "Octo/Widgets": "agent" },
     { "octo/widgets": "api", "Octo/Widgets": "off" },
   ] as const)("refuses the route %j", (modelRoute) => {
-    expect(() => apiSource({ ...base, modelRoute }, ref, "DIFF", configDir)).toThrow(UserError);
+    expect(() => liveSource({ ...base, modelRoute }, ref, "DIFF", configDir)).toThrow(UserError);
   });
 
   it("takes the route api without case", () => {
-    const source = apiSource({ ...base, modelRoute: { "OCTO/Widgets": "api" } }, ref, "DIFF", configDir);
+    const source = liveSource({ ...base, modelRoute: { "OCTO/Widgets": "api" } }, ref, "DIFF", configDir);
     expect(source).toMatchObject({ ref, text: "DIFF" });
   });
 });
 
-describe("an ApiSource", () => {
+describe("a LiveSource", () => {
   it("cannot be copied with another text", () => {
     const copy = { ...request().source, text: "OTHER" };
-    const accepted: typeof copy extends ApiSource ? true : false = false;
+    const accepted: typeof copy extends LiveSource ? true : false = false;
     expect(accepted).toBe(false);
   });
 

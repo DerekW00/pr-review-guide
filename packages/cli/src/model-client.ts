@@ -4,7 +4,7 @@ import type { Effort, ModelErrorCode, PrRef, TokenUsage } from "@prg/core";
 import type { z } from "zod";
 import { UserError } from "./errors.js";
 import { ModelFailure } from "./model-failure.js";
-import { ApiRouteOff, apiSettings, modelRouteFor, type Settings } from "./settings.js";
+import { liveRouteFor, LiveRouteOff, liveSettings, type LiveRoute, type Settings } from "./settings.js";
 
 type Message = Anthropic.Beta.BetaMessage;
 type MessageParam = Anthropic.Beta.BetaMessageParam;
@@ -44,6 +44,7 @@ class Source {
 
   constructor(
     readonly ref: PrRef,
+    readonly route: LiveRoute,
     text: string,
   ) {
     this.#text = text;
@@ -53,7 +54,7 @@ class Source {
     return this.#text;
   }
 }
-export type ApiSource = Source;
+export type LiveSource = Source;
 
 class Replay {
   readonly #ref: PrRef;
@@ -73,6 +74,14 @@ class Replay {
   }
 }
 export type ModelReplay = Replay;
+
+export function textReplay(ref: PrRef, text: string): ModelReplay {
+  return new Replay(ref, [{ type: "text", text, citations: null }]);
+}
+
+export function replayText({ blocks }: ModelReplay): string {
+  return blocks.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("");
+}
 
 export type ModelTurn =
   | { readonly role: "user"; readonly text: string }
@@ -96,7 +105,7 @@ export type ModelEvent =
 export interface ModelRequest {
   readonly kind: "ask" | "guide";
   readonly system: string;
-  readonly source: ApiSource;
+  readonly source: LiveSource;
   readonly turns: readonly ModelTurn[];
   readonly effort: Effort;
   readonly maxTokens: number;
@@ -107,9 +116,10 @@ export interface ModelClient {
   call(request: ModelRequest, signal: AbortSignal): AsyncIterable<ModelEvent>;
 }
 
-export function apiSource(settings: Settings, ref: PrRef, text: string, configDir: string): ApiSource {
-  if (modelRouteFor(settings, ref) !== "api") throw new ApiRouteOff(configDir, ref);
-  return new Source(ref, text);
+export function liveSource(settings: Settings, ref: PrRef, text: string, configDir: string): LiveSource {
+  const route = liveRouteFor(settings, ref);
+  if (route === null) throw new LiveRouteOff(configDir, ref);
+  return new Source(ref, route, text);
 }
 
 function textBlock(text: string) {
@@ -226,7 +236,7 @@ export function createModelClient(
 ): ModelClient {
   async function* call(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
     if (signal.aborted) return;
-    const { model } = await apiSettings(configDir, request.source.ref);
+    const { model } = await liveSettings(configDir, request.source.ref, "api");
     const body: Parameters<Anthropic["beta"]["messages"]["stream"]>[0] = {
       model: model.id,
       max_tokens: request.maxTokens,

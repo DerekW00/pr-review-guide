@@ -33,15 +33,19 @@ describe("skills/prg-guide/SKILL.md", () => {
   it("shows one example guide that the wording filter accepts", () => {
     const [example, ...others] = examples();
     expect(others).toEqual([]);
-    const { stops, context, question, raiseDepth } = Guide.parse(example);
+    const { summary, stops, concepts, context, question, raiseDepth } = Guide.parse(example);
     expect(raiseDepth).toBeDefined();
     expect(context.map((each) => each.cite)).toContain(null);
+    expect(concepts).toHaveLength(1);
     const texts = [
-      ...stops.flatMap((stop) => [stop.title, stop.reason]),
+      summary ?? "",
+      ...stops.flatMap((stop) => [stop.title, stop.reason, stop.look ?? ""]),
+      ...(concepts ?? []).flatMap(({ name, explains, here, question, points }) => [name, explains, here.text, question, ...points]),
       ...context.map((each) => each.text),
       question,
       raiseDepth?.reason ?? "",
     ];
+    expect(texts).not.toContain("");
     expect(texts.flatMap(wordingProblems)).toEqual([]);
   });
 });

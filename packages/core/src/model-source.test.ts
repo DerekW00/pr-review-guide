@@ -9,7 +9,7 @@ const KEY = "3f9a".repeat(8);
 const source = modelSource();
 const [anchor] = source.hunks;
 const part = { pr: anchor!.pr, ...hunkKey(anchor!.hunk) };
-const context = askContext(source, part, "hunk", true, 1_000_000)!;
+const context = askContext(source, part, "hunk", 1_000_000)!;
 
 function documentIn(rendered: string) {
   return JSON.parse(rendered.split("\n").slice(1, -1).join("\n"));
@@ -78,7 +78,7 @@ describe("renderModelSource", () => {
     const binary = { ...source.hits[0]!, path: "src/b.bin", side: "file" as const };
     const withBinary = { ...source, hits: [...source.hits, binary] };
     const pathsAt = (scope: "file" | "unit") => {
-      const chosen = askContext(withBinary, part, scope, true, 1_000_000)!;
+      const chosen = askContext(withBinary, part, scope, 1_000_000)!;
       return documentIn(renderModelSource(withBinary, chosen, KEY)).hits.map(({ path }: { path: string }) => path);
     };
     expect(pathsAt("unit")).toEqual(["src/a.ts", "src/c.ts", "src/b.bin"]);

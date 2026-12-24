@@ -1,28 +1,12 @@
 import { hunkLines } from "./guide-source.js";
-import type { GuideOrigin, StoredCite, StoredGuide, StoredGuideRead } from "./guide.js";
-import { partStatus, reviewEvents, type PartKey, type RecordEvent } from "./record.js";
-import { DEPTHS, maxDepth, type Depth } from "./types.js";
+import type { GuideOrigin, StopKind, StoredCite, StoredGuide, StoredGuideRead } from "./guide.js";
+import type { PartKey } from "./record.js";
+import { DEPTHS, type Depth } from "./types.js";
 import type { HunkView, UnitView } from "./views.js";
 
 export const MODEL_LABEL = "Written by a model";
 export const RAISED_LABEL = "raised by a model";
-
-export function modelTextOpen({
-  depth,
-  ruleDepth,
-  events,
-  parts,
-}: {
-  depth: Depth;
-  ruleDepth: Depth;
-  events: readonly RecordEvent[];
-  parts: readonly PartKey[];
-}): boolean {
-  const deepest = maxDepth(depth, ruleDepth);
-  if (deepest === "Skim" || deepest === "Standard") return true;
-  const prompted = reviewEvents(events).some(({ type }) => type === "prompt_answered" || type === "prompt_skipped");
-  return prompted || parts.some((part) => partStatus(events, part) !== "open");
-}
+export const CONCEPT_LABEL = "General, not a fact about this repository";
 
 export interface CiteView {
   readonly pr: number;
@@ -35,18 +19,31 @@ export interface CiteView {
 export interface GuideStopView {
   readonly id: string;
   readonly title: string;
+  readonly kind: StopKind;
   readonly reason: string;
+  readonly look: string | null;
   readonly cite: CiteView;
   readonly hunks: readonly PartKey[];
+}
+
+export interface GuideConceptView {
+  readonly id: string;
+  readonly name: string;
+  readonly explains: string;
+  readonly here: { readonly text: string; readonly cite: CiteView };
+  readonly question: string;
+  readonly points: readonly string[];
+  readonly stopId: string;
 }
 
 export type GuideView =
   | { readonly state: "unreadable" }
   | { readonly state: "outdated" }
-  | { readonly state: "closed" }
   | {
       readonly state: "open";
+      readonly summary: string | null;
       readonly stops: readonly GuideStopView[];
+      readonly concepts: readonly GuideConceptView[];
       readonly context: readonly { readonly text: string; readonly cite: CiteView | null }[];
       readonly question: string;
       readonly raised: { readonly depth: Depth; readonly reason: string; readonly cite: CiteView } | null;
@@ -77,9 +74,10 @@ function citeView(hunks: ReadonlyMap<string, HunkView>, { part, line }: StoredCi
   return { pr: part.pr, path: part.path, side: found.side, line: found.fileLine, text: found.text };
 }
 
-function citesOf({ stops, context, raiseDepth }: StoredGuide): StoredCite[] {
+function citesOf({ stops, concepts = [], context, raiseDepth }: StoredGuide): StoredCite[] {
   return [
     ...stops.map((stop) => stop.cite),
+    ...concepts.map(({ here }) => here.cite),
     ...context.flatMap((each) => each.cite ?? []),
     ...(raiseDepth ? [raiseDepth.cite] : []),
   ];
@@ -94,14 +92,25 @@ function openGuide(view: UnitView, hunks: ReadonlyMap<string, HunkView>, stored:
   const cited = (cite: StoredCite) => citeView(hunks, cite)!;
   const { raiseDepth } = stored;
   const higher = raiseDepth && DEPTHS.indexOf(raiseDepth.depth) > DEPTHS.indexOf(view.ruleDepth);
+  const stops = stored.stops.map(({ title, kind = "core", reason, look = null, cite, hunks: parts }, index) => ({
+    id: `g${index + 1}`,
+    title,
+    kind,
+    reason,
+    look,
+    cite: cited(cite),
+    hunks: parts,
+  }));
+  const stopIds = new Map(stops.flatMap(({ id, hunks: parts }) => parts.map((part) => [keyText(part), id] as const)));
   return {
     state: "open",
-    stops: stored.stops.map(({ title, reason, cite, hunks: parts }, index) => ({
-      id: `g${index + 1}`,
-      title,
-      reason,
-      cite: cited(cite),
-      hunks: parts,
+    summary: stored.summary ?? null,
+    stops,
+    concepts: (stored.concepts ?? []).map(({ here, ...concept }, index) => ({
+      id: `c${index + 1}`,
+      ...concept,
+      here: { text: here.text, cite: cited(here.cite) },
+      stopId: stopIds.get(keyText(here.cite.part))!,
     })),
     context: stored.context.map(({ text, cite }) => ({ text, cite: cite && cited(cite) })),
     question: stored.question,
@@ -110,16 +119,12 @@ function openGuide(view: UnitView, hunks: ReadonlyMap<string, HunkView>, stored:
   };
 }
 
-function guideView(view: UnitView, stored: StoredGuide | "unreadable", events: readonly RecordEvent[]): GuideView {
+function guideView(view: UnitView, stored: StoredGuide | "unreadable"): GuideView {
   if (stored === "unreadable") return { state: "unreadable" };
   const present = view.layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
-  const guide = openGuide(view, new Map(present.map((hunk) => [keyText(hunk.part), hunk])), stored);
-  if (!guide) return { state: "outdated" };
-  const { depth, ruleDepth } = view;
-  const open = modelTextOpen({ depth, ruleDepth, events, parts: present.map((hunk) => hunk.part) });
-  return open ? guide : { state: "closed" };
+  return openGuide(view, new Map(present.map((hunk) => [keyText(hunk.part), hunk])), stored) ?? { state: "outdated" };
 }
 
-export function withGuide(view: UnitView, stored: StoredGuideRead, events: readonly RecordEvent[]): UnitView {
-  return stored === null ? view : { ...view, guide: guideView(view, stored, events) };
+export function withGuide(view: UnitView, stored: StoredGuideRead): UnitView {
+  return stored === null ? view : { ...view, guide: guideView(view, stored) };
 }

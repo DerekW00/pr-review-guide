@@ -25,25 +25,21 @@ async function askOnce(scope?: "This file") {
 
 describe("the line about what was sent", () => {
   const sent = (scope: "hunk" | "file" | "unit") => ({ scope, hunks: 1, listedOnly: 2 });
-  const MARK_RULE = /opens after your first mark, answer or skip/;
 
   it.each([
-    ["file", "hunk", false, "This file is too large for one question."],
-    ["unit", "hunk", false, "The whole unit is too large for one question."],
-    ["unit", "file", true, "The whole unit is too large for one question."],
-  ] as const)("says that %s was narrowed to %s by size", (requested, scope, unitTooLarge, words) => {
-    const line = formatSentLine(sent(scope), requested, unitTooLarge);
-    expect(line).toContain(words);
-    expect(line).not.toMatch(MARK_RULE);
+    ["file", "hunk", "This file is too large for one question."],
+    ["unit", "hunk", "The whole unit is too large for one question."],
+    ["unit", "file", "The whole unit is too large for one question."],
+  ] as const)("says that %s was narrowed to %s by size", (requested, scope, words) => {
+    expect(formatSentLine(sent(scope), requested)).toContain(words);
   });
 
-  it("names the first-mark rule when size is not the reason", () => {
-    expect(formatSentLine(sent("file"), "unit", false)).toMatch(MARK_RULE);
-    expect(formatSentLine(sent("file"), "unit", false)).not.toContain("too large");
+  it("says nothing about size when all of it was sent", () => {
+    expect(formatSentLine(sent("file"), "file")).not.toContain("too large");
   });
 
-  it("takes the size from the unit on the page", async () => {
-    const page = await openApp({ ...live, model: { ...MODEL, chars: MODEL.maxContextChars + 1 } });
+  it("says it on the page when less was sent than the reader chose", async () => {
+    const page = await openApp(live);
     await page.user.keyboard("a");
     await page.user.click(screen.getByRole("radio", { name: "The whole unit" }));
     await page.user.type(screen.getByRole("textbox", { name: "Your question" }), "Why?{Enter}");

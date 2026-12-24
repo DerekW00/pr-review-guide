@@ -570,9 +570,13 @@ describe("remaining must.md behaviours", () => {
   it("keeps unit counts from the whole unit in model order even when the guide omits hunks", async () => {
     const partialGuide: GuideView = {
       state: "open",
+      summary: null,
+      concepts: [],
       stops: [
         {
           id: "g1",
+          kind: "core",
+          look: null,
           title: "Only one",
           reason: "Focus here",
           cite: { pr: 7, path: "src/session.ts", side: "new", line: 12, text: "+const ttl = 30;" },

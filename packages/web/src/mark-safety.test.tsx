@@ -108,11 +108,30 @@ describe("the guard of a mark", () => {
   });
 });
 
+function clock() {
+  const time = { at: 10_000 };
+  return { time, now: () => time.at };
+}
+
+describe("after a key brought the hunk into view", () => {
+  it("refuses a second press for a moment and takes it after that", async () => {
+    const { time, now } = clock();
+    const page = await openApp(live, { now });
+    vi.stubGlobal("innerHeight", 900);
+    setRect(regionOf(session), 2000, 2300);
+    await page.user.keyboard("1");
+    setRect(regionOf(session), 100, 400);
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    time.at += SETTLE_MS - 1;
+    await page.user.keyboard("1");
+    expect(page.marks()).toEqual([]);
+    time.at += 1;
+    await page.user.keyboard("1");
+    expect(page.marks()).toHaveLength(1);
+  });
+});
+
 describe("after the page moved to the next hunk by itself", () => {
-  function clock() {
-    const time = { at: 10_000 };
-    return { time, now: () => time.at };
-  }
 
   it("refuses a second press for a moment, says why, and takes it after that", async () => {
     const { time, now } = clock();

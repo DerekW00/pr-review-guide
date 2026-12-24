@@ -54,9 +54,11 @@ export interface LiveWorld {
   unit(ref?: string): Promise<UnitView>;
   act(action: UnitAction, ref?: string): Promise<UnitView>;
   cards(action: object, ref?: string): Promise<UnitView>;
-  post(path: "ask" | "guide", body: object, signal?: AbortSignal): Promise<Response>;
+  post(path: "ask" | "guide" | "guide/stop", body: object, signal?: AbortSignal): Promise<Response>;
   ask(part: PartKey, asked?: Asked): Promise<Answered>;
   guide(regenerate?: boolean, ref?: string): Promise<Answered<GuideFrame>>;
+  opened(ref?: string): Promise<Answered<GuideFrame>>;
+  stopGuide(ref?: string): Promise<void>;
   events(): RecordEvent[];
   kept(): string;
   close(): Promise<void>;
@@ -82,8 +84,8 @@ export function writtenGuide(): Guide {
   return Guide.parse(JSON.parse(readFileSync(new URL(`guides/${STORED}`, fixtures), "utf8")));
 }
 
-export function wireOf({ stops, context, question, raiseDepth }: Guide): string {
-  return JSON.stringify({ stops, context, question, raiseDepth: raiseDepth ?? null });
+export function wireOf({ unit: _unit, commits: _commits, raiseDepth, ...written }: Guide): string {
+  return JSON.stringify({ ...written, raiseDepth: raiseDepth ?? null });
 }
 
 export function refOf(text: string): PrRef {
@@ -162,6 +164,12 @@ export async function startWorld(): Promise<LiveWorld> {
     ask: async (part, { ref = DEEP, thread = null, scope = "hunk", question = "What does it do?" } = {}) =>
       readAnswer(await send("/api/model/ask", { ref, thread, part, scope, question })),
     guide: async (regenerate = false, ref = DEEP) => readAnswer(await send("/api/model/guide", { ref, regenerate })),
+    opened: async (ref = DEEP) =>
+      readAnswer(await send("/api/model/guide", { ref, regenerate: false, automatic: true })),
+    async stopGuide(ref = DEEP) {
+      const { status } = await send("/api/model/guide/stop", { ref });
+      if (status !== 200) throw new Error(`the stop was answered with ${status}`);
+    },
     events() {
       if (!existsSync(records)) return [];
       return readdirSync(records)

@@ -5,6 +5,7 @@ import {
   AskRequest,
   CardAction,
   LiveGuideRequest,
+  StopGuideRequest,
   StudyAction,
   UnitAction,
   type AskFrame,
@@ -50,6 +51,8 @@ export interface RunningServer {
 export interface ModelDesk {
   ask(ref: PrRef, request: AskRequest, signal: AbortSignal): AsyncIterable<AskFrame>;
   guide(ref: PrRef, request: LiveGuideRequest, signal: AbortSignal): AsyncIterable<GuideFrame>;
+  stopGuide(ref: PrRef): void;
+  close(): void;
 }
 
 interface Answer {
@@ -208,6 +211,15 @@ const ROUTES: Readonly<Record<string, Route>> = {
       return { frames: desk.guide(refFrom(asked.ref), asked, signal) };
     },
   },
+  "/api/model/guide/stop": {
+    method: "POST",
+    answer: async (_workbench, _query, request, { model }) => {
+      const desk = deskOf(model);
+      const { ref } = await readJson(request, StopGuideRequest);
+      desk.stopGuide(refFrom(ref));
+      return json({});
+    },
+  },
 };
 
 function holdsToken(request: IncomingMessage, token: Buffer): boolean {
@@ -339,6 +351,7 @@ export async function startServer(
     token,
     close: () =>
       new Promise((resolve, reject) => {
+        model?.close();
         server.close((error) => (error ? reject(error) : resolve()));
         server.closeAllConnections();
       }),

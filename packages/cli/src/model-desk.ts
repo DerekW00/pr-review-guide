@@ -41,5 +41,5 @@ export function createModelDesk(options: ModelDeskOptions): ModelDesk {
     blockKey: ({ unit, commits }) =>
       createHmac("sha256", secret).update(JSON.stringify([unit, commits])).digest("hex").slice(0, MODEL_KEY_LENGTH),
   };
-  return { ask: oneAtATime(createLiveAsk(parts)), guide: oneAtATime(createLiveGuide(parts)) };
+  return { ask: oneAtATime(createLiveAsk(parts)), ...createLiveGuide(parts) };
 }

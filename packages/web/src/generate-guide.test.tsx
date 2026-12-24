@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AskBox } from "./ask-box.js";
 import { DraftsProvider } from "./drafts.js";
-import { GenerateGuide } from "./generate-guide.js";
+import { GuideWriterPanel, useGuideWriter, type GuideWriterOptions } from "./generate-guide.js";
 import { createLiveApi } from "./live-stream.js";
 
 const UNIT_REF = "octo/widgets#7";
@@ -18,6 +18,13 @@ const MODEL: ModelView = {
   maxContextChars: 240_000,
   today: { tokens: 12_400, limit: 1_000_000 },
 };
+
+type PanelOptions = Omit<GuideWriterOptions, "run" | "auto" | "model"> & { readonly model: ModelView };
+
+function GenerateGuide(options: PanelOptions) {
+  const writer = useGuideWriter({ ...options, run: options.unitRef, auto: false });
+  return <GuideWriterPanel writer={writer} model={options.model} hasGuide={options.hasGuide} />;
+}
 
 interface StreamControl {
   push(frame: GuideFrame): void;
@@ -78,7 +85,7 @@ describe("GenerateGuide", () => {
       streams[0]?.close();
     });
     await waitFor(() => expect(onDone).toHaveBeenCalledTimes(1));
-    expect(screen.getByText("Used the stored guide (no API call).")).toBeTruthy();
+    expect(screen.getByText("Used the stored guide (no model call).")).toBeTruthy();
 
     rerender(
       <GenerateGuide
@@ -146,7 +153,7 @@ describe("GenerateGuide", () => {
     expect(status.textContent).toBe("Reading guide ready.");
     expect(screen.getByText(`${MODEL_LABEL} (claude-opus-5-6)`)).toBeTruthy();
     expect(
-      screen.getByText("Input 20,000 · cache read 0 · cache write 19,000 · output 1,500 tokens, as the API reported"),
+      screen.getByText("Input 20,000 · cache read 0 · cache write 19,000 · output 1,500 tokens, as the route reported"),
     ).toBeTruthy();
     expect(screen.getByText("Today: 52,900 of 1,000,000 tokens")).toBeTruthy();
   });
@@ -202,7 +209,7 @@ describe("GenerateGuide", () => {
     expect(screen.getByText("stop 1: hunk h3 is missing")).toBeTruthy();
     expect(screen.getByText("context 2: holds a verdict word")).toBeTruthy();
     expect(
-      screen.getByText("Input 20,000 · cache read 0 · cache write 0 · output 1,200 tokens, as the API reported"),
+      screen.getByText("Input 20,000 · cache read 0 · cache write 0 · output 1,200 tokens, as the route reported"),
     ).toBeTruthy();
     expect(screen.getByRole("status").textContent).toBe("The guide did not pass the check. Nothing was stored.");
     expect(onDone).not.toHaveBeenCalled();
