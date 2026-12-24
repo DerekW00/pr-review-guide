@@ -286,4 +286,109 @@ The private adapter can start after step 0, in its own place outside the repo. T
 
 ## B. Writers
 
-(Completed after the command-line probe. See the section below when present.)
+### What the owner sees
+
+On the unit page, in the panel that starts a guide and beside the question box, one line: **Writer: Claude · plan sign-in · opus** with a "Change" button. "Change" opens three choices:
+
+1. **Provider:** Claude, Codex, Antigravity. Each says where the code goes (Anthropic, OpenAI, Google).
+2. **Access:** "Plan sign-in" (the provider's own command line, with the sign-in the owner already has) or "API key" (a key from the environment that prg was started with). Each says if it is ready, and if not, the one step that makes it ready ("Run `codex login` in a terminal", "Start prg with `CODEX_API_KEY` set"). prg never shows, reads into the page or stores a key.
+3. **Model:** the list the provider's command line reports, plus "default of the provider". No model id is fixed in prg's code.
+
+The first time a repository changes to another provider, the page asks once: "The changed code of `owner/repo` will go to OpenAI through your Codex sign-in. Check your employer's rules." with "Use Codex" and "Cancel".
+
+A provider whose command line keeps a tool that prg cannot remove says so in the list: "Codex keeps one tool that prg cannot remove. In prg's tests it cannot read files or run commands."
+
+The choice is for one repository. It applies to the next guide and the next question. A stored guide stays and still names its writer.
+
+The page can change the writer only for a repository that the settings file already allows live model calls for (`modelRoute` `cli` or `api`). `off` and `agent` stay a decision made in the settings file; the page says which line to add.
+
+### Types (core)
+
+```ts
+export const PROVIDERS = ["claude", "codex", "antigravity"] as const;
+export type Provider = (typeof PROVIDERS)[number];
+export const ACCESSES = ["plan", "key"] as const;
+export type Access = (typeof ACCESSES)[number];
+
+export const WriterChoice = z.strictObject({
+  provider: z.enum(PROVIDERS),
+  access: z.enum(ACCESSES),
+  model: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/).nullable(),
+});
+export type WriterChoice = z.infer<typeof WriterChoice>;
+
+export interface AccessView { readonly access: Access; readonly ready: boolean; readonly how: string | null }
+export interface ProviderView {
+  readonly provider: Provider;
+  readonly name: string;          // "Claude"
+  readonly goesTo: string;        // "Anthropic"
+  readonly accesses: readonly AccessView[];
+  readonly models: readonly string[];
+  readonly keptTool: string | null;
+}
+export interface WritersView {
+  readonly choice: WriterChoice;
+  readonly canChange: boolean;    // false when the settings file has the route off or agent
+  readonly providers: readonly ProviderView[];
+}
+export const WriterRequest = z.strictObject({ ref: z.string(), choice: WriterChoice, confirmed: z.boolean() });
+```
+
+Guarantee: a `WriterChoice` is the only thing that selects a client, so a call cannot go to a provider that the choice does not name. Limit: it does not prove the sign-in behind that provider is the plan and not a key; each client checks that itself (below).
+
+### Where the choice lives
+
+- `settings.json` keeps `modelRoute`. `cli` means Claude with plan sign-in, `api` means Claude with an API key, as today. These are the defaults when the page has made no choice. `model.id` loses its `claude-` rule and is the default model for Claude only.
+- The page's choices go to a new file `writers.json` in the config folder, mode 0600, one entry for each repository (lower case), written whole through a temporary file and a rename. prg never rewrites `settings.json`.
+- `GET /api/writers?ref=…` returns `WritersView`. `POST /api/writers` takes `WriterRequest`; 409 when `canChange` is false, when the access is not ready, or when the provider is new for the repository and `confirmed` is false.
+
+### Clients
+
+One `ModelClient` (the existing interface) for each provider and access. The guide check, the one retry, the question thread and the "one guide for one set of commits" rule do not change.
+
+| Choice | How the call is made |
+| --- | --- |
+| Claude, plan | The existing command-line client. The child environment loses `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_PROFILE`, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `CLAUDE_CODE_USE_FOUNDRY`. The first event must report that no key is in use; if it reports a key or a Console sign-in, the call is stopped and the page says the plan sign-in is not the one in use. |
+| Claude, key | The existing SDK client. |
+| Codex, plan | `codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config --ignore-rules -s read-only`, approvals never, web search off, project documents off, every tool feature disabled, a model catalog file that sets every model to no shell and no tools, the system text as a model instructions file, `-m <model>`, the effort as `model_reasoning_effort`, `--output-schema` for the guide, the prompt on stdin. `CODEX_HOME` is a folder that prg owns and that holds only a link to the owner's sign-in file, so no global instruction file is read. `CODEX_API_KEY` and `CODEX_ACCESS_TOKEN` are removed from the child environment. `forced_login_method` is never passed: it can delete the saved sign-in. |
+| Codex, key | The same, with `CODEX_API_KEY` in the child environment, taken from `CODEX_API_KEY` or `OPENAI_API_KEY` of prg's own environment. |
+| Antigravity, plan | `agy --input-format stream-json --output-format stream-json --agent <name> --disable-slash-commands --no-server --model <model> --print-timeout <t>`, in an empty working folder that holds one agent file (no default parts, no tools, or only `finish` when a schema is wanted; the file body is the system text), with a private settings folder that holds only links to the sign-in files, so no MCP server, hook or instruction file starts. The answer is read from `structured_output` when a schema is used. |
+| Antigravity, key | The same, with the provider setting for one run and `GEMINI_API_KEY` in the child environment. |
+
+Every command-line client: no shell, an empty temporary working folder, the prompt only on stdin with `@` escaped, the whole process group killed on stop, on timeout and when prg ends, and a hard time limit. Text streams when the provider streams (Claude, Antigravity); Codex gives the answer whole.
+
+Each client maps the provider's failures to the existing error codes (not installed, not signed in, key refused, unknown model, rate or plan limit, network). The page never shows the provider's raw status text.
+
+**Ready or not** is found without a model call: `claude auth status`, `codex login status`, `agy login --status` (exit code only), and the presence of the key variable in prg's environment. Results are kept for one minute.
+
+**Models** come from `codex debug models` and `agy models`. For Claude the list is the aliases the command line accepts plus the id in the settings file. The lists are kept for ten minutes.
+
+**Effort:** the settings keep `guideEffort` and `askEffort`. Each client maps them to what its model accepts, lowering to the nearest level it supports.
+
+### Tools: what is true for each provider
+
+| Provider | Tools left | Proof kept in the tests |
+| --- | --- | --- |
+| Claude | None (one output tool when a schema is used) | Existing |
+| Codex | One (`request_user_input`), which fails in this mode | A test starts the client with a fake `codex` and asserts every flag; a second test runs the real command line, when it is installed, against a local fake model server that asks for a shell call and a file read, and asserts both are refused and that a canary file's content is not in the request |
+| Antigravity | One (`manage_task`), with nothing to manage | The same two tests with `agy` |
+
+The second kind of test also sends a prompt that holds `@/path/to/canary` and asserts that the canary's content does not reach the request. If that test fails for a provider, that provider is not offered.
+
+### C. No token numbers
+
+The page no longer shows: tokens of a guide or an answer, "Today: n of m tokens", characters sent, characters written. The line before sending keeps what is sent and to whom: "Goes to OpenAI through your Codex sign-in: 9 hunks · gpt-… (medium)".
+
+`model.dailyTokens` stays as a guard for API-key access only, where each token is paid. It is not shown. When it stops a call, the error says so and names the setting. Plan access has no token guard; the provider's own limit applies and its message is shown as "the plan limit of the provider is reached".
+
+### What can go wrong, and what stops it
+
+| Failure | Guard |
+| --- | --- |
+| A "plan" call is billed to a key or a Console organisation | Key and profile variables removed from the child; Claude's first event is checked; Codex key variables removed; never `forced_login_method` |
+| Text in a pull request makes a writer read files or run commands | Tools off by flags, owned home folders, empty working folder, `@` escaped, the real-binary tests above; the kept tool is named in the page |
+| The owner's global agent instructions or MCP servers leak into a call or change it | Owned `CODEX_HOME`; private Antigravity settings folder; Claude's existing flags |
+| A saved sign-in is damaged | Sign-in files are linked, never copied or written by prg; no login or logout command is ever run |
+| Work code goes to a provider the owner did not mean | Choice for each repository; one confirmation for a new provider; `off` only in the settings file |
+| A provider's command line changes its flags | Flag tests; a failed start shows "this version of `codex` is not supported" with the version; the other providers keep working |
+| A key reaches the page, a log or a file | Keys are read only from prg's environment into the child environment; tests grep responses, logs and the config folder for a sentinel key |
