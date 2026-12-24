@@ -90,6 +90,8 @@ You can take a mark back with `u` or "Undo". The record is append-only: it keeps
 | `u` | Take back a mark |
 | `o` | Open or close the card |
 | `a` | Ask about this hunk (only with the route `cli` or `api`) |
+| `g` | Open the pull request of the current hunk on GitHub |
+| `l` | Open its Linear review (only for repositories in `linearReview`) |
 | `?` | Show the keys |
 
 The keys do nothing while you type in a text field. In a live question, Enter sends it and Shift+Enter starts a new line.
@@ -191,6 +193,7 @@ To let the tool write guides and answer questions for one repository, with your 
 
 - `preset` is `ship` (no teaching), `learn` (default) or `study` (more prompts).
 - Six cards are active from the start. `activeCards` adds others.
+- `linearReview` lists repositories as `"owner/repo"` names, and the page shows a link to the Linear review of their pull requests (the case of the name does not matter; the default is none).
 - `port` sets a fixed port for the local page. Use it when you reach the page through an SSH tunnel. Without it, the system picks a free port.
 - `contextCommand` names, for a repository, a program that adds sections to the page. See "Context command". The case of the name does not matter. If two entries name the same repository, none runs, also when they are equal. The tool refuses a settings file that has exactly the same key twice in `contextCommand`. If GitHub has renamed or moved the repository, or does not name it, the program does not run and the page says why. Update `prg` on every machine before you add this key: an older `prg` refuses a settings file that has it.
 - `modelRoute` has one value for each repository. The default is `off`.

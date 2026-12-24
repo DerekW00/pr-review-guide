@@ -9,6 +9,7 @@ export const queueView: QueueView = {
       timeBand: { lowMinutes: 20, highMinutes: 40 },
       createdAt: "2026-12-20T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 7 }, title: "Rotate session keys" }],
+      links: { github: "https://github.com/octo/widgets/pull/7" },
       fits: true,
       overridden: false,
     },
@@ -18,6 +19,7 @@ export const queueView: QueueView = {
       timeBand: { lowMinutes: 30, highMinutes: 50 },
       createdAt: "2026-12-21T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 9 }, title: "Add retry to the sync job" }],
+      links: { github: "https://github.com/octo/widgets/pull/9" },
       fits: false,
       overridden: false,
     },
@@ -37,6 +39,7 @@ export const unitView: UnitView = {
   layers: [
     {
       ref: { owner: "octo", repo: "widgets", number: 7 },
+      links: { github: "https://github.com/octo/widgets/pull/7" },
       title: "Rotate session keys",
       commit: "0123456789abcdef0123456789abcdef01234567",
       depth: "Deep",
@@ -91,6 +94,7 @@ export function thread(path: string, author: string, body: string): ReviewThread
 
 const bottomLayer: LayerView = {
   ref: { owner: "octo", repo: "widgets", number: 7 },
+  links: { github: "https://github.com/octo/widgets/pull/7" },
   title: "Rotate session keys",
   commit: "0123456789abcdef0123456789abcdef01234567",
   depth: "Critical",
@@ -127,6 +131,7 @@ const bottomLayer: LayerView = {
 
 const topLayer: LayerView = {
   ref: { owner: "octo", repo: "widgets", number: 8 },
+  links: { github: "https://github.com/octo/widgets/pull/8" },
   title: "Use the new keys",
   commit: "fedcba9876543210fedcba9876543210fedcba98",
   depth: "Skim",

@@ -37,7 +37,7 @@ function queue(runner: Runner = run): Promise<QueueView> {
   return createWorkbench({ run: runner, configDir, now: () => new Date(2026, 11, 22) }).queue();
 }
 
-function settings(values: { dailyMinutes?: number } = {}): void {
+function settings(values: { dailyMinutes?: number; linearReview?: string[] } = {}): void {
   const dir = join(configDir, "records");
   const recordDirs = { "better-auth/better-auth": dir, "honojs/hono": dir };
   writeFileSync(join(configDir, "settings.json"), JSON.stringify({ recordDirs, ...values }));
@@ -93,6 +93,29 @@ describe("queue", () => {
       [13095, "Fix the RSA and curve fields in the JWT key set"],
     ]);
     expect(view).toMatchObject({ dailyMinutes: 60, closedUnits: 0, unread: 0, searchIncomplete: false });
+  });
+
+  it("carries the links of each unit and layer, with Linear only for listed repositories", async () => {
+    settings({ linearReview: ["Better-Auth/BETTER-AUTH"] });
+    const bench = createWorkbench({ run, configDir, now: () => new Date(2026, 11, 22) });
+    const auth = {
+      github: "https://github.com/better-auth/better-auth/pull/13094",
+      linear: "https://linear.review/better-auth/better-auth/pull/13094",
+    };
+    const links = new Map((await bench.queue()).items.map((item) => [item.id, item.links]));
+    expect(links.get(AUTH)).toEqual(auth);
+    expect(links.get(HONO)).toEqual({ github: "https://github.com/honojs/hono/pull/5670" });
+
+    const view = await bench.unit({ owner: "better-auth", repo: "better-auth", number: 13094 });
+    expect(view.layers.map((layer) => layer.links)).toEqual([
+      auth,
+      {
+        github: "https://github.com/better-auth/better-auth/pull/13095",
+        linear: "https://linear.review/better-auth/better-auth/pull/13095",
+      },
+    ]);
+    const other = await bench.unit({ owner: "honojs", repo: "hono", number: 5670 });
+    expect(other.layers.map((layer) => layer.links)).toEqual([{ github: "https://github.com/honojs/hono/pull/5670" }]);
   });
 
   it("uses the daily minutes from the settings", async () => {

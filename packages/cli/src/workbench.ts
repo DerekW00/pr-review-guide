@@ -62,6 +62,7 @@ import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, ty
 import { packLoader, readBasePack } from "./rule-packs.js";
 import {
   contextCommandFor,
+  linksFor,
   liveRouteFor,
   modelRouteFor,
   modelRouteOff,
@@ -75,7 +76,7 @@ import {
   type Settings,
 } from "./settings.js";
 import { createCardDesk } from "./unit-cards.js";
-import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
+import { buildUnitView, currentParts, unitEvents, withLinks, type LayerThreads } from "./unit-view.js";
 
 const QUEUE_PRS = 100;
 export const PART_CHANGED = "This part changed on GitHub. Reload the page.";
@@ -188,8 +189,11 @@ function recordOf(records: readonly RecordFile[], dir: string, triaged: TriagedU
 function candidate(
   { id, unit, layers, depth }: TriagedUnit,
   events: readonly RecordEvent[],
+  settings: Settings,
 ): QueueUnit {
   const prs = layersOf(unit);
+  const [links] = layers.map(({ pr, repository }) => linksFor(settings, pr.ref, repository));
+  if (links === undefined) throw new Error(`${id} has no pull request`);
   const override = effectiveOverride(events, depth);
   return {
     id,
@@ -198,6 +202,7 @@ function candidate(
     timeBand: unitTimeBand(layers.map((layer) => layer.triage)),
     createdAt: prs.map((pr) => pr.createdAt).reduce((oldest, each) => (each < oldest ? each : oldest)),
     prs: prs.map(({ ref, title }) => ({ ref, title })),
+    links,
   };
 }
 
@@ -598,9 +603,10 @@ export function createWorkbench({
     dir: string,
   ): Promise<UnitView> {
     const view = guidedView(loaded, side, history);
-    const { command } = contextAsk(await readSettings(configDir), loaded.triaged);
+    const settings = await readSettings(configDir);
+    const { command } = contextAsk(settings, loaded.triaged);
     return withCards(
-      { ...view, about: aboutOf(layersOf(loaded.triaged.unit), command) },
+      { ...withLinks(view, settings, loaded.triaged), about: aboutOf(layersOf(loaded.triaged.unit), command) },
       await desk.at(loaded.triaged, view.depth, dir),
     );
   }
@@ -674,7 +680,7 @@ export function createWorkbench({
         const dir = bottom ? recordDirFor(settings, bottom) : null;
         const events = dir === null ? [] : unitEvents(unit, recordOf(await read(dir), dir, unit).history);
         if (deriveState(events, currentParts(unit)).endState !== null) closedUnits++;
-        else (isHidden(refsOf(unit), hiddenKeys) ? hidden : open).push(candidate(unit, events));
+        else (isHidden(refsOf(unit), hiddenKeys) ? hidden : open).push(candidate(unit, events, settings));
       }
       return {
         dailyMinutes: settings.dailyMinutes,

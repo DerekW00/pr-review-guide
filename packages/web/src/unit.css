@@ -415,6 +415,23 @@
   color: var(--ink-muted);
 }
 
+.unit .pr-links {
+  display: inline-flex;
+  gap: var(--s-2);
+}
+
+.unit .pr-links a {
+  margin-block: -4px;
+  padding-block: 4px;
+}
+
+@media (max-width: 440px) {
+  .unit .stack-commit-word,
+  .unit .stack-pr-row:has(.pr-links a + a) .stack-commit {
+    display: none;
+  }
+}
+
 .unit .depth-tag {
   display: inline-flex;
   align-items: center;

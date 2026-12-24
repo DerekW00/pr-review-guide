@@ -10,7 +10,7 @@ export interface Region {
 
 const READING_LINE = 0.28;
 export const SETTLE_MS = 500;
-const ONCE_KEYS: ReadonlySet<string> = new Set(["1", "2", "3", "4", "u"]);
+const ONCE_KEYS: ReadonlySet<string> = new Set(["1", "2", "3", "4", "u", "g", "l"]);
 
 export function readingLine(free: Span): number {
   return free.top + READING_LINE * (free.bottom - free.top);

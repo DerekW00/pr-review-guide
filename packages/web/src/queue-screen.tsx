@@ -1,6 +1,7 @@
 import { showBidi, WAYS_OUT, type Depth, type QueueItem, type QueueUnit, type QueueView } from "@prg/core";
 import { useEffect, useId, useRef, type MouseEvent } from "react";
 import { unitHash } from "./location.js";
+import { PrLinkList } from "./pr-link-list.js";
 
 const DEPTH_LEVELS: Readonly<Record<Depth, number>> = {
   Skim: 1,
@@ -83,6 +84,7 @@ function HiddenUnits({ units, onHide }: { readonly units: readonly QueueUnit[]; 
                 <DepthTag depth={unit.depth} overridden={unit.overridden} />
                 <span className="queue-item-id">{showBidi(unit.id)}</span>
                 {unit.prs.length > 1 && <span className="queue-stack-note">stack of {unit.prs.length}</span>}
+                {unit.prs[0] && <PrLinkList number={unit.prs[0].ref.number} links={unit.links} />}
               </div>
             </div>
             <button
@@ -148,6 +150,7 @@ function UnitEntry({ item, onHide }: { readonly item: QueueItem; readonly onHide
             <DepthTag depth={depth} overridden={overridden} />
             <span className="queue-item-id">{showBidi(id)}</span>
             {prs.length > 1 && <span className="queue-stack-note">stack of {prs.length}</span>}
+            {first && <PrLinkList number={first.ref.number} links={item.links} />}
           </div>
         </div>
         <div className="queue-item-right">

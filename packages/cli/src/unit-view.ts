@@ -4,6 +4,7 @@ import {
   deriveState,
   effectiveOverride,
   eventsForPrs,
+  githubPrUrl,
   hitDepth,
   hunkTexts,
   layersOf,
@@ -21,6 +22,7 @@ import {
   type UnitView,
 } from "@prg/core";
 import type { TriagedLayer, TriagedUnit } from "./load-units.js";
+import { linksFor, type Settings } from "./settings.js";
 
 export const THREADS_UNREAD = "review threads: could not be read from GitHub";
 
@@ -77,6 +79,7 @@ function layerView(
   );
   return {
     ref: pr.ref,
+    links: { github: githubPrUrl(pr.ref) },
     title: pr.title,
     commit: pr.headSha,
     depth: triage.depth,
@@ -112,5 +115,15 @@ export function buildUnitView(
     layers: layers.map((layer, index) => layerView(layer, threads[index] ?? null, events)),
     openHunks: openParts(events, current).length,
     endState: deriveState(events, current).endState,
+  };
+}
+
+export function withLinks(view: UnitView, settings: Settings, { layers }: TriagedUnit): UnitView {
+  return {
+    ...view,
+    layers: view.layers.map((layer, index) => ({
+      ...layer,
+      links: linksFor(settings, layer.ref, layers[index]?.repository ?? null),
+    })),
   };
 }

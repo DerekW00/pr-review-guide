@@ -28,6 +28,7 @@ describe("moveUnit", () => {
     timeBand: { lowMinutes: 1, highMinutes },
     createdAt: `2026-12-0${number}T00:00:00Z`,
     prs: [{ ref: ref(number), title: "A change" }],
+    links: { github: `https://github.com/octo/widgets/pull/${number}` },
     fits,
     overridden: false,
   });

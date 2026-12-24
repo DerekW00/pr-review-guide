@@ -33,6 +33,7 @@ describe("withGuide", () => {
   };
   const layer = {
     ref: { owner: "octo", repo: "widgets", number: 7 },
+    links: { github: "https://github.com/octo/widgets/pull/7" },
     title: "Retry",
     commit: "aaa111",
     depth: "Skim" as const,

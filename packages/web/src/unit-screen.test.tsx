@@ -103,8 +103,8 @@ describe("UnitScreen", () => {
     expect(screen.getByText("Critical · 21 to 48 min")).toBeDefined();
     const stackList = within(screen.getByRole("list", { name: "Pull requests in this stack" }));
     expect(stackList.getAllByRole("listitem").map((each) => each.textContent)).toEqual([
-      "#7 · commit 0123456",
-      "#8 · commit fedcba9",
+      "#7 · commit 0123456 GitHub",
+      "#8 · commit fedcba9 GitHub",
     ]);
     expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent).slice(0, 3)).toEqual([
       "No guide",
