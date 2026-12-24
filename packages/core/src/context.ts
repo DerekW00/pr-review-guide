@@ -1,4 +1,4 @@
-import type { ChangedFile, PrInfo } from "./types.js";
+import type { ChangedFile } from "./types.js";
 
 export const CONTEXT_LIMITS = {
   body: 20_000,
@@ -115,22 +115,6 @@ export type ReplyRead =
   | { readonly ok: true; readonly sections: readonly ContextSection[]; readonly notes: readonly string[] }
   | { readonly ok: false; readonly detail: string };
 
-export function bodyView(body: string | null): BodyView | null {
-  throw new Error("not built");
-}
-
-export function bodyPreview(view: BodyView, chars: number): BodyView {
-  throw new Error("not built");
-}
-
-export function foldersOf(files: readonly ChangedFile[]): { readonly folders: readonly FolderView[]; readonly more: number } {
-  throw new Error("not built");
-}
-
-export function aboutOf(prs: readonly PrInfo[], command: CommandState): AboutView {
-  throw new Error("not built");
-}
-
-export function readReply(stdout: string): ReplyRead {
-  throw new Error("not built");
-}
+export { bodyPreview, bodyView } from "./body-view.js";
+export { readReply } from "./context-reply.js";
+export { aboutOf, foldersOf } from "./folders.js";

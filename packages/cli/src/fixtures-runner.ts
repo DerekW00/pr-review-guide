@@ -37,6 +37,8 @@ function searchAnswer(prs: readonly FixturePr[], query: URLSearchParams) {
 function pullAnswer(pr: FixturePr) {
   return {
     title: pr.title,
+    body: pr.body,
+    user: pr.author ? { login: pr.author } : null,
     state: pr.state === "open" ? "open" : "closed",
     created_at: pr.createdAt,
     merged_at: pr.mergedAt,
@@ -114,7 +116,7 @@ async function readPrs(dir: string, folder: string): Promise<FixturePr[]> {
   return Promise.all(
     names.map(async (name): Promise<FixturePr> => {
       const pr = JSON.parse(await readFile(join(dir, folder, name), "utf8")) as PrInfo;
-      return { ...pr, author: null, body: null, comments: await readComments(join(dir, "threads", name)) };
+      return { ...pr, author: pr.author ?? null, body: pr.body ?? null, comments: await readComments(join(dir, "threads", name)) };
     }),
   );
 }

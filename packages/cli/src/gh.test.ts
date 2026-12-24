@@ -305,6 +305,14 @@ describe("loadPr", () => {
     });
   });
 
+  it.each([
+    ["a description and an author", { body: "## Why\n\ntext", user: { login: "mira-example" } }, "mira-example", "## Why\n\ntext"],
+    ["a null description and no account", { body: null, user: null }, null, null],
+  ])("reads %s", async (_, extra, author, body) => {
+    const { run } = fakeGh({ pull: pull(extra), files: apiFiles(1) });
+    await expect(loadPr(run, ref)).resolves.toMatchObject({ pr: { author, body } });
+  });
+
   it("has no head owner when the head repository is deleted", async () => {
     const { run } = fakeGh({
       pull: pull({ head: { ref: "feature", sha: "abc123", repo: null } }),
