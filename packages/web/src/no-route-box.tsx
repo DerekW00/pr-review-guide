@@ -2,8 +2,8 @@ import { showBidi, type GuideView, type PrRef } from "@prg/core";
 import { useId } from "react";
 
 const WHY_NONE: Readonly<Record<Exclude<GuideView["state"], "open"> | "none", string>> = {
-  none: "There is no guide for this unit yet.",
-  outdated: "The stored guide is outdated: the pull request has other commits now.",
+  none: "No guide yet.",
+  outdated: "The stored guide is outdated: the pull request changed.",
   unreadable: "The stored guide cannot be read.",
 };
 
@@ -26,7 +26,7 @@ export function NoRouteBox({ missing, repository: { owner, repo }, settingsFile 
       <h2 id={heading}>No guide</h2>
       {settingsFile === undefined ? (
         <p>
-          {whyNoGuide(missing)} prg cannot use a model for this unit now. The hunks are below in rule order.
+          {whyNoGuide(missing)} prg cannot use a model for this unit now.
         </p>
       ) : (
         <RouteSetting missing={missing} name={`${owner}/${repo}`} settingsFile={settingsFile} />
@@ -46,17 +46,16 @@ function RouteSetting({
 }) {
   return (
     <>
-      <p>
-        {whyNoGuide(missing)} The page needs a model route to write one, <span className="mono">cli</span> or{" "}
-        <span className="mono">api</span>. To turn one on, put this in{" "}
-        <span className="mono">{showBidi(settingsFile)}</span> and reload the page:
-      </p>
+      <p>{whyNoGuide(missing)} To get one, add this line to settings.json and reload:</p>
       <code className="no-route-setting">{showBidi(`"modelRoute": { "${name}": "cli" }`)}</code>
-      <p className="meta">
-        <span className="mono">cli</span> starts with your plan sign-in, <span className="mono">api</span> with an API
-        key. Then you can choose the writer here. Both send the changed code to the model. Until then, the hunks are
-        below in rule order.
-      </p>
+      <p className="meta">It sends the changed code to Claude, on your plan sign-in.</p>
+      <details className="meta">
+        <summary>Where is this file?</summary>
+        <p className="mono">{showBidi(settingsFile)}</p>
+        <p>
+          To pay with an API key, write <span className="mono">api</span> instead of <span className="mono">cli</span>.
+        </p>
+      </details>
     </>
   );
 }

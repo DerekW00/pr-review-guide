@@ -149,13 +149,6 @@
   color: var(--ink-muted);
 }
 
-.ways-out {
-  margin: 0 0 var(--s-3);
-  max-width: none;
-  font-size: var(--text-sm);
-  color: var(--ink-muted);
-}
-
 .queue-list {
   list-style: none;
   margin: 0;

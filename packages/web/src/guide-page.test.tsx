@@ -456,7 +456,7 @@ describe("a unit with no valid guide", () => {
     await app.back();
     expect(app.guides).toHaveLength(1);
     expect(screen.getByText("Stopped.", { selector: ".live-stopped" })).toBeDefined();
-    await app.user.click(screen.getByRole("button", { name: "Write the guide with Claude" }));
+    await app.user.click(screen.getByRole("button", { name: "Write guide with Claude" }));
     expect(app.guides).toHaveLength(2);
   });
 
@@ -468,7 +468,7 @@ describe("a unit with no valid guide", () => {
     const again = await openApp(live);
     expect(again.guides).toHaveLength(0);
     expect(screen.getByText("Stopped.", { selector: ".live-stopped" })).toBeDefined();
-    await again.user.click(screen.getByRole("button", { name: "Write the guide with Claude" }));
+    await again.user.click(screen.getByRole("button", { name: "Write guide with Claude" }));
     expect(again.guides).toHaveLength(1);
     again.unmount();
     expect((await openApp(live)).guides).toHaveLength(1);
@@ -483,7 +483,7 @@ describe("a unit with no valid guide", () => {
     await app.back();
     expect(app.guides).toHaveLength(1);
     expect(screen.getByText("The guide did not pass the check.", { selector: ".live-error-text" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "Write the guide with Claude" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Write guide with Claude" })).toBeDefined();
   });
 
   it("starts again for new commits", async () => {
@@ -518,7 +518,7 @@ describe("a unit with no valid guide", () => {
     const app = await openApp(live);
     await app.user.click(screen.getByRole("button", { name: "Stop" }));
     expect(app.stops.map((body) => JSON.parse(body))).toEqual([{ ref: live.id }]);
-    await app.user.click(screen.getByRole("button", { name: "Write the guide with Claude" }));
+    await app.user.click(screen.getByRole("button", { name: "Write guide with Claude" }));
     expect(JSON.parse(app.guides[1]?.body ?? "null")).toEqual({ ref: live.id, regenerate: false, writer: WRITER.choice });
   });
 
@@ -553,7 +553,7 @@ describe("a unit with no valid guide", () => {
   it("starts nothing for a unit that has ended", async () => {
     const app = await openApp({ ...live, endState: "can_explain" });
     expect(app.guides).toHaveLength(0);
-    await app.user.click(screen.getByRole("button", { name: "Write the guide with Claude" }));
+    await app.user.click(screen.getByRole("button", { name: "Write guide with Claude" }));
     expect(app.guides).toHaveLength(1);
   });
 
@@ -567,7 +567,9 @@ describe("a unit with no model route", () => {
   it("says so in one box that names the setting, then shows the order of the rules", async () => {
     const app = await openApp({ ...stackView, settingsFile: "/tmp/settings.json" });
     const box = screen.getByRole("region", { name: "No guide" });
-    expect(box.textContent).toContain("needs a model route");
+    expect(box.textContent).toContain("add this line to settings.json and reload");
+    expect(box.textContent).toContain("It sends the changed code to Claude, on your plan sign-in.");
+    expect(within(box).getByText("Where is this file?").closest("details")?.open).toBe(false);
     expect(within(box).getByText('"modelRoute": { "octo/widgets": "cli" }')).toBeDefined();
     expect(box.compareDocumentPosition(hunkEl(session)) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(screen.getByRole("button", { name: /^auth \(/ })).toBeDefined();

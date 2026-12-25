@@ -150,7 +150,7 @@ An older guide, without a summary and concepts, still opens.
 
 With the route `cli` or `api`, you can let a model write the guide on the page. You can also ask a question about a hunk, its file or the whole unit. Both routes are off until you set one.
 
-The first time, nothing is sent until you press "Write the guide with …", save a writer or ask a question. After you press that button or save a writer, **opening a unit of that repository that has no guide, or an outdated one, sends its changed code to the model.** A unit that you have ended starts nothing by itself.
+The first time, nothing is sent until you press "Write guide with …", save a writer or ask a question. After you press that button or save a writer, **opening a unit of that repository that has no guide, or an outdated one, sends its changed code to the model.** A unit that you have ended starts nothing by itself.
 
 The guide goes on when you close or reload the page, and it is stored when it is ready. "Stop" ends it, and so do the end of `prg` and a route that you turn off. A second page of the same unit follows the same guide. The guide of another unit waits for its turn. For one set of commits, the page starts at most one guide by itself. A reload, a second tab or a restart of `prg` does not ask again, also when the first guide was stopped or failed. `guide-starts.jsonl` in the config folder keeps this. A call that the model did not accept does not count. The page asks again when you press the button, or when the pull request gets new commits.
 

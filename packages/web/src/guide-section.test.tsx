@@ -139,7 +139,7 @@ describe("guide on the unit page", () => {
 
   it.each([
     ["unreadable", "The stored guide cannot be read."],
-    ["outdated", "The stored guide is outdated: the pull request has other commits now."],
+    ["outdated", "The stored guide is outdated: the pull request changed."],
   ] as const)("says why a %s guide shows nothing", async (state, message) => {
     await open({ ...stackView, guide: { state } });
     expect(screen.queryByRole("region", { name: "Guide" })).toBeNull();

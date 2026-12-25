@@ -155,10 +155,10 @@ describe("live questions and guide absent without view.model", () => {
     const { user } = await openUnit(stackView, { fetcher, inApp: true });
 
     expect(screen.queryByRole("button", { name: /Ask about this hunk/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Write the guide with Claude" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Write guide with Claude" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Write it again" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Reading guide" })).toBeNull();
-    expect(screen.queryByText(/Goes to the Claude API/)).toBeNull();
+    expect(screen.queryByText(/to the Claude API\./)).toBeNull();
 
     await user.keyboard("a");
     expect(screen.queryByRole("textbox", { name: "Your question" })).toBeNull();
@@ -379,10 +379,10 @@ describe("AskBox on the unit page", () => {
     await user.type(answer, "half an answer");
     answer.blur();
     await user.keyboard("a");
-    expect(screen.getByText(/open question for you/)).toBeDefined();
+    expect(screen.getByText(/You may get a hint/)).toBeDefined();
     await user.type(screen.getByRole("textbox", { name: "Your question" }), "What do they share?{Enter}");
     await screen.findByText("Try answering first.");
-    const skipBtn = screen.getByRole<HTMLButtonElement>("button", { name: "Skip the tool's question and ask again" });
+    const skipBtn = screen.getByRole<HTMLButtonElement>("button", { name: "Skip question and ask again" });
     await waitFor(() => expect(skipBtn.disabled).toBe(false));
     await user.click(skipBtn);
     expect(screen.getByText("Skip and discard your text?")).toBeDefined();

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { moveUnit, WAYS_OUT, type HideRequest, type QueueView } from "@prg/core";
+import { moveUnit, type HideRequest, type QueueView } from "@prg/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Api } from "./api.js";
 import { App } from "./app.js";
@@ -78,19 +78,10 @@ describe("QueueScreen", () => {
     expect(row?.textContent).toContain("stack of 3");
   });
 
-  it("shows the ways out once for the units that do not fit, and not for those that fit", () => {
-    const third = {
-      ...queueView.items[1]!,
-      id: "octo/widgets#11",
-      prs: [{ ref: { owner: "octo", repo: "widgets", number: 11 }, title: "Third PR" }],
-    };
-    render(<QueueScreen view={{ ...queueView, items: [...queueView.items, third] }} />);
-    const fitsSection = screen.getByRole("region", { name: /Fits today/ });
-    const laterSection = screen.getByRole("region", { name: /Does not fit today/ });
-    for (const way of WAYS_OUT) {
-      expect(within(laterSection).getAllByText(way, { exact: false })).toHaveLength(1);
-      expect(fitsSection.textContent).not.toContain(way);
-    }
+  it("adds no fixed line about the order or the ways out", () => {
+    render(<QueueScreen view={queueView} />);
+    expect(screen.getByRole("region", { name: /Does not fit today/ })).toBeDefined();
+    expect(screen.queryByText(/deepest first|Ways out/)).toBeNull();
   });
 
   it("places unread and incomplete notices above the list", () => {

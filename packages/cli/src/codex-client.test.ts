@@ -25,7 +25,7 @@ const USED = { input: 40, cacheRead: 60, cacheWrite: 0, output: 15 };
 const START = {
   type: "start",
   usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: null },
-  host: "OpenAI, through your Codex sign-in",
+  host: "OpenAI",
 };
 const DISABLED =
   "shell_tool unified_exec code_mode_host multi_agent multi_agent_v2 apps plugins remote_plugin hooks browser_use " +

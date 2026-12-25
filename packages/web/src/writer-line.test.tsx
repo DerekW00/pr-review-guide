@@ -106,6 +106,12 @@ async function openPanel(api: WritersApi, refresh?: () => void) {
 }
 
 describe("WriterLine", () => {
+  it("names provider, access and model even where the writer cannot be changed", () => {
+    render(<WriterLine model={MODEL} />);
+    expect(screen.getByText("Writer: Claude · API key · claude-opus-5-6")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Change" })).toBeNull();
+  });
+
   it("names the writer and asks once for each provider and access", async () => {
     const api = fakeWriters();
     const user = await openPanel(api);
@@ -217,7 +223,7 @@ describe("WriterLine", () => {
     await user.click(screen.getByRole("button", { name: "Use this writer" }));
     const confirm = screen.getByRole("group", { name: "Confirm the writer" });
     expect(document.activeElement).toBe(confirm);
-    expect(confirm.textContent).toContain("prg also sends code by itself.");
+    expect(confirm.textContent).toContain("opening a unit without a guide sends code.");
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Use this writer" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -310,7 +316,7 @@ describe("the automatic start", () => {
     render(<Guide model={model} fetcher={fetcher} />);
     await act(async () => {});
     expect(fetcher).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Write the guide with Claude" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Write guide with Claude" })).toBeDefined();
     expect(screen.getByText("Nothing is sent until you press the button.")).toBeDefined();
   });
 
@@ -363,7 +369,7 @@ describe("the unit page", () => {
     await app.guides[0]?.end();
     expect(await guidePanel().findByText("The writer changed. Nothing was sent.")).toBeDefined();
     expect(await guidePanel().findByText("Writer: Claude · API key · claude-opus-5-6")).toBeDefined();
-    await app.user.click(guidePanel().getByRole("button", { name: "Write the guide with Claude" }));
+    await app.user.click(guidePanel().getByRole("button", { name: "Write guide with Claude" }));
     expect(guidePanel().queryByText("The writer changed. Nothing was sent.")).toBeNull();
   });
 
@@ -372,7 +378,7 @@ describe("the unit page", () => {
     await waitFor(() => expect(app.guides).toHaveLength(1));
     await app.guides[0]?.send({ type: "joined", writer: WRITER, model: "claude-opus-5-6", effort: "low", host: "Anthropic" });
     expect(guidePanel().getByText("Writer: Claude · API key · claude-opus-5-6")).toBeDefined();
-    expect(guidePanel().getByRole("button", { name: "Write the guide with Claude" })).toBeDefined();
+    expect(guidePanel().getByRole("button", { name: "Write guide with Claude" })).toBeDefined();
     expect(screen.getByRole("region", { name: "Reading guide" }).textContent).not.toContain("model-a");
   });
 
@@ -508,7 +514,7 @@ describe("a stored guide", () => {
     const { rerender } = render(<Panel name="Claude" provider="claude" />);
     expect(screen.getByRole("button", { name: "Write it again" })).toBeDefined();
     rerender(<Panel name="Codex" provider="codex" />);
-    expect(screen.getByRole("button", { name: "Write it again with Codex" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Write again with Codex" })).toBeDefined();
     expect(screen.getByText("This replaces the guide by Claude.")).toBeDefined();
   });
 
