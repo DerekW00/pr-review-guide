@@ -1,7 +1,15 @@
 import { hunkKey } from "./diff.js";
 import type { GuideHunk, GuideSource } from "./guide-source.js";
 import { generalWordingProblems, wordingProblems } from "./guide-wording.js";
-import { GUIDE_LIMITS, type Cite, type Guide, type StoredCite, type StoredGuide } from "./guide.js";
+import {
+  GUIDE_LIMITS,
+  GUIDE_OUTER_LIMITS,
+  type Cite,
+  type Guide,
+  type GuideLimits,
+  type StoredCite,
+  type StoredGuide,
+} from "./guide.js";
 import { planCheck } from "./plan-check.js";
 import type { PartKey } from "./record.js";
 import { DEPTHS, type HunkKey } from "./types.js";
@@ -17,10 +25,10 @@ interface Field {
   readonly general?: boolean;
 }
 
-function fieldsOf({ summary, stops, concepts = [], context, question, raiseDepth }: Guide): Field[] {
-  const { title, text, reason, look, conceptName, explains, conceptQuestion, point } = GUIDE_LIMITS;
+function fieldsOf({ summary, stops, concepts = [], context, question, raiseDepth }: Guide, limits: GuideLimits): Field[] {
+  const { title, reason, look, conceptName, explains, conceptQuestion, point } = limits;
   return [
-    ...(summary === undefined ? [] : [{ name: "summary", text: summary, limit: GUIDE_LIMITS.summary }]),
+    ...(summary === undefined ? [] : [{ name: "summary", text: summary, limit: limits.summary }]),
     ...stops.flatMap((stop, index) => [
       { name: `stops.${index}.title`, text: stop.title, limit: title },
       { name: `stops.${index}.reason`, text: stop.reason, limit: reason },
@@ -29,7 +37,7 @@ function fieldsOf({ summary, stops, concepts = [], context, question, raiseDepth
     ...concepts.flatMap((each, index) => [
       { name: `concepts.${index}.name`, text: each.name, limit: conceptName },
       { name: `concepts.${index}.explains`, text: each.explains, limit: explains, general: true },
-      { name: `concepts.${index}.here.text`, text: each.here.text, limit: text },
+      { name: `concepts.${index}.here.text`, text: each.here.text, limit: limits.hereText },
       { name: `concepts.${index}.question`, text: each.question, limit: conceptQuestion, general: true },
       ...each.points.map((said, at) => ({
         name: `concepts.${index}.points.${at}`,
@@ -38,9 +46,9 @@ function fieldsOf({ summary, stops, concepts = [], context, question, raiseDepth
         general: true,
       })),
     ]),
-    ...context.map((each, index) => ({ name: `context.${index}`, text: each.text, limit: text })),
-    { name: "question", text: question, limit: text },
-    ...(raiseDepth ? [{ name: "raiseDepth.reason", text: raiseDepth.reason, limit: text }] : []),
+    ...context.map((each, index) => ({ name: `context.${index}`, text: each.text, limit: limits.contextText })),
+    { name: "question", text: question, limit: limits.closingQuestion },
+    ...(raiseDepth ? [{ name: "raiseDepth.reason", text: raiseDepth.reason, limit: limits.raiseReason }] : []),
   ];
 }
 
@@ -117,8 +125,8 @@ function depthProblems({ raiseDepth }: Guide, source: GuideSource): string[] {
   return [`raiseDepth: ${raiseDepth.depth} is not higher than ${source.depth}, the depth from the rules`];
 }
 
-function limitProblems(guide: Guide, fields: readonly Field[]): string[] {
-  const { stops, context, concepts, fewestPoints, points } = GUIDE_LIMITS;
+function limitProblems(guide: Guide, fields: readonly Field[], limits: GuideLimits): string[] {
+  const { stops, context, concepts, fewestPoints, points } = limits;
   const taught = guide.concepts ?? [];
   return [
     ...(guide.stops.length > stops ? [`stops: more than ${stops}`] : []),
@@ -197,16 +205,16 @@ export type CheckedGuide =
   | { readonly ok: true; readonly stored: StoredGuide }
   | { readonly ok: false; readonly problems: readonly string[] };
 
-export function checkGuide(guide: Guide, source: GuideSource): CheckedGuide {
+export function checkGuide(guide: Guide, source: GuideSource, limits: GuideLimits = GUIDE_LIMITS): CheckedGuide {
   const hunks = new Map(source.hunks.map((hunk) => [hunk.id, hunk]));
-  const fields = fieldsOf(guide);
+  const fields = fieldsOf(guide, limits);
   const identity = identityProblems(guide, source);
   const problems = [
     ...identity,
     ...(identity.length > 0
       ? []
       : [...placementProblems(guide, source), ...citeProblems(guide, hunks), ...depthProblems(guide, source)]),
-    ...limitProblems(guide, fields),
+    ...limitProblems(guide, fields, limits),
     ...wordProblems(fields),
     ...copyProblems(fields, source),
     ...uncitedProblems(guide, source),
@@ -214,9 +222,11 @@ export function checkGuide(guide: Guide, source: GuideSource): CheckedGuide {
   return problems.length > 0 ? { ok: false, problems } : { ok: true, stored: toStored(guide, source, hunks) };
 }
 
-export function checkWrittenGuide(guide: Guide, source: GuideSource): CheckedGuide {
-  const whole = checkGuide(guide, source);
-  if (whole.ok || !checkGuide({ ...guide, concepts: [] }, source).ok) return whole;
-  const sound = (guide.concepts ?? []).filter((concept) => checkGuide({ ...guide, concepts: [concept] }, source).ok);
-  return checkGuide({ ...guide, concepts: sound.slice(0, GUIDE_LIMITS.concepts) }, source);
+export function checkWrittenGuide(guide: Guide, source: GuideSource, limits: GuideLimits = GUIDE_LIMITS): CheckedGuide {
+  const whole = checkGuide(guide, source, limits);
+  if (whole.ok || !checkGuide({ ...guide, concepts: [] }, source, limits).ok) return whole;
+  const sound = (guide.concepts ?? []).filter(
+    (concept) => checkGuide({ ...guide, concepts: [concept] }, source, GUIDE_OUTER_LIMITS).ok,
+  );
+  return checkGuide({ ...guide, concepts: sound.slice(0, limits.concepts) }, source, limits);
 }

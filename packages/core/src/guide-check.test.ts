@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { checkGuide, checkWrittenGuide } from "./guide-check.js";
 import { guideSource, type GuideSource } from "./guide-source.js";
-import { Guide } from "./guide.js";
+import { Guide, GUIDE_OUTER_LIMITS } from "./guide.js";
 import { CRLF } from "./patches.fixtures.js";
 import { A, B } from "./units.fixtures.js";
 import type { PrInfo } from "./types.js";
@@ -26,6 +26,11 @@ function guideFor(source: GuideSource, quote: string, ids = source.hunks.map((hu
     question: "What changes?",
   };
 }
+
+const SIZES = {
+  caps: { title: 50, reason: 150, look: 140, summary: 280, name: 50, explains: 380, here: 170, question: 130, points: 3, point: 110, entries: 3, context: 170, closing: 130, raise: 120 },
+  outer: { title: 80, reason: 500, look: 240, summary: 600, name: 60, explains: 700, here: 300, question: 240, points: 4, point: 160, entries: 6, context: 300, closing: 300, raise: 300 },
+};
 
 describe("checkGuide", () => {
   const patch = "@@ -1 +1 @@\n-old\n+new";
@@ -79,45 +84,89 @@ describe("the check of the teaching fields", () => {
     stops: [{ ...full.stops[0]!, ...change }],
   });
 
+  const atCaps = (size: (typeof SIZES)["caps"]): Guide => ({
+    ...withStop({ title: "t".repeat(size.title), reason: "r".repeat(size.reason), look: "l".repeat(size.look) }),
+    summary: "s".repeat(size.summary),
+    concepts: Array.from({ length: 3 }, () => ({
+      name: "n".repeat(size.name),
+      explains: "e".repeat(size.explains),
+      here: { text: "h".repeat(size.here), cite },
+      question: "q".repeat(size.question),
+      points: Array.from({ length: size.points }, () => "p".repeat(size.point)),
+    })),
+    context: Array.from({ length: size.entries }, () => ({ text: "c".repeat(size.context), cite: null })),
+    question: "w".repeat(size.closing),
+    raiseDepth: { depth: "Deep", reason: "d".repeat(size.raise), cite },
+  });
+
   it("passes at every limit", () => {
-    const atLimit: Guide = {
-      ...withStop({ reason: "r".repeat(500), look: "l".repeat(240) }),
-      summary: "s".repeat(600),
-      concepts: Array.from({ length: 3 }, () => ({
-        name: "n".repeat(60),
-        explains: "e".repeat(700),
-        here: { text: "h".repeat(300), cite },
-        question: "q".repeat(240),
-        points: Array.from({ length: 4 }, () => "p".repeat(160)),
-      })),
-    };
-    expect(problemsOf(atLimit)).toEqual([]);
+    expect(problemsOf(atCaps(SIZES.caps))).toEqual([]);
+  });
+
+  it("passes at every outer limit only when asked to", () => {
+    const long = atCaps(SIZES.outer);
+    expect(checkGuide(long, source, GUIDE_OUTER_LIMITS).ok).toBe(true);
+    expect(checkWrittenGuide(long, source, GUIDE_OUTER_LIMITS)).toMatchObject({
+      ok: true,
+      stored: { summary: long.summary, question: long.question },
+    });
+    expect(checkWrittenGuide(long, source).ok).toBe(false);
+  });
+
+  it("refuses above an outer limit too", () => {
+    const result = checkWrittenGuide({ ...full, summary: "s".repeat(601) }, source, GUIDE_OUTER_LIMITS);
+    expect(result).toEqual({ ok: false, problems: ["summary: longer than 600 characters"] });
+  });
+
+  it("refuses a concept that is only too long, and does not drop it", () => {
+    const long = withConcept({ explains: "e".repeat(381) });
+    expect(checkWrittenGuide(long, source)).toEqual({
+      ok: false,
+      problems: ["concepts.0.explains: longer than 380 characters"],
+    });
   });
 
   it.each<[string, Guide, string[]]>([
-    ["a long summary", { ...full, summary: "s".repeat(601) }, ["summary: longer than 600 characters"]],
-    ["a long reason", withStop({ reason: "r".repeat(501) }), ["stops.0.reason: longer than 500 characters"]],
-    ["a long look line", withStop({ look: "l".repeat(241) }), ["stops.0.look: longer than 240 characters"]],
+    ["a long summary", { ...full, summary: "s".repeat(281) }, ["summary: longer than 280 characters"]],
+    ["a long title", withStop({ title: "t".repeat(51) }), ["stops.0.title: longer than 50 characters"]],
+    ["a long reason", withStop({ reason: "r".repeat(151) }), ["stops.0.reason: longer than 150 characters"]],
+    ["a long look line", withStop({ look: "l".repeat(141) }), ["stops.0.look: longer than 140 characters"]],
+    [
+      "a long context text",
+      { ...full, context: [{ text: "c".repeat(171), cite: null }] },
+      ["context.0: longer than 170 characters"],
+    ],
+    [
+      "4 context entries",
+      { ...full, context: Array.from({ length: 4 }, () => ({ text: "Unknown.", cite: null })) },
+      ["context: more than 3"],
+    ],
+    ["a long closing question", { ...full, question: "w".repeat(131) }, ["question: longer than 130 characters"]],
+    [
+      "a long raise reason",
+      { ...full, raiseDepth: { depth: "Deep", reason: "d".repeat(121), cite } },
+      ["raiseDepth.reason: longer than 120 characters"],
+    ],
     ["only supporting stops", withStop({ kind: "supporting" }), ["stops: none of them is core"]],
     ["4 concepts", { ...full, concepts: [concept, concept, concept, concept] }, ["concepts: more than 3"]],
-    ["a long name", withConcept({ name: "n".repeat(61) }), ["concepts.0.name: longer than 60 characters"]],
+    ["a long name", withConcept({ name: "n".repeat(51) }), ["concepts.0.name: longer than 50 characters"]],
     [
       "a long explanation",
-      withConcept({ explains: "e".repeat(701) }),
-      ["concepts.0.explains: longer than 700 characters"],
+      withConcept({ explains: "e".repeat(381) }),
+      ["concepts.0.explains: longer than 380 characters"],
     ],
     [
       "a long text about this change",
-      withConcept({ here: { text: "h".repeat(301), cite } }),
-      ["concepts.0.here.text: longer than 300 characters"],
+      withConcept({ here: { text: "h".repeat(171), cite } }),
+      ["concepts.0.here.text: longer than 170 characters"],
     ],
-    ["a long question", withConcept({ question: "q".repeat(241) }), ["concepts.0.question: longer than 240 characters"]],
-    ["1 point", withConcept({ points: ["One"] }), ["concepts.0.points: not 2 to 4"]],
-    ["5 points", withConcept({ points: ["1", "2", "3", "4", "5"] }), ["concepts.0.points: not 2 to 4"]],
+    ["a long question", withConcept({ question: "q".repeat(131) }), ["concepts.0.question: longer than 130 characters"]],
+    ["1 point", withConcept({ points: ["One"] }), ["concepts.0.points: not 2 to 3"]],
+    ["4 points", withConcept({ points: ["1", "2", "3", "4"] }), ["concepts.0.points: not 2 to 3"]],
     [
       "a long point",
-      withConcept({ points: ["One", "p".repeat(161)] }),
-      ["concepts.0.points.1: longer than 160 characters"],
+      withConcept({ points: ["One", "p".repeat(111)] }),
+      ["concepts.0.points.1: longer than 110 characters"],
     ],
     [
       "a wrong quote in a concept",

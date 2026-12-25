@@ -128,8 +128,17 @@ describe("a live guide", () => {
     const sent = world.api.calls[1]?.body["messages"] as { role: string; content: { text: string }[] }[];
     expect(sent.map(({ role }) => role)).toEqual(["user", "assistant", "user"]);
     expect(sent[1]?.content[0]?.text).toBe(wireOf(longTitle));
-    expect(sent[2]?.content[0]?.text).toContain("- stops.0.title: longer than 80 characters");
+    expect(sent[2]?.content[0]?.text).toContain("- stops.0.title: longer than 50 characters");
     expect(stored()?.question).toBe(written.question);
+  });
+
+  it("that is only too long for today's limits is refused first and accepted on the second try", async () => {
+    const long = bad((guide) => void (guide.stops[0]!.title = "a".repeat(80)));
+    world.api.answer(wrote(long), wrote(long));
+    const got = await world.guide();
+    expect(phases(got.frames)).toEqual(["sent", "writing", "checking", "retrying", "done"]);
+    expect(world.api.calls).toHaveLength(2);
+    expect(stored()?.stops[0]?.title).toBe("a".repeat(80));
   });
 
   it("that fails twice stores nothing, and an earlier guide stays", async () => {
