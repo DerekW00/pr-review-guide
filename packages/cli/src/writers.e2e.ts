@@ -120,7 +120,7 @@ describe("the choice of a writer in the built tool, with command lines that are 
       status: 200,
       body: {
         writers: { choice, chosen: true, confirmed: ["codex:plan"] },
-        view: { model: { writer: { choice, name: "Codex" }, host: "OpenAI, through your Codex sign-in" } },
+        view: { model: { writer: { choice, name: "Codex" }, host: "OpenAI" } },
       },
     });
     const old = await guide({ writer: CLAUDE_PLAN.choice });
@@ -131,7 +131,7 @@ describe("the choice of a writer in the built tool, with command lines that are 
     codex.answer(codexAnswer(wireOf(written)));
     const { status, frames } = await guide({ writer: choice });
     expect(status).toBe(200);
-    expect(frames[0]).toMatchObject({ type: "sent", model: choice.model, host: "OpenAI, through your Codex sign-in" });
+    expect(frames[0]).toMatchObject({ type: "sent", model: choice.model, host: "OpenAI" });
     expect(frames.at(-1)).toMatchObject({ type: "done", cached: false, model: choice.model });
     expect(await post("/api/unit/actions", { action: { action: "refresh" } })).toMatchObject({
       status: 200,

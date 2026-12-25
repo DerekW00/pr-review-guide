@@ -137,7 +137,7 @@ describe("AskBox", () => {
       />,
     );
 
-    expect(screen.getByText(/Goes to the Claude API:/)).toBeTruthy();
+    expect(screen.getByText("Sends this hunk's code and your question to the Claude API.")).toBeTruthy();
     expect(screen.getByText(/claude-opus-5-6/)).toBeTruthy();
     expect(document.body.textContent).not.toContain("Today:");
 
@@ -153,7 +153,7 @@ describe("AskBox", () => {
       />,
     );
 
-    expect(screen.getByText(/Goes to proxy\.example\.test:/)).toBeTruthy();
+    expect(screen.getByText(/to proxy\.example\.test\./)).toBeTruthy();
   });
 
   it("streams sent counts, plain text, cites, bad cites, removed notes, model label and no token counts", async () => {
@@ -337,13 +337,13 @@ describe("AskBox", () => {
       />,
     );
 
-    expect(screen.getByText(/open question for you/)).toBeTruthy();
+    expect(screen.getByText(/You may get a hint/)).toBeTruthy();
 
     const field = screen.getByRole("textbox", { name: "Your question" });
     await user.type(field, "What does ttl do?{Enter}");
     await screen.findByText("Check line 12 first.");
 
-    const skipBtn = screen.getByRole("button", { name: "Skip the tool's question and ask again" });
+    const skipBtn = screen.getByRole("button", { name: "Skip question and ask again" });
     await user.click(skipBtn);
 
     await screen.findByText("It halves the timeout.");
@@ -604,7 +604,7 @@ describe("AskBox", () => {
     expect(targetRule).toContain("white-space: nowrap;");
     expect(targetRule).toContain("text-overflow: ellipsis;");
 
-    expect(screen.getByText("This page shows it until you close or reload. prg forgets it after 30 minutes without a question, or when it stops.")).toBeTruthy();
+    expect(screen.getByText("Answers disappear when you reload.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ask" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
 
@@ -870,18 +870,21 @@ describe("AskBox", () => {
       />,
     );
 
-    const line = () => screen.getByText(/The record keeps only that you asked\./);
-    expect(line().textContent).toContain("the code of this hunk");
-    expect(line().textContent).toContain("paths and line ranges of the unit's other hunks");
-    expect(line().textContent).toContain("files that were not checked");
-    expect(line().textContent).not.toContain("open question");
+    const line = () => screen.getByText(/^Sends .* code and your question to the Claude API\.$/);
+    const rest = () => screen.getByText("What else is sent").closest("details");
+    expect(rest()?.open).toBe(false);
+    expect(rest()?.textContent).toContain("The record keeps only that you asked.");
+    expect(line().textContent).toContain("this hunk's code");
+    expect(rest()?.textContent).toContain("paths and line ranges of the unit's other hunks");
+    expect(rest()?.textContent).toContain("files that were not checked");
+    expect(rest()?.textContent).not.toContain("open question");
 
     await user.click(screen.getByRole("radio", { name: "This file" }));
-    expect(line().textContent).toContain("the code of this file");
-    expect(line().textContent).toContain("paths and line ranges of the unit's other hunks");
+    expect(line().textContent).toContain("this file's code");
+    expect(rest()?.textContent).toContain("paths and line ranges of the unit's other hunks");
 
     await user.click(screen.getByRole("radio", { name: "The whole unit" }));
-    expect(line().textContent).toContain("the code of the whole unit");
+    expect(line().textContent).toContain("the whole unit's code");
 
     rerender(
       <AskBox
@@ -894,17 +897,17 @@ describe("AskBox", () => {
         pendingQuestion={true}
       />,
     );
-    expect(line().textContent).toContain("the tool's open question");
+    expect(rest()?.textContent).toContain("the tool's open question");
 
     await user.click(screen.getByRole("radio", { name: "This hunk" }));
     await user.type(screen.getByRole("textbox", { name: "Your question" }), "First question{Enter}");
     await screen.findByText("First reply.");
 
-    expect(line().textContent).toContain("the code of this hunk");
-    expect(line().textContent).toContain("The record keeps only that you asked.");
+    expect(line().textContent).toContain("this hunk's code");
+    expect(rest()?.textContent).toContain("The record keeps only that you asked.");
 
     await user.click(screen.getByRole("radio", { name: "This file" }));
-    expect(line().textContent).toContain("the code of this file");
+    expect(line().textContent).toContain("this file's code");
   });
 
   it("never shows the asked scope in a thread header before sent arrives, and shows only the sent scope", async () => {

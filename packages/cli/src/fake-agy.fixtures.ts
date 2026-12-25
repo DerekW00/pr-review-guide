@@ -8,7 +8,7 @@ export const AGY_PLAN: Writer = {
   model: "gemini-test",
   askEffort: "low",
   guideEffort: "medium",
-  goesTo: "Google, through your Antigravity sign-in",
+  goesTo: "Google",
   paidBy: "your Antigravity sign-in",
 };
 

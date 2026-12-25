@@ -1,4 +1,4 @@
-import { showBidi, WAYS_OUT, type Depth, type QueueItem, type QueueUnit, type QueueView } from "@prg/core";
+import { showBidi, type Depth, type QueueItem, type QueueUnit, type QueueView } from "@prg/core";
 import { useEffect, useId, useRef, type MouseEvent } from "react";
 import { unitHash } from "./location.js";
 import { PrLinkList } from "./pr-link-list.js";
@@ -201,7 +201,6 @@ export function QueueScreen({
           <h1>Queue</h1>
           <div className="queue-sub-row">
             <p className="queue-sub">
-              <span>Open units ordered deepest first.</span>
               <span className="nums">{unitCount(closedUnits)} ended</span>
             </p>
             {onRefresh && (
@@ -297,7 +296,6 @@ export function QueueScreen({
                   Does not fit today · {unitCount(laterItems.length)}
                 </h2>
               </div>
-              <p className="ways-out">Ways out: {WAYS_OUT.join(", ")}</p>
               <ul className="queue-list">
                 {laterItems.map((item) => (
                   <UnitEntry key={item.id} item={item} onHide={onHide} />

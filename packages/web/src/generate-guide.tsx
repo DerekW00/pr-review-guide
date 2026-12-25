@@ -344,8 +344,8 @@ export function GuideWriterPanel({ writer, model, hasGuide, origin, repository, 
   const shown = writer.writingModel ?? model;
   const replaced = hasGuide && wroteIt !== shown.writer.choice.provider ? wroteIt : undefined;
   const name = showBidi(shown.writer.name);
-  const again = replaced === undefined ? "Write it again" : `Write it again with ${name}`;
-  const buttonLabel = hasGuide ? again : `Write the guide with ${name}`;
+  const again = replaced === undefined ? "Write it again" : `Write again with ${name}`;
+  const buttonLabel = hasGuide ? again : `Write guide with ${name}`;
 
   return (
     <section className="live-guide" aria-labelledby={headingId}>

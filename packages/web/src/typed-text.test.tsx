@@ -155,7 +155,7 @@ describe("a skip", () => {
     await page.asks[0]!.end();
     return page;
   }
-  const hintSkip = () => screen.getByRole("button", { name: "Skip the tool's question and ask again" });
+  const hintSkip = () => screen.getByRole("button", { name: "Skip question and ask again" });
 
   it.each([
     ["on an empty field", ""],

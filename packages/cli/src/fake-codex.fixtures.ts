@@ -51,7 +51,7 @@ export const CODEX_PLAN: Writer = {
   model: "gpt-9-large",
   askEffort: "low",
   guideEffort: "medium",
-  goesTo: "OpenAI, through your Codex sign-in",
+  goesTo: "OpenAI",
   paidBy: "your Codex sign-in",
 };
 
