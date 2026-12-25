@@ -170,8 +170,12 @@ describe("guide on the unit page", () => {
   it("shows the raise, the context and the question with their cites", async () => {
     await open(guided);
     const text = within(section());
+    const raise = text.getByText("Critical, raised by a model").closest("details");
+    expect(raise?.open).toBe(false);
+    expect(raise?.textContent).toContain("it ends sessions");
+    expect(text.getByText("Read to answer").closest("p")?.textContent).toBe("Read to answer What happens to open sessions?");
     for (const line of [
-      "Critical, raised by a model: it ends sessions",
+      "it ends sessions",
       "The web app reads this value",
       "Mobile clients may not",
       "No line cited",
@@ -187,13 +191,15 @@ describe("guide on the unit page", () => {
   });
 
   it("labels each model text and keeps the diffs and buttons out from under a model heading", async () => {
-    await open(guided);
+    const { user } = await open(guided);
+    await user.click(button(/^2\. Then the lifetime/));
     expect(screen.queryByRole("heading", { name: MODEL_LABEL })).toBeNull();
     expect(screen.queryByRole("region", { name: MODEL_LABEL })).toBeNull();
     const blocks = new Set(
       [
         "Sessions end sooner now",
-        "Critical, raised by a model: it ends sessions",
+        "Critical, raised by a model",
+        "it ends sessions",
         "The web app reads this value",
         "Mobile clients may not",
         "What happens to open sessions?",
@@ -210,11 +216,14 @@ describe("guide on the unit page", () => {
     }
   });
 
-  it("shows the model stops in the guide's order, open, and goes back to the rule stops", async () => {
+  it("shows the model stops in the guide's order, one open, and goes back to the rule stops", async () => {
     const { actions, user } = await open(guided);
     expect(stopNames()).toEqual(MODEL_STOPS);
-    expect(stopButtons().map((each) => each.getAttribute("aria-expanded"))).toEqual(["true", "true"]);
+    expect(stopButtons().map((each) => each.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+    expect(within(section()).queryByText("Sessions end sooner")).toBeNull();
     await waitFor(() => expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" }));
+    await user.click(button(/^2\. Then the lifetime/));
+    expect(stopButtons().map((each) => each.getAttribute("aria-expanded"))).toEqual(["true", "true"]);
 
     const text = within(section());
     for (const line of [
@@ -275,6 +284,7 @@ describe("guide on the unit page", () => {
     const { user } = await open(withCards({ open: card, area }, guided));
     const field = (name: string) => screen.getByRole<HTMLTextAreaElement>("textbox", { name });
     await user.type(field(card.question), "both end early");
+    await user.click(button(/^2\. Then the lifetime/));
     await user.click(screen.getByLabelText("Diff of src/session.ts"));
     await user.type(field("Your answer"), "sign in");
     await user.click(radio("Order from the rules"));
@@ -303,6 +313,7 @@ describe("guide on the unit page", () => {
   it("names the pull request of a file when a stop holds several", async () => {
     const { user } = await open(guided);
     await user.click(radio("Order from the model"));
+    await user.click(button(/^2\. Then the lifetime/));
     expect(screen.getAllByRole("heading", { level: 4 }).map((each) => each.textContent)).toEqual([
       "#8 src/use.ts",
       "#7 src/util.ts",
@@ -313,6 +324,7 @@ describe("guide on the unit page", () => {
   it("draws the divider of a model stop above its title, not between its title and its reason", async () => {
     const { user } = await open(guided);
     await user.click(radio("Order from the model"));
+    await user.click(button(/^2\. Then the lifetime/));
     const style = document.head.appendChild(document.createElement("style"));
     style.textContent =
       readFileSync(resolve(import.meta.dirname, "tokens.css"), "utf8") +
@@ -440,7 +452,7 @@ describe("guide on the unit page", () => {
       raised: { depth: "Critical", reason: evil("raise"), cite: at("raise") },
     };
     const { user } = await open({ ...stackView, guide: hostile });
-    await user.click(button(/^Compare with the points/));
+    await user.click(button(/^Show the answer/));
     const text = section().textContent;
     const modelTexts = ["summary", "title", "reason", "look", "context", "question", "raise"];
     const conceptTexts = ["concept", "explains", "here", "concept question", "point"];
@@ -470,10 +482,10 @@ describe("guide on the unit page", () => {
     expect(radio("Order from the model").checked).toBe(true);
     expect(button(/^1\. Start at the callers/).getAttribute("aria-expanded")).toBe("true");
     await tabTo(button(/^2\. Then the lifetime/));
-    await user.keyboard("{Enter}");
-    expect(button(/^2\. Then the lifetime/).getAttribute("aria-expanded")).toBe("false");
-    await user.keyboard("{Enter}");
-    expect(button(/^2\. Then the lifetime/).getAttribute("aria-expanded")).toBe("true");
+    for (const expanded of ["true", "false", "true"]) {
+      await user.keyboard("{Enter}");
+      expect(button(/^2\. Then the lifetime/).getAttribute("aria-expanded")).toBe(expanded);
+    }
     await waitFor(() =>
       expect(actions.filter((each) => each.action === "guide_shown" && each.stopId === "g2")).toHaveLength(1),
     );

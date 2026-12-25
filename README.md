@@ -129,7 +129,7 @@ The page shows a short section about the change, then the guide. The guide is op
 A guide has these parts:
 
 - A summary: what the whole change does and which part depends on which.
-- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section says what the code does and names one thing to look for.
+- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section names one thing to find out, then says what the code does. One section is open at a time. After its last mark, the page stops at the end of the section, and a button opens the next one.
 - Up to 3 concepts: general engineering knowledge that this change is an example of. Each one says what the idea is, when it fails and where this change shows it. Then it asks you a question and gives 2 to 4 points to compare your answer with. The explanation is general. It is not a fact about the repository.
 - Context, and one question about the whole change.
 

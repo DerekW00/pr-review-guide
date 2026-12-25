@@ -1,0 +1,114 @@
+.unit .guide-stop.is-closed {
+  margin-top: 0;
+  padding: var(--s-1) 0;
+  border-top-color: var(--border);
+}
+
+.unit .guide-stop.is-closed .guide-stop-head {
+  flex-wrap: nowrap;
+  gap: var(--s-1);
+  margin-bottom: 0;
+}
+
+.unit .guide-stop:not(.is-closed) + .guide-stop.is-closed {
+  margin-top: var(--s-5);
+}
+
+.unit .section-state {
+  flex: none;
+  width: 1.1rem;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.unit .guide-notes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--s-4);
+}
+
+.unit .guide-notes .guide-more {
+  margin: 0;
+}
+
+.unit .guide-notes .guide-more[open] {
+  flex-basis: 100%;
+}
+
+.unit .guide-top + .guide-stop {
+  margin-top: var(--s-3);
+  padding-top: var(--s-2);
+}
+
+.unit .guide-find {
+  font-size: var(--text-base);
+}
+
+.unit .guide-text .model-label {
+  white-space: nowrap;
+}
+
+.unit .guide-raised > p {
+  margin: var(--s-1) 0 0;
+}
+
+.unit .section-end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-3);
+  margin-top: var(--s-4);
+}
+
+.unit .section-end .concept {
+  margin: 0;
+}
+
+.unit .section-end-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+
+.unit .section-end-next p {
+  margin: 0;
+}
+
+.unit .section-end-next .btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.unit .concept-head,
+.unit .concept-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+}
+
+.unit .concept-answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.unit .concept-answer[hidden] {
+  display: none;
+}
+
+.unit .back-at {
+  margin: 0 0 var(--s-2);
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
+.unit .end-question {
+  max-width: 76ch;
+  margin: 0;
+  overflow-wrap: anywhere;
+}

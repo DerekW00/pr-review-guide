@@ -470,8 +470,9 @@ describe("a stored guide", () => {
         sections={{ stops: new Set<string>(), supporting: false }}
         onToggle={() => {}}
         onToggleSupporting={() => {}}
-        onGoToConcept={() => {}}
         onMarkSection={() => {}}
+        onNextSection={() => {}}
+        onEndUnit={() => {}}
         onShowLine={() => null}
         savingMark={null}
         markErrors={new Map()}

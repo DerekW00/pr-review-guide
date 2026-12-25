@@ -31,6 +31,7 @@ export interface HunkSlots {
   readonly onSelect: (part: PartKey) => void;
   readonly onToggleFold: (part: PartKey) => void;
   readonly onMarkFile: (fileKey: string, parts: readonly PartKey[], mark: Mark) => void;
+  readonly beforeHunk?: ((hunk: HunkView) => ReactNode) | undefined;
   readonly afterHunk?: ((hunk: HunkView) => ReactNode) | undefined;
 }
 
@@ -46,6 +47,7 @@ function Hunk({
   onDismissMarkError,
   onSelect,
   onToggleFold,
+  beforeHunk,
   afterHunk,
 }: Omit<HunkSlots, "onMarkFile"> & {
   hunk: HunkView;
@@ -62,6 +64,7 @@ function Hunk({
 
   return (
     <div className="hunk-wrap" onFocus={() => onSelect(part)} onClick={() => onSelect(part)}>
+      {beforeHunk?.(hunk)}
       <div
         className={folded ? "hunk is-folded" : "hunk"}
         id={id}
