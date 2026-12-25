@@ -103,6 +103,7 @@ export interface GuideWriterOptions {
   readonly onDone: () => Promise<void> | void;
   readonly onAnnounce?: ((text: string) => void) | undefined;
   readonly onWriterChanged?: (() => void) | undefined;
+  readonly onStart?: (() => void) | undefined;
 }
 
 export interface GuideWriter {
@@ -127,6 +128,7 @@ export function useGuideWriter({
   onDone,
   onAnnounce,
   onWriterChanged,
+  onStart,
 }: GuideWriterOptions): GuideWriter {
   const sharedRuns = useContext(GuideRunsContext);
   const ownRuns = useGuideRuns();
@@ -194,6 +196,7 @@ export function useGuideWriter({
     if (controllerRef.current || !api || !model) return;
     const controller = new AbortController();
     controllerRef.current = controller;
+    onStart?.();
     setRunning(true);
     setStartedWith(model);
     setPhase("starting");
@@ -216,6 +219,15 @@ export function useGuideWriter({
       for await (const frame of api.guide(request, controller.signal)) {
         if (!mountedRef.current || controller.signal.aborted) break;
         switch (frame.type) {
+          case "joined":
+            setStartedWith({
+              ...model,
+              writer: frame.writer,
+              model: frame.model,
+              guideEffort: frame.effort,
+              host: frame.host,
+            });
+            break;
           case "sent":
             sent = {
               hunks: frame.hunks,
@@ -329,8 +341,9 @@ export function GuideWriterPanel({ writer, model, hasGuide, origin, repository, 
   const written = outcome?.kind === "written" ? outcome : null;
   const failure = outcome?.kind === "failed" ? outcome : null;
   const wroteIt = origin?.provider ?? (origin && origin.route !== "agent" ? "claude" : undefined);
-  const replaced = hasGuide && wroteIt !== model.writer.choice.provider ? wroteIt : undefined;
-  const name = showBidi(model.writer.name);
+  const shown = writer.writingModel ?? model;
+  const replaced = hasGuide && wroteIt !== shown.writer.choice.provider ? wroteIt : undefined;
+  const name = showBidi(shown.writer.name);
   const again = replaced === undefined ? "Write it again" : `Write it again with ${name}`;
   const buttonLabel = hasGuide ? again : `Write the guide with ${name}`;
 
@@ -342,12 +355,12 @@ export function GuideWriterPanel({ writer, model, hasGuide, origin, repository, 
       {children}
 
       <p className="live-meta">
-        {formatPreGuidePrefix(model)}
+        {formatPreGuidePrefix(shown)}
       </p>
 
-      <WriterLine model={writer.writingModel ?? model} />
+      <WriterLine model={shown} />
 
-      {!hasGuide && !model.writer.chosen && repository !== undefined && (
+      {!model.writer.chosen && repository !== undefined && (
         <>
           <p className="live-meta">Nothing is sent until you press the button.</p>
           <p className="live-meta">{`After that, prg starts guides for ${showBidi(repository)} by itself.`}</p>

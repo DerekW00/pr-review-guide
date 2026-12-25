@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   addUsage,
   checkWrittenGuide,
@@ -27,7 +28,7 @@ import { usageToday } from "./model-usage.js";
 import type { ModelDesk } from "./server.js";
 import { liveSettings, type Settings } from "./settings.js";
 import type { ModelUnit } from "./workbench.js";
-import { keepPressedWriter, routeOf, shownWriter, type Writer } from "./writer.js";
+import { keepPressedWriter, routeOf, shownWriter, writerView, type Writer } from "./writer.js";
 
 const MAX_TOKENS = 32_000;
 const TRIES = 2;
@@ -80,12 +81,22 @@ interface Asked {
   readonly left: AbortController;
 }
 
+interface WriterJob extends GuideJob {
+  readonly writer: Writer;
+}
+
 interface Unfinished {
   readonly commits: string;
   readonly frame: Extract<GuideFrame, { type: "error" | "stopped" }>;
 }
 
-function timedOut(error: unknown): error is ModelFailure | ModelRefusal {
+function joinedFrame(writer: Writer): GuideFrame {
+  const { model, guideEffort: effort, goesTo: host } = writer;
+  return { type: "joined", writer: writerView(writer, true), model, effort, host };
+}
+
+function mayBeBilled(error: unknown): error is ModelFailure | ModelRefusal {
+  if (error instanceof ModelFailure && error.mayBeBilled) return true;
   return (error instanceof ModelFailure || error instanceof ModelRefusal) && error.code === "timed_out";
 }
 
@@ -104,7 +115,7 @@ export function createLiveGuide({
   const asking = new Set<Asked>();
   const unfinished = new Map<string, Unfinished>();
   const followed = new Set<string>();
-  let job: GuideJob | null = null;
+  let job: WriterJob | null = null;
   let settled = 0;
 
   async function* write(
@@ -195,20 +206,21 @@ export function createLiveGuide({
         yield frame;
       }
     } catch (error) {
-      const late = timedOut(error) ? error.view() : null;
-      const frame = { type: "error", usage: null, ...(late ?? { code: "api_error", error: BROKE_OFF }) } as const;
-      const maybeBilled = sent || late !== null;
+      const unclear = mayBeBilled(error) ? error.view() : null;
+      const frame = { type: "error", usage: null, ...(unclear ?? { code: "api_error", error: BROKE_OFF }) } as const;
+      const maybeBilled = sent || unclear !== null;
       if (maybeBilled && !signal.aborted) unfinished.set(unit, { commits, frame });
       if (!maybeBilled && !signal.aborted) await appendStart(configDir, now(), { unit, commits, state: "not_sent" });
       throw error;
     }
   }
 
-  function start(unit: ModelUnit, settings: Settings, writer: Writer): GuideJob {
+  function start(unit: ModelUnit, settings: Settings, writer: Writer): WriterJob {
     const { unit: id, commits } = unit.source;
-    const started = startGuideJob(id, (signal) =>
+    const running = startGuideJob(id, (signal) =>
       remember(id, JSON.stringify(commits), write(unit, settings, writer, signal), signal),
     );
+    const started = { ...running, writer };
     job = started;
     followed.clear();
     void started.settled.then(() => {
@@ -240,7 +252,9 @@ export function createLiveGuide({
       const id = unit.source.unit;
       if (job?.unit === id && job.running()) {
         followed.add(refKey(ref));
-        yield* job.follow(signal);
+        const joined = job;
+        if (!isDeepStrictEqual(joined.writer.choice, writer.choice)) yield joinedFrame(joined.writer);
+        yield* joined.follow(signal);
         return;
       }
       if (!regenerate && unit.guide?.state === "open") {

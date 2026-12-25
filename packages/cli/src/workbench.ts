@@ -14,7 +14,6 @@ import {
   offerEvents,
   plainLine,
   planDay,
-  PROVIDER_NAMES,
   END_STATE_LABELS,
   groupUnits,
   guideSource,
@@ -76,7 +75,7 @@ import {
 } from "./settings.js";
 import { createCardDesk } from "./unit-cards.js";
 import { buildUnitView, currentParts, unitEvents, type LayerThreads } from "./unit-view.js";
-import { writerFor, type Kits } from "./writer.js";
+import { writerToShow, writerView, type Kits } from "./writer.js";
 
 const QUEUE_PRS = 100;
 export const PART_CHANGED = "This part changed on GitHub. Reload the page.";
@@ -133,6 +132,7 @@ interface LoadedUnit {
 interface ModelSide {
   readonly guide: StoredGuideRead;
   readonly model: ModelView | null;
+  readonly live: boolean;
 }
 
 interface ContextCall {
@@ -471,18 +471,20 @@ export function createWorkbench({
 
   async function modelSide(ref: PrRef, triaged: TriagedUnit): Promise<ModelSide> {
     const settings = await readSettings(configDir);
-    if (modelRouteFor(settings, ref) === "off") return { guide: null, model: null };
+    if (modelRouteFor(settings, ref) === "off") return { guide: null, model: null, live: false };
     const guide = await readGuide(configDir, triaged.id);
     const source = sourceOf(triaged);
     const named = triaged.layers.every(({ pr, repository }) => namesRepository(pr.ref, repository));
-    if (liveRouteFor(settings, ref) === null || !named || source.hunks.length === 0) return { guide, model: null };
+    const live = liveRouteFor(settings, ref) !== null;
+    const shown = live && named && source.hunks.length > 0 ? await writerToShow(configDir, settings, ref, kits) : null;
+    if (shown === null) return { guide, model: null, live };
     const { maxContextChars, dailyTokens } = settings.model;
-    const { writer, chosen } = await writerFor(configDir, settings, ref, kits);
-    const { choice, goesTo, paidBy } = writer;
+    const { writer, chosen } = shown;
     return {
       guide,
+      live,
       model: {
-        writer: { choice, name: PROVIDER_NAMES[choice.provider], paidBy, chosen },
+        writer: writerView(writer, chosen),
         model: writer.model,
         askEffort: writer.askEffort,
         guideEffort: writer.guideEffort,
@@ -490,18 +492,19 @@ export function createWorkbench({
         chars: modelSourceChars(source, "all"),
         maxContextChars,
         today: await usageToday(configDir, dailyTokens, now()),
-        host: goesTo,
+        host: writer.goesTo,
       },
     };
   }
 
   function guidedView(
     { triaged, threads }: LoadedUnit,
-    { guide, model }: ModelSide,
+    { guide, model, live }: ModelSide,
     history: readonly RecordEvent[],
   ): UnitView {
     const view = withGuide(buildUnitView(triaged, threads, history), guide);
-    return model ? { ...view, model } : { ...view, settingsFile: settingsPath(configDir) };
+    if (model) return { ...view, model };
+    return live ? view : { ...view, settingsFile: settingsPath(configDir) };
   }
 
   function sentSource({ triaged }: LoadedUnit): GuideSource {

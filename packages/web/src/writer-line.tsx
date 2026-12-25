@@ -24,6 +24,7 @@ export interface WriterControls {
   readonly version: number;
   readonly notice: string | null;
   readonly reportChanged: (turn?: number) => void;
+  readonly requestStarted: () => void;
   readonly saved: () => Promise<void>;
 }
 
@@ -51,6 +52,8 @@ export function useWriterControls(
     void refreshRef.current();
   }, []);
 
+  const requestStarted = useCallback(() => setNotice(null), []);
+
   const saved = useCallback(async () => {
     setNotice(null);
     setVersion((before) => before + 1);
@@ -58,8 +61,8 @@ export function useWriterControls(
   }, []);
 
   return useMemo(
-    () => (api ? { api, unitRef, repository, version, notice, reportChanged, saved } : null),
-    [api, unitRef, repository, version, notice, reportChanged, saved],
+    () => (api ? { api, unitRef, repository, version, notice, reportChanged, requestStarted, saved } : null),
+    [api, unitRef, repository, version, notice, reportChanged, requestStarted, saved],
   );
 }
 
@@ -149,6 +152,7 @@ function AccessChoices({
             <strong>{ACCESS_LABELS[access.access]}</strong>
             <span className="live-meta">
               {access.ready ? `Ready. Paid by ${showBidi(access.paidBy)}.` : showBidi(access.why)}
+              {access.ready && access.access === "key" && " Billed for each call."}
             </span>
           </span>
         </label>
@@ -179,6 +183,13 @@ function ChangePanel({
   const askedRef = useRef(0);
   const routeOffRef = useRef(onRouteOff);
   routeOffRef.current = onRouteOff;
+
+  const cancelledRef = useRef(false);
+  const focusAfterCancel = useCallback((node: HTMLButtonElement | null) => {
+    if (!node || !cancelledRef.current) return;
+    cancelledRef.current = false;
+    node.focus();
+  }, []);
 
   const focusOnMount = useCallback((node: HTMLDivElement | null) => node?.focus(), []);
 
@@ -305,7 +316,7 @@ function ChangePanel({
               ? `${capitalized(showBidi(access.paidBy))} is billed for each call.`
               : `prg uses ${showBidi(access.paidBy)} on the machine where it runs.`}
           </p>
-          <p>prg also sends code when you open a unit without a guide.</p>
+          <p>prg also sends code by itself. It does so when you open a unit without a guide.</p>
           <p>Check your employer's rules.</p>
           <div className="live-actions">
             <button
@@ -316,7 +327,14 @@ function ChangePanel({
             >
               {`Use ${showBidi(provider.name)}`}
             </button>
-            <button type="button" className="live-btn" onClick={() => setConfirming(false)}>
+            <button
+              type="button"
+              className="live-btn"
+              onClick={() => {
+                cancelledRef.current = true;
+                setConfirming(false);
+              }}
+            >
               Cancel
             </button>
           </div>
@@ -325,7 +343,13 @@ function ChangePanel({
         <div className="live-actions">
           {view && (
             <>
-              <button type="button" className="live-btn live-btn-primary" disabled={!model || saving} onClick={use}>
+              <button
+                ref={focusAfterCancel}
+                type="button"
+                className="live-btn live-btn-primary"
+                disabled={!model || saving}
+                onClick={use}
+              >
                 Use this writer
               </button>
               <button type="button" className="live-btn" onClick={() => setChecks((before) => before + 1)}>
@@ -360,6 +384,7 @@ export function WriterLine({ model }: { readonly model: ModelView }) {
     <div className="live-writer">
       <div className="live-writer-line">
         <span>{`Writer: ${PROVIDER_NAMES[choice.provider]} · ${ACCESS_NAMES[choice.access]} · ${showBidi(model.model)}`}</span>
+        {!model.writer.chosen && <span className="live-meta">{`Paid by ${showBidi(model.writer.paidBy)}.`}</span>}
         {!routeOff && (
           <button
             ref={changeRef}

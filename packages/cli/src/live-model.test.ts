@@ -243,6 +243,17 @@ describe("the daily limit and who pays", () => {
     expect(logged()).toMatchObject(lines);
   });
 
+  it("drops the estimate of a call that was stopped before it was sent", async () => {
+    const stop = new AbortController();
+    kit.answer(async function* () {
+      stop.abort();
+      throw new ModelFailure("writer_not_ready");
+    });
+    const live = createLiveModel(configDir, now, [kit]);
+    expect(await gather(live.call(await asked("key"), stop.signal))).toEqual([]);
+    expect(logged()).toEqual([]);
+  });
+
   it("counts the estimate of a call that has reported nothing yet", async () => {
     settings({ "octo/widgets": "api" }, { dailyTokens: SENT.input });
     const live = createLiveModel(configDir, now, [kit]);

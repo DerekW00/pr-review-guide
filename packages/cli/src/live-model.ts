@@ -84,6 +84,10 @@ export function createLiveModel(configDir: string, now: () => Date, kits: Kits):
     const mine = await admit(request);
     let answered = false;
     try {
+      if (signal.aborted) {
+        mine.usage = null;
+        return;
+      }
       const client = kit.client((usage) => {
         answered = true;
         mine.usage = usage;
@@ -95,7 +99,9 @@ export function createLiveModel(configDir: string, now: () => Date, kits: Kits):
         yield event;
       }
     } catch (error) {
-      if (!answered && wasRefused(error)) mine.usage = null;
+      const unsent = !answered && wasRefused(error);
+      if (unsent) mine.usage = null;
+      if (unsent && signal.aborted) return;
       throw error;
     } finally {
       await settle(mine);

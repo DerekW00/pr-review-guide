@@ -3,7 +3,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { earlierAnswerText, type Effort, type ModelErrorCode, type PrRef, type TokenUsage } from "@prg/core";
 import type { z } from "zod";
 import { UserError } from "./errors.js";
-import { ModelFailure } from "./model-failure.js";
+import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { liveRouteFor, LiveRouteOff, liveSettings, type Settings } from "./settings.js";
 import type { Writer } from "./writer.js";
 
@@ -16,6 +16,18 @@ const CLIENT_OPTIONS = { maxRetries: 0, logLevel: "off", openTelemetry: false } 
 const API_HOST = "api.anthropic.com";
 const THIS_MACHINE = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
+const CREDENTIAL_HEADERS: ReadonlySet<string> = new Set(["authorization", "x-api-key"]);
+const OTHER_CREDENTIAL =
+  "ANTHROPIC_CUSTOM_HEADERS holds a key or a sign-in of its own. prg cannot tell who pays for such a call. Remove that header, then start prg again.";
+const MAY_BE_BILLED: ReadonlySet<ModelErrorCode> = new Set(["network", "api_error"]);
+const NEVER_CONNECTED: ReadonlySet<unknown> = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
 const THINKING: ReadonlySet<string> = new Set(["thinking", "redacted_thinking", "connector_text"]);
 
 const CODE_BY_TYPE: ReadonlyMap<string | null, ModelErrorCode> = new Map([
@@ -222,14 +234,26 @@ function isSafe({ protocol, hostname }: URL): boolean {
   return protocol === "https:" || THIS_MACHINE.test(hostname);
 }
 
-function guardedFetch(refuse: (host: string) => void): typeof fetch {
+function neverConnected(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : null;
+  return cause instanceof Error && "code" in cause && NEVER_CONNECTED.has(cause.code);
+}
+
+function guardedFetch(refuse: (host: string) => void, reached: (server: boolean) => void): typeof fetch {
   return async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     if (!isSafe(url)) {
       refuse(url.host);
       throw new Error("refused");
     }
-    return fetch(input, { ...init, redirect: "error" });
+    const isCall = url.pathname.endsWith("/v1/messages");
+    if (isCall) reached(true);
+    try {
+      return await fetch(input, { ...init, redirect: "error" });
+    } catch (error) {
+      if (isCall && neverConnected(error)) reached(false);
+      throw error;
+    }
   };
 }
 
@@ -245,27 +269,57 @@ function claudeClient(send: typeof fetch): Anthropic {
   return key ? new Anthropic({ ...options, apiKey: key, authToken: null }) : new Anthropic(options);
 }
 
-export type KeyPayer = "ANTHROPIC_API_KEY" | "ANTHROPIC_AUTH_TOKEN" | "profile";
+export type KeyPayer = "ANTHROPIC_API_KEY" | "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_FEDERATION_RULE_ID" | "profile";
 
 export interface KeyAccess {
   readonly payer: KeyPayer | null;
   readonly host: string | null;
   readonly problem: string | null;
+  readonly usable: boolean;
+}
+
+function isFederated(): boolean {
+  const {
+    ANTHROPIC_PROFILE: profile,
+    ANTHROPIC_FEDERATION_RULE_ID: rule,
+    ANTHROPIC_ORGANIZATION_ID: organization,
+    ANTHROPIC_IDENTITY_TOKEN_FILE: file,
+    ANTHROPIC_IDENTITY_TOKEN: token,
+  } = process.env;
+  return !profile?.trim() && Boolean(rule?.trim() && organization?.trim() && (file?.trim() || token?.trim()));
+}
+
+function hasOtherCredential(): boolean {
+  const lines = (process.env["ANTHROPIC_CUSTOM_HEADERS"] ?? "").split("\n");
+  return lines.some((line) => {
+    const [name = "", ...value] = line.split(":");
+    return value.length > 0 && CREDENTIAL_HEADERS.has(name.trim().toLowerCase());
+  });
 }
 
 function payerOf({ apiKey, authToken, credentials }: Anthropic): KeyPayer | null {
   if (apiKey !== null) return "ANTHROPIC_API_KEY";
   if (authToken !== null) return "ANTHROPIC_AUTH_TOKEN";
-  return credentials === null ? null : "profile";
+  if (credentials === null) return null;
+  return isFederated() ? "ANTHROPIC_FEDERATION_RULE_ID" : "profile";
 }
 
 export async function keyAccess(): Promise<KeyAccess> {
   const client = claudeClient(() => Promise.reject(new Error("no request")));
-  await client.buildRequest({ method: "post", path: "/v1/messages" }).catch(() => undefined);
+  const usable = await client.buildRequest({ method: "post", path: "/v1/messages" }).then(
+    () => true,
+    (error: unknown) => error instanceof APIConnectionError,
+  );
   const { baseURL } = client;
   const url = URL.canParse(baseURL) ? new URL(baseURL) : null;
-  const problem = url === null || isSafe(url) ? null : insecureHost(url.host).message;
-  return { payer: payerOf(client), host: hostOf(baseURL), problem };
+  const insecure = url === null || isSafe(url) ? null : insecureHost(url.host).message;
+  const payer = payerOf(client);
+  return {
+    payer,
+    host: hostOf(baseURL),
+    problem: hasOtherCredential() ? OTHER_CREDENTIAL : insecure,
+    usable: usable && payer !== null,
+  };
 }
 
 export async function modelHost(): Promise<string | null> {
@@ -279,6 +333,9 @@ export function createModelClient(
   async function* call(request: ModelRequest, signal: AbortSignal): AsyncGenerator<ModelEvent> {
     if (signal.aborted) return;
     const { model } = await liveSettings(configDir, request.source.ref);
+    const { problem, usable } = await keyAccess();
+    if (problem !== null) throw new ModelRefusal("writer_not_ready", problem);
+    if (!usable) throw new ModelFailure("no_key");
     const body: Parameters<Anthropic["beta"]["messages"]["stream"]>[0] = {
       model: request.source.writer.model,
       max_tokens: request.maxTokens,
@@ -290,9 +347,18 @@ export function createModelClient(
       ...(model.fallback === "default" ? { fallbacks: "default" } : {}),
     };
     let answered = false;
+    let sent = false;
     const insecure: string[] = [];
     try {
-      const client = claudeClient(guardedFetch((host) => insecure.push(host)));
+      signal.throwIfAborted();
+      const client = claudeClient(
+        guardedFetch(
+          (host) => insecure.push(host),
+          (server) => {
+            sent = server;
+          },
+        ),
+      );
       const stream = client.beta.messages.stream(body, { signal });
       stream.on("connect", () => {
         answered = true;
@@ -321,9 +387,13 @@ export function createModelClient(
       if (signal.aborted) return;
       yield endOf(stream.receivedMessages.at(-1) ?? (await stream.finalMessage()), request);
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted && sent) return;
+      if (signal.aborted) throw new ModelFailure("writer_not_ready");
       const [host] = insecure;
-      throw host === undefined ? failureOf(error, answered) : insecureHost(host);
+      if (host !== undefined) throw insecureHost(host);
+      const failure = failureOf(error, answered);
+      const { code, retryAfterSeconds } = failure;
+      throw sent && MAY_BE_BILLED.has(code) ? new ModelFailure(code, retryAfterSeconds, undefined, true) : failure;
     }
   }
   return { call };

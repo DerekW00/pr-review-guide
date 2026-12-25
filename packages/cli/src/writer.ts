@@ -9,11 +9,12 @@ import {
   type Provider,
   type TokenUsage,
   type WriterChoice,
+  type WriterView,
 } from "@prg/core";
 import type { ModelClient } from "./model-client.js";
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { liveRouteFor, LiveRouteOff, type LiveRoute, type Settings } from "./settings.js";
-import { changeWriter, pairOf, readWriter } from "./writers-store.js";
+import { changeWriter, pairOf, readWriter, type WriterEntry } from "./writers-store.js";
 
 export interface Destination {
   readonly goesTo: string;
@@ -78,15 +79,12 @@ async function destinationOf(kit: ProviderKit, access: Access): Promise<Destinat
   }
 }
 
-export async function writerFor(
-  configDir: string,
+async function currentWriter(
   settings: Settings,
-  ref: PrRef,
+  route: LiveRoute,
   kits: Kits,
+  entry: WriterEntry | null,
 ): Promise<CurrentWriter> {
-  const route = liveRouteFor(settings, ref);
-  if (route === null) throw new LiveRouteOff(configDir, ref);
-  const entry = await readWriter(configDir, ref, route);
   const { choice, efforts } = entry ?? { choice: defaultChoice(route), efforts: [] };
   const { goesTo, paidBy } = await destinationOf(kitOf(kits, choice.provider), choice.access);
   const { id, askEffort, guideEffort } = settings.model;
@@ -101,6 +99,33 @@ export async function writerFor(
     },
     chosen: entry !== null,
   };
+}
+
+export async function writerFor(
+  configDir: string,
+  settings: Settings,
+  ref: PrRef,
+  kits: Kits,
+): Promise<CurrentWriter> {
+  const route = liveRouteFor(settings, ref);
+  if (route === null) throw new LiveRouteOff(configDir, ref);
+  return currentWriter(settings, route, kits, await readWriter(configDir, ref, route));
+}
+
+export async function writerToShow(
+  configDir: string,
+  settings: Settings,
+  ref: PrRef,
+  kits: Kits,
+): Promise<CurrentWriter | null> {
+  const route = liveRouteFor(settings, ref);
+  if (route === null) return null;
+  const entry = await readWriter(configDir, ref, route).catch(() => null);
+  return currentWriter(settings, route, kits, entry).catch(() => null);
+}
+
+export function writerView({ choice, paidBy }: Writer, chosen: boolean): WriterView {
+  return { choice, name: PROVIDER_NAMES[choice.provider], paidBy, chosen };
 }
 
 export async function shownWriter(

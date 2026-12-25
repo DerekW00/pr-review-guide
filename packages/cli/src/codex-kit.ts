@@ -12,6 +12,7 @@ import {
   NO_TOOLS,
   privateHome,
   readCatalog,
+  readLinkedCatalog,
   readyCodex,
   STATUS_LIMIT_MS,
   stepOf,
@@ -23,7 +24,7 @@ import { ModelRefusal } from "./model-failure.js";
 import { startProofServer, type ProofAnswer, type ProofReply, type ProofRequest } from "./proof-server.js";
 import type { Destination, ProviderKit } from "./writer.js";
 import { changeChecks, readChecks } from "./writer-checks.js";
-import { createRun } from "./writer-run.js";
+import { createRun, type AddedVariables, type WriterRun } from "./writer-run.js";
 
 const KEPT_TOOL = "Codex keeps one tool that prg cannot remove, a question to you. It fails here.";
 const OFFERED = ["request_user_input"] as const;
@@ -91,11 +92,20 @@ export function offeredTools({ json }: ProofRequest): string[] | null {
   return [asked.data, ...asked.data.input].flatMap(({ tools }) => namesOf(tools));
 }
 
-export async function proveCodex(prompt: string, answer: ProofAnswer, signal: AbortSignal): Promise<CodexProof> {
+function emptyHome(run: WriterRun): Promise<AddedVariables> {
+  return privateHome(run, FAKE_KEY);
+}
+
+export async function proveCodex(
+  prompt: string,
+  answer: ProofAnswer,
+  signal: AbortSignal,
+  homeOf: (run: WriterRun) => Promise<AddedVariables> = emptyHome,
+): Promise<CodexProof> {
   const run = await createRun();
   const server = await startProofServer(answer);
   try {
-    const env = { ...(await privateHome(run, FAKE_KEY)), NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" };
+    const env = { ...(await homeOf(run)), NO_PROXY: "127.0.0.1", no_proxy: "127.0.0.1" };
     const catalog = await readCatalog(run, { ...env, CODEX_API_KEY: undefined }, signal);
     const [first] = modelChoices(catalog, "key");
     if (!first?.id) return { requests: [], steps: [] };
@@ -116,6 +126,10 @@ export async function proveCodex(prompt: string, answer: ProofAnswer, signal: Ab
   }
 }
 
+function isModelCall({ method, path }: ProofRequest): boolean {
+  return method === "POST" && /\/responses(?:[/?]|$)/.test(path);
+}
+
 async function offersNoTools(signal: AbortSignal): Promise<boolean> {
   const [asked, secret, word] = [randomUUID(), randomUUID(), randomUUID()];
   const files = await createRun();
@@ -124,9 +138,9 @@ async function offersNoTools(signal: AbortSignal): Promise<boolean> {
     await writeFile(canary, secret);
     const answer = JSON.stringify({ word });
     const { requests, steps } = await proveCodex(`${asked} @${canary}`, () => codexMessage(answer), signal);
-    const calls = requests.filter(({ text }) => text.includes(asked));
+    const calls = requests.filter(isModelCall);
     return (
-      calls.length > 0 &&
+      calls.some(({ text }) => text.includes(asked)) &&
       calls.every((call) => offeredTools(call)?.join() === OFFERED.join()) &&
       requests.every(({ text }) => !text.includes(secret)) &&
       steps.some((step) => step.type === "answer" && step.text === answer) &&
@@ -197,7 +211,7 @@ export function createCodexKit(configDir: string): ProviderKit {
       const env = await readyCodex(run, access, guards, signal);
       const kept = lists.get(access);
       const fresh = !again && isFresh(kept, MODELS_MS);
-      const models = fresh ? kept.value : modelChoices(await readCatalog(run, env, signal), access);
+      const models = fresh ? kept.value : modelChoices(await readLinkedCatalog(run, access, env, guards, signal), access);
       if (!fresh) lists.set(access, { at: Date.now(), value: models });
       return models.length === 0
         ? { ...shown, ready: false, why: "codex lists no model that prg can use." }

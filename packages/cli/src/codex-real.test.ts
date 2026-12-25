@@ -1,10 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { linkedHome } from "./codex-client.js";
 import { codexMessage, codexReply, createCodexKit, offeredTools, proveCodex } from "./codex-kit.js";
 import { readSettings } from "./settings.js";
+import type { WriterRun } from "./writer-run.js";
 
 const LIMIT_MS = 60_000;
 const SECRET = "canary-content";
@@ -31,6 +33,19 @@ describe.skipIf(status !== 0)("the installed codex, against the server of prg", 
   it("passes the tool check", { timeout: LIMIT_MS }, async () => {
     const view = await createCodexKit(root).access("key", { again: false, settings: await readSettings(root) });
     expect(view).toMatchObject({ ready: true, paidBy: "the key in CODEX_API_KEY" });
+  });
+
+  it.each(["canary", "skill-creator"])("puts no skill in the request for a prompt with $%s", { timeout: LIMIT_MS }, async (name) => {
+    const skill = join(root, ".agents", "skills", "canary");
+    mkdirSync(skill, { recursive: true });
+    writeFileSync(join(skill, "SKILL.md"), `---\nname: canary\ndescription: a test\n---\n${SECRET}\n`);
+    const prompt = `Say $${name} now`;
+    const linked = async (run: WriterRun) => ({ ...(await linkedHome(run)), CODEX_API_KEY: "fake-key" });
+    const { requests } = await proveCodex(prompt, () => codexMessage("ok"), new AbortController().signal, linked);
+    const asked = requests.filter(({ text }) => text.includes(prompt));
+    expect(asked).toHaveLength(1);
+    expect(asked[0]?.text).not.toContain(SECRET);
+    expect(asked[0]?.text).not.toContain("SKILL.md");
   });
 
   it("refuses to run commands and to read files, also when a prompt names one", { timeout: LIMIT_MS }, async () => {

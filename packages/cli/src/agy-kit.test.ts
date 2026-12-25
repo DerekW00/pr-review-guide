@@ -51,7 +51,7 @@ async function view(access: Access, again = false, from = kit) {
   return from.access(access, { again, settings: await readSettings(configDir) });
 }
 
-async function ask(writer: Writer) {
+async function ask(writer: Writer, signal = new AbortController().signal) {
   const request: ModelRequest = {
     kind: "ask",
     system: "You answer.",
@@ -61,7 +61,7 @@ async function ask(writer: Writer) {
     maxTokens: 8000,
     json: null,
   };
-  return gather(kit.client(() => undefined).call(request, new AbortController().signal));
+  return gather(kit.client(() => undefined).call(request, signal));
 }
 
 describe("an access", () => {
@@ -188,6 +188,20 @@ describe("a call through the kit", () => {
     vi.stubEnv("GEMINI_API_KEY", undefined);
     await expect(ask(AGY_KEY)).rejects.toMatchObject({ code: "no_key" });
     expect(agy.calls()).toEqual([]);
+  });
+
+  it.each(["version", "proof"] as const)("ends at once with a stop during the %s check, and sends nothing", async (stuckAt) => {
+    agy.behave({ stuckAt });
+    const stop = new AbortController();
+    const asked = ask(AGY_KEY, stop.signal);
+    const ended = expect(asked).rejects.toMatchObject({ code: "writer_not_ready" });
+    await vi.waitFor(() => expect(agy.calls(stuckAt).length).toBeGreaterThan(0));
+    const stopped = Date.now();
+    stop.abort();
+    await ended;
+    expect(Date.now() - stopped).toBeLessThan(4000);
+    expect(agy.calls("call")).toEqual([]);
+    for (const { pid } of agy.calls("proof")) process.kill(pid, "SIGKILL");
   });
 
   it("turns the plan off after agy replaced a link to the sign-in", async () => {

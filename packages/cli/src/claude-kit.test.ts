@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Access, AccessView, TokenUsage } from "@prg/core";
@@ -98,6 +98,35 @@ describe("key access", () => {
   it("is not ready without a key", async () => {
     vi.stubEnv("ANTHROPIC_API_KEY", undefined);
     expect(await view("key")).toMatchObject({ ready: false, why: expect.stringContaining("ANTHROPIC_API_KEY") });
+  });
+
+  it("is not ready when a custom header pays instead of the key", async () => {
+    vi.stubEnv("ANTHROPIC_CUSTOM_HEADERS", "Authorization: Bearer other-CANARY");
+    const shown = await view("key");
+    expect(shown).toMatchObject({ ready: false, why: expect.stringContaining("ANTHROPIC_CUSTOM_HEADERS") });
+    expect(JSON.stringify(shown)).not.toContain("CANARY");
+  });
+
+  it("names the variables of a federation, and not a profile", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", undefined);
+    vi.stubEnv("ANTHROPIC_FEDERATION_RULE_ID", "rule");
+    vi.stubEnv("ANTHROPIC_ORGANIZATION_ID", "organization");
+    vi.stubEnv("ANTHROPIC_IDENTITY_TOKEN", "token-CANARY");
+    const shown = await view("key");
+    expect(shown).toMatchObject({ ready: true, paidBy: "the rule in ANTHROPIC_FEDERATION_RULE_ID" });
+    expect(JSON.stringify(shown)).not.toContain("CANARY");
+  });
+
+  it("is not ready with a profile that has no sign-in", async () => {
+    vi.stubEnv("ANTHROPIC_API_KEY", undefined);
+    mkdirSync(join(configDir, "configs"), { mode: 0o700 });
+    const config = JSON.stringify({ authentication: { type: "user_oauth" } });
+    writeFileSync(join(configDir, "configs", "default.json"), config, { mode: 0o600 });
+    expect(await view("key")).toMatchObject({
+      ready: false,
+      paidBy: "your Anthropic profile",
+      why: expect.stringContaining("ant auth login"),
+    });
   });
 
   it.each(["http://gateway.example.test", "http://api.anthropic.com"])("is not ready without https: %s", async (url) => {

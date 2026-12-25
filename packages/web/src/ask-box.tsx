@@ -336,7 +336,13 @@ function AskBoxContent({
     consumeRestoreFocus,
   } = state;
 
-  const reportChanged = useContext(WriterContext)?.reportChanged;
+  const writerControls = useContext(WriterContext);
+  const reportChanged = writerControls?.reportChanged;
+  const requestStarted = writerControls?.requestStarted;
+  useEffect(() => {
+    if (streaming) requestStarted?.();
+  }, [streaming, requestStarted]);
+
   const lastTurn = threads.at(-1)?.turns.at(-1);
   const changedTurn = lastTurn?.error?.code === "writer_changed" ? lastTurn.id : undefined;
   useEffect(() => {

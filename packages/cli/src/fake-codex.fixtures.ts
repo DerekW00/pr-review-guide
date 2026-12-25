@@ -28,8 +28,10 @@ export interface FakeCodexState {
   readonly proof: {
     readonly tools?: readonly object[] | null;
     readonly additional: readonly object[];
-    readonly then?: "expand" | "no-request" | "other-prompt" | "tool-step";
+    readonly then?: "expand" | "no-request" | "other-prompt" | "other-request" | "tool-step";
   };
+  readonly stuckAt?: string | undefined;
+  readonly replacesAt?: string | undefined;
   readonly replies: readonly CodexReply[];
 }
 
@@ -131,8 +133,18 @@ const run = dirname(home);
 const print = (line) => process.stdout.write((typeof line === "string" ? line : JSON.stringify(line)) + "\\n");
 const item = (value) => print({ type: "item.completed", item: { id: "item_0", ...value } });
 
+function replaceSignIn() {
+  if (!lstatSync(join(home, "auth.json"), { throwIfNoEntry: false })) return;
+  rmSync(join(home, "auth.json"));
+  writeFileSync(join(home, "auth.json"), "{}");
+}
+
 async function prove(baseUrl, input) {
   const { tools = null, additional, then } = state.proof;
+  if (then === "other-request") {
+    const other = { tools: [{ type: "function", name: "shell" }], input: [{ type: "message", role: "user", content: [] }] };
+    await (await fetch(baseUrl + "/responses", { method: "POST", body: JSON.stringify(other) })).text();
+  }
   if (then === "no-request") return;
   const file = /@(\\S+)/.exec(input)?.[1];
   const text = then === "expand" ? input + readFileSync(file, "utf8") : then === "other-prompt" ? "hello" : input;
@@ -148,10 +160,7 @@ async function prove(baseUrl, input) {
 function reply() {
   const [next = { lines: [], exitCode: 1 }, ...replies] = state.replies;
   writeFileSync(join(__dirname, "state.json"), JSON.stringify({ ...state, replies }));
-  if (next.then === "replace-sign-in") {
-    rmSync(join(home, "auth.json"));
-    writeFileSync(join(home, "auth.json"), "{}");
-  }
+  if (next.then === "replace-sign-in") replaceSignIn();
   if (next.then === "hang") setInterval(() => undefined, 1000);
   process.stderr.write("SECRET-LINE owner@example.com\\n");
   next.lines.forEach(print);
@@ -177,6 +186,8 @@ process.stdin.on("end", async () => {
     given: Object.fromEntries(given.map((name) => [name, readFileSync(join(run, name), "utf8")])),
   };
   appendFileSync(join(__dirname, "calls.jsonl"), JSON.stringify(call) + "\\n");
+  if (args[0] === state.stuckAt) return void setInterval(() => undefined, 1000);
+  if (args[0] === state.replacesAt) replaceSignIn();
   if (args[0] === "--version") return print("codex-cli " + state.version);
   if (args[0] === "login") {
     process.stdout.write(state.status.stdout ?? "");

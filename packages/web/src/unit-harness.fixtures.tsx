@@ -20,6 +20,7 @@ import { measureRegions, unhurriedClock } from "./layout.fixtures.js";
 import { createLiveApi } from "./live-stream.js";
 import { hunkId } from "./parts.js";
 import { stackView, WRITER } from "./views.fixtures.js";
+import type { WritersApi } from "./writers-api.js";
 
 export const MODEL: ModelView = {
   writer: WRITER,
@@ -104,6 +105,7 @@ interface HarnessOptions {
   readonly stopStatus?: number;
   readonly take?: (view: UnitView, action: UnitAction) => UnitView;
   readonly wrapper?: JSXElementConstructor<{ children: ReactNode }>;
+  readonly writers?: WritersApi;
 }
 
 export function media(initial: number) {
@@ -138,7 +140,7 @@ export function media(initial: number) {
   };
 }
 
-export async function openApp(initial: UnitView, { slow = [], now = unhurriedClock(), stopStatus = 200, take = afterAction, wrapper }: HarnessOptions = {}) {
+export async function openApp(initial: UnitView, { slow = [], now = unhurriedClock(), stopStatus = 200, take = afterAction, wrapper, writers }: HarnessOptions = {}) {
   measureRegions();
   const server = { view: initial };
   const actions: UnitAction[] = [];
@@ -209,7 +211,7 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
   });
 
   window.history.replaceState(null, "", `/#unit=${encodeURIComponent(initial.id)}`);
-  const page = render(<App api={api} live={createLiveApi("secret-token", fetcher)} now={now} />, wrapper && { wrapper });
+  const page = render(<App api={api} live={createLiveApi("secret-token", fetcher)} writers={writers ?? null} now={now} />, wrapper && { wrapper });
   await loaded();
 
   return {

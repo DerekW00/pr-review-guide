@@ -501,7 +501,8 @@ export const WRITER_REFUSALS = ["route_off", "not_ready", "needs_confirmation", 
 // MODEL_ERRORS gains: "writer_changed", "writer_not_ready", "timed_out"
 export interface WriterView { readonly choice: WriterChoice; readonly name: string; readonly paidBy: string; readonly chosen: boolean }
 // ModelView gains: writer: WriterView. Its model and efforts are the resolved ones; host = goesTo.
-// Frames are unchanged; frame.host = goesTo.
+// frame.host = goesTo. GuideFrame gains one frame: { type: "joined", writer: WriterView, model, effort, host }.
+// It comes first when a page joins a running guide of another writer, so that the page names the one that writes.
 
 // core/src/guide.ts, GuideOrigin gains (route stays: plan -> "cli", key -> "api")
 provider: z.enum(PROVIDERS).optional(), access: z.enum(ACCESSES).optional(),
@@ -582,7 +583,8 @@ ready: one of the three is present; paidBy names it; goesTo keeps the host rule 
 **3. Codex, plan**
 ```
 RUN/home/auth.json -> ${CODEX_HOME:-~/.codex}/auth.json      RUN/home/auth.lock -> …/auth.lock
-env:   BASE_ENV + CODEX_HOME=RUN/home + CODEX_CA_CERTIFICATE if set
+env:   BASE_ENV with HOME=RUN/home + CODEX_HOME=RUN/home + CODEX_CA_CERTIFICATE if set
+       # with the owner's HOME, codex puts a skill of ~/.agents/skills in the request when the text has its $name
 check: codex login status        # stderr has the line "Logged in using ChatGPT"
 files: RUN/system.md, RUN/schema.json,
        RUN/catalog.json = `codex debug models`, every model set to: tool_mode="direct", multi_agent_version=null,
@@ -591,7 +593,7 @@ call:  codex exec --json --skip-git-repo-check --ephemeral --ignore-user-config 
   -c 'approval_policy="never"' -c 'web_search="disabled"' -c project_doc_max_bytes=0
   -c include_permissions_instructions=false -c include_environment_context=false
   -c include_apps_instructions=false -c include_collaboration_mode_instructions=false
-  -c skills.include_instructions=false -c 'history.persistence="none"' -c agents.enabled=false
+  -c skills.include_instructions=false -c skills.bundled.enabled=false -c 'history.persistence="none"' -c agents.enabled=false
   -c 'model_catalog_json="RUN/catalog.json"' -c 'model_instructions_file="RUN/system.md"'
   --disable <each of: shell_tool unified_exec code_mode_host multi_agent multi_agent_v2 apps plugins remote_plugin
     hooks browser_use browser_use_external browser_use_full_cdp_access in_app_browser computer_use image_generation

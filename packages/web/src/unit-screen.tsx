@@ -50,6 +50,7 @@ export function UnitScreen({ id, api, live = null, context = null, writers = nul
     onDone: state.onRefresh,
     onAnnounce: state.announce,
     onWriterChanged: writerControls?.reportChanged,
+    onStart: writerControls?.requestStarted,
   });
 
   useEffect(() => {

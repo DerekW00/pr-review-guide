@@ -50,6 +50,7 @@ export interface AgyWays {
   readonly extraTools: readonly string[];
   readonly expandsFiles: boolean;
   readonly silent: boolean;
+  readonly stuckAt: AgyCall["kind"] | null;
 }
 
 export const ACCOUNT = "owner@example.com";
@@ -62,6 +63,7 @@ const WAYS: AgyWays = {
   extraTools: [],
   expandsFiles: false,
   silent: false,
+  stuckAt: null,
 };
 
 export const AGY_USAGE = { input_tokens: 40, output_tokens: 12, thinking_tokens: 7, cache_read_tokens: 60, total_tokens: 52 };
@@ -130,6 +132,7 @@ process.stdin.on("end", async () => {
     home: process.env.HOME ?? "", key: process.env.GEMINI_API_KEY ?? null, variables: Object.keys(process.env),
   };
   fs.appendFileSync(path.join(root, "calls.jsonl"), JSON.stringify(call) + "\\n");
+  if (kind === ways.stuckAt) return void setInterval(() => undefined, 1000);
   if (kind === "version") return console.log(ways.version);
   if (kind === "status") {
     const status = withKey ? ways.keyStatus : ways.planStatus;

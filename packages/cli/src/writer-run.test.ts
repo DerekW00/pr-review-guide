@@ -164,6 +164,28 @@ describe("a child", () => {
   });
 });
 
+describe("a child that writes without an end", () => {
+  const FLOOD = `const more = () => process.stdout.write("x".repeat(1 << 20), more); more();`;
+
+  it("is stopped, and its output has a limit", async () => {
+    const { how, stdout } = await script(await newRun(), FLOOD);
+    expect(how).toBe("too_large");
+    expect(stdout.length).toBeLessThanOrEqual(16 * 1024 * 1024);
+  });
+
+  it("is stopped also when its lines are read", async () => {
+    const child = (await newRun()).start(NODE, ["-e", FLOOD], options());
+    const lines = await gather(child.lines);
+    expect((await child.ended).how).toBe("too_large");
+    expect(lines.join("").length).toBeLessThanOrEqual(16 * 1024 * 1024);
+  });
+
+  it("is told apart also when it has already ended", async () => {
+    const source = `process.stdout.write("x".repeat(17 << 20))`;
+    expect((await script(await newRun(), source)).how).toBe("too_large");
+  });
+});
+
 describe("linesOf", () => {
   it("joins the pieces of a line and keeps a last line without an end", async () => {
     async function* pieces() {

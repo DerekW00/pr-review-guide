@@ -8,8 +8,8 @@ import { AskBox } from "./ask-box.js";
 import { GuideWriterPanel, useGuideWriter } from "./generate-guide.js";
 import { createLiveApi } from "./live-stream.js";
 import { GuideSection } from "./guide-section.js";
-import { fixtureHunk, MODEL } from "./unit-harness.fixtures.js";
-import { unitView, WRITER } from "./views.fixtures.js";
+import { doneFrame, fixtureHunk, hunkEl, MODEL, openApp, panel, sentFrame } from "./unit-harness.fixtures.js";
+import { stackView, unitView, WRITER } from "./views.fixtures.js";
 import { useWriterControls, WriterContext, WriterLine } from "./writer-line.js";
 import { createWritersApi, WriterRefused, type WritersApi } from "./writers-api.js";
 
@@ -74,13 +74,24 @@ function fakeWriters(initial: WritersView = writersView()) {
   };
 }
 
-function Line({ api, refresh = () => {} }: { readonly api: WritersApi; readonly refresh?: () => void }) {
+function Line({
+  api,
+  refresh = () => {},
+  model = MODEL,
+}: {
+  readonly api: WritersApi;
+  readonly refresh?: () => void;
+  readonly model?: ModelView;
+}) {
   const controls = useWriterControls(api, unitView.id, "octo/widgets", refresh);
   return (
     <WriterContext value={controls}>
-      <WriterLine model={MODEL} />
+      <WriterLine model={model} />
       <button type="button" onClick={() => controls?.reportChanged()}>
         report
+      </button>
+      <button type="button" onClick={() => controls?.requestStarted()}>
+        ask
       </button>
     </WriterContext>
   );
@@ -186,6 +197,63 @@ describe("WriterLine", () => {
     await waitFor(() => expect(api.writers).toHaveBeenCalledTimes(2));
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(screen.getByText("The writer changed. Nothing was sent.")).toBeDefined();
+    await user.click(screen.getByRole("button", { name: "ask" }));
+    expect(screen.queryByText("The writer changed. Nothing was sent.")).toBeNull();
+  });
+
+  it("says who pays while the reader has not chosen, and which access is billed for each call", async () => {
+    const model = { ...MODEL, writer: { ...WRITER, paidBy: HOSTILE, chosen: false } };
+    const { unmount } = render(<Line api={fakeWriters()} model={model} />);
+    expect(screen.getByText(`Paid by ${showBidi(HOSTILE)}.`)).toBeDefined();
+    unmount();
+    await openPanel(fakeWriters());
+    expect(screen.queryByText(/^Paid by/)).toBeNull();
+    expect(screen.getByText("Ready. Paid by the key in ANTHROPIC_API_KEY. Billed for each call.")).toBeDefined();
+    expect(screen.getByText("Ready. Paid by your Claude Code sign-in.")).toBeDefined();
+  });
+
+  it("moves the focus to the panel question, and back to the button after Cancel", async () => {
+    const user = await openPanel(fakeWriters());
+    await user.click(screen.getByRole("button", { name: "Use this writer" }));
+    const confirm = screen.getByRole("group", { name: "Confirm the writer" });
+    expect(document.activeElement).toBe(confirm);
+    expect(confirm.textContent).toContain("prg also sends code by itself.");
+    await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Use this writer" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Change" }));
+  });
+
+  it("asks for a new check only with Check again", async () => {
+    const api = fakeWriters();
+    const user = await openPanel(api);
+    await user.click(screen.getByRole("button", { name: "Check again" }));
+    expect(api.writers.mock.calls.map(([, again]) => again)).toEqual([false, true]);
+  });
+
+  it("asks for the confirmation when prg says that it is needed", async () => {
+    const api = fakeWriters(writersView(["claude:key"]));
+    api.choose.mockRejectedValueOnce(new WriterRefused("confirm", "needs_confirmation"));
+    const user = await openPanel(api);
+    await user.click(screen.getByRole("button", { name: "Use this writer" }));
+    expect(await screen.findByRole("group", { name: "Confirm the writer" })).toBeDefined();
+    expect(api.choose).toHaveBeenLastCalledWith(expect.objectContaining({ confirmed: false }));
+  });
+
+  it("does not offer a writer without a ready access", async () => {
+    const view = writersView();
+    const providers = view.providers.map((provider) => ({
+      ...provider,
+      accesses: provider.accesses.map(({ access, goesTo, paidBy }) => ({
+        access,
+        goesTo,
+        paidBy,
+        ready: false as const,
+        why: "Not ready.",
+      })),
+    }));
+    await openPanel(fakeWriters({ ...view, providers }));
+    expect(screen.getByRole("button", { name: "Use this writer" })).toHaveProperty("disabled", true);
   });
 });
 
@@ -194,6 +262,16 @@ describe("createWritersApi", () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ error: "off", code: "route_off" }, { status: 409 }));
     await expect(createWritersApi("t", fetcher).writers("o/r#1", false)).rejects.toMatchObject({ code: "route_off" });
     expect(fetcher.mock.calls[0]?.[0]).toBe("/api/writers?ref=o%2Fr%231&again=0");
+  });
+
+  it("sends the choice with the token of the page", async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({ writers: writersView(), view: unitView }));
+    const request = { ref: "o/r#1", choice: WRITER.choice, confirmed: true };
+    await createWritersApi("t", fetcher).choose(request);
+    const [path, sent] = fetcher.mock.calls[0] ?? [];
+    expect(path).toBe("/api/writers");
+    expect(sent).toMatchObject({ method: "POST", headers: { "x-prg-token": "t", "content-type": "application/json" } });
+    expect(JSON.parse(String(sent?.body))).toEqual(request);
   });
 });
 
@@ -260,6 +338,61 @@ describe("the unit page", () => {
     render(<App api={api} live={createLiveApi("t", changedFetcher())} writers={fakeWriters()} />);
     expect(await screen.findByText("Writer: Claude · API key · claude-opus-5-6")).toBeDefined();
     window.location.hash = "";
+  });
+
+  const view = { ...stackView, model: MODEL };
+  const codex = { choice: { provider: "codex", access: "plan", model: "model-a" }, name: "Codex", paidBy: "your Codex plan", chosen: true } as const;
+  const changed = { ...view, model: { ...MODEL, writer: codex, model: "model-a" } };
+  const guidePanel = () => within(screen.getByRole("region", { name: "Reading guide" }));
+
+  it("changes the writer, and says so when prg refuses a guide with the old one", async () => {
+    const writers = fakeWriters();
+    const app = await openApp({ ...view, model: { ...MODEL, writer: { ...WRITER, chosen: false } } }, { writers });
+    expect(guidePanel().getByText("After that, prg starts guides for octo/widgets by itself.")).toBeDefined();
+    await app.user.click(guidePanel().getByRole("button", { name: "Change" }));
+    await app.user.click(await screen.findByRole("radio", { name: /^Codex/ }));
+    await app.user.click(screen.getByRole("button", { name: "Use this writer" }));
+    app.server.view = changed;
+    await app.user.click(screen.getByRole("button", { name: "Use Codex" }));
+    expect(await guidePanel().findByText("Writer: Codex · plan sign-in · model-a")).toBeDefined();
+
+    await waitFor(() => expect(app.guides).toHaveLength(1));
+    expect(JSON.parse(app.guides[0]?.body ?? "")).toMatchObject({ writer: codex.choice });
+    app.server.view = view;
+    await app.guides[0]?.send({ type: "error", usage: null, code: "writer_changed", error: "The writer changed." });
+    await app.guides[0]?.end();
+    expect(await guidePanel().findByText("The writer changed. Nothing was sent.")).toBeDefined();
+    expect(await guidePanel().findByText("Writer: Claude · API key · claude-opus-5-6")).toBeDefined();
+    await app.user.click(guidePanel().getByRole("button", { name: "Write the guide with Claude" }));
+    expect(guidePanel().queryByText("The writer changed. Nothing was sent.")).toBeNull();
+  });
+
+  it("shows the writer of the guide that it joined, everywhere in the panel", async () => {
+    const app = await openApp(changed, { writers: fakeWriters() });
+    await waitFor(() => expect(app.guides).toHaveLength(1));
+    await app.guides[0]?.send({ type: "joined", writer: WRITER, model: "claude-opus-5-6", effort: "low", host: "Anthropic" });
+    expect(guidePanel().getByText("Writer: Claude · API key · claude-opus-5-6")).toBeDefined();
+    expect(guidePanel().getByRole("button", { name: "Write the guide with Claude" })).toBeDefined();
+    expect(screen.getByRole("region", { name: "Reading guide" }).textContent).not.toContain("model-a");
+  });
+
+  it("starts a new thread for a question after the writer changed", async () => {
+    const writers = fakeWriters(writersView(["codex:plan"]));
+    const app = await openApp(view, { writers });
+    await app.user.click(hunkEl(fixtureHunk("src/session.ts")));
+    await app.user.click(panel().getByRole("button", { name: /^Ask/ }));
+    const box = () => within(screen.getByRole("region", { name: "Ask about this hunk" }));
+    await app.user.type(box().getByRole("textbox"), "First?{Enter}");
+    await app.asks[0]?.send(sentFrame(), doneFrame());
+    await app.asks[0]?.end();
+    app.server.view = changed;
+    await app.user.click(guidePanel().getByRole("button", { name: "Change" }));
+    await app.user.click(await screen.findByRole("radio", { name: /^Codex/ }));
+    await app.user.click(screen.getByRole("button", { name: "Use this writer" }));
+    expect(await box().findByText("Writer: Codex · plan sign-in · model-a")).toBeDefined();
+    await app.user.type(box().getByRole("textbox"), "Second?{Enter}");
+    await waitFor(() => expect(app.asks).toHaveLength(2));
+    expect(JSON.parse(app.asks[1]?.body ?? "")).toMatchObject({ thread: null, writer: codex.choice });
   });
 });
 
@@ -376,5 +509,23 @@ describe("a stored guide", () => {
     rerender(<Panel name="Codex" provider="codex" />);
     expect(screen.getByRole("button", { name: "Write it again with Codex" })).toBeDefined();
     expect(screen.getByText("This replaces the guide by Claude.")).toBeDefined();
+  });
+
+  it("also says that nothing is sent before the first press", () => {
+    const model = { ...MODEL, writer: { ...WRITER, chosen: false } };
+    function Panel() {
+      const writer = useGuideWriter({
+        unitRef: unitView.id,
+        run: unitView.id,
+        auto: false,
+        model,
+        hasGuide: true,
+        api: null,
+        onDone: () => {},
+      });
+      return <GuideWriterPanel writer={writer} model={model} hasGuide origin={origin} repository="octo/widgets" />;
+    }
+    render(<Panel />);
+    expect(screen.getByText("Nothing is sent until you press the button.")).toBeDefined();
   });
 });

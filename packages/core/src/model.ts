@@ -135,6 +135,13 @@ export type AskFrame =
 
 export type GuideFrame =
   | {
+      readonly type: "joined";
+      readonly writer: WriterView;
+      readonly model: string;
+      readonly effort: Effort;
+      readonly host: string;
+    }
+  | {
       readonly type: "sent";
       readonly hunks: number;
       readonly chars: number;

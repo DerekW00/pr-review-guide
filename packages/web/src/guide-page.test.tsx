@@ -551,7 +551,7 @@ describe("a unit with no valid guide", () => {
 
 describe("a unit with no model route", () => {
   it("says so in one box that names the setting, then shows the order of the rules", async () => {
-    const app = await openApp(stackView);
+    const app = await openApp({ ...stackView, settingsFile: "/tmp/settings.json" });
     const box = screen.getByRole("region", { name: "No guide" });
     expect(box.textContent).toContain("needs a model route");
     expect(within(box).getByText('"modelRoute": { "octo/widgets": "cli" }')).toBeDefined();
@@ -566,6 +566,13 @@ describe("a unit with no model route", () => {
     const box = screen.getByRole("region", { name: "No guide" });
     expect(within(box).getByText("/tmp/other\\u202E/settings.json")).toBeDefined();
     expect(box.textContent).not.toContain("~/.config");
+  });
+
+  it("does not say that the route is off when the settings do not say so", async () => {
+    await openApp(stackView);
+    const box = screen.getByRole("region", { name: "No guide" });
+    expect(box.textContent).toContain("prg cannot use a model for this unit now.");
+    expect(box.textContent).not.toContain("modelRoute");
   });
 
   it("shows no box when an imported guide is open", async () => {

@@ -50,6 +50,7 @@ const SETTINGS = [
   "include_apps_instructions=false",
   "include_collaboration_mode_instructions=false",
   "skills.include_instructions=false",
+  "skills.bundled.enabled=false",
   'history.persistence="none"',
   "agents.enabled=false",
 ] as const;
@@ -84,8 +85,8 @@ const DISABLED = [
 const NOT_FOUND = "prg found no codex command. Install Codex on the machine where prg runs, or start prg where codex is on the PATH.";
 const NO_ANSWER = "The codex command did not answer. Run codex in a terminal on the machine where prg runs to see if it works there.";
 const NOT_SIGNED_IN =
-  "Codex is not signed in with ChatGPT. Run `codex login` in a terminal on the machine where prg runs.";
-const NO_KEY = "prg has no key for Codex. Set CODEX_API_KEY or OPENAI_API_KEY on the machine where prg runs, then start prg again.";
+  "Codex is not signed in with ChatGPT. Run `codex login` on the machine where prg runs.";
+const NO_KEY = "prg has no key for Codex. Set CODEX_API_KEY or OPENAI_API_KEY where prg runs. Then start prg again.";
 const NO_MODELS = "prg could not read the list of models from codex.";
 const LOST_LINK =
   "Codex replaced the link to its sign-in file, so prg stopped using this sign-in. If codex no longer works in a terminal, run `codex login`. Then start prg again.";
@@ -176,12 +177,12 @@ export async function privateHome(run: WriterRun, key: string): Promise<AddedVar
   };
 }
 
-async function linkedHome(run: WriterRun): Promise<AddedVariables> {
+export async function linkedHome(run: WriterRun): Promise<AddedVariables> {
   const home = homeOf(run);
   const owned = resolve(process.env["CODEX_HOME"] || join(homedir(), ".codex"));
   await mkdir(home);
   for (const name of [SIGN_IN_FILE, SIGN_IN_LOCK]) await symlink(join(owned, name), join(home, name));
-  return { CODEX_HOME: home, CODEX_CA_CERTIFICATE: process.env["CODEX_CA_CERTIFICATE"] };
+  return { HOME: home, CODEX_HOME: home, CODEX_CA_CERTIFICATE: process.env["CODEX_CA_CERTIFICATE"] };
 }
 
 async function isStillLinked(run: WriterRun): Promise<boolean> {
@@ -234,6 +235,27 @@ export interface CodexGuards {
   loseSignIn(): void;
 }
 
+async function keepsSignIn(run: WriterRun, access: Access, guards: CodexGuards): Promise<boolean> {
+  if (access === "key" || (await isStillLinked(run))) return true;
+  guards.loseSignIn();
+  return false;
+}
+
+async function whileLinked<T>(
+  run: WriterRun,
+  access: Access,
+  guards: CodexGuards,
+  work: () => Promise<T>,
+): Promise<T> {
+  const done = await work().then(
+    (value) => ({ value }),
+    (error: unknown) => ({ error }),
+  );
+  if (!(await keepsSignIn(run, access, guards))) throw notReady(LOST_LINK);
+  if ("error" in done) throw done.error;
+  return done.value;
+}
+
 async function homeFor(run: WriterRun, access: Access, guards: CodexGuards): Promise<AddedVariables> {
   if (access === "key") {
     const key = keyInUse();
@@ -251,14 +273,26 @@ export async function readyCodex(
   signal: AbortSignal,
 ): Promise<AddedVariables> {
   const env = await homeFor(run, access, guards);
-  const version = VERSION.exec((await ask(run, ["--version"], env, signal)).stdout)?.[1];
-  if (version === undefined) throw notReady(NO_ANSWER);
-  if (access === "plan") {
-    const { code, stderr } = await ask(run, ["login", "status"], env, signal);
-    if (code !== 0 || !stderr.split(/\r?\n/).includes(SIGNED_IN)) throw notReady(NOT_SIGNED_IN);
-  }
-  await guards.confirmTools(version, signal);
-  return env;
+  return whileLinked(run, access, guards, async () => {
+    const version = VERSION.exec((await ask(run, ["--version"], env, signal)).stdout)?.[1];
+    if (version === undefined) throw notReady(NO_ANSWER);
+    if (access === "plan") {
+      const { code, stderr } = await ask(run, ["login", "status"], env, signal);
+      if (code !== 0 || !stderr.split(/\r?\n/).includes(SIGNED_IN)) throw notReady(NOT_SIGNED_IN);
+    }
+    await guards.confirmTools(version, signal);
+    return env;
+  });
+}
+
+export function readLinkedCatalog(
+  run: WriterRun,
+  access: Access,
+  env: AddedVariables,
+  guards: CodexGuards,
+  signal: AbortSignal,
+): Promise<Catalog> {
+  return whileLinked(run, access, guards, () => readCatalog(run, env, signal));
 }
 
 export interface CodexCall {
@@ -347,7 +381,7 @@ function failureOf(message: string): Ending {
 async function* eventsOf(
   child: RunningChild,
   { source }: ModelRequest,
-  keepsSignIn: () => Promise<boolean>,
+  isKept: () => Promise<boolean>,
   onUsage: (usage: TokenUsage) => void,
 ): AsyncGenerator<ModelEvent> {
   const { model, goesTo: host } = source.writer;
@@ -385,7 +419,7 @@ async function* eventsOf(
   }
 
   const { how } = await child.ended;
-  const kept = await keepsSignIn();
+  const kept = await isKept();
   if (usage === null || ending !== null) {
     if (how === "not_found") throw notReady(NOT_FOUND);
     if (how === "not_started" || (how === "ended" && !heard)) throw notReady(DID_NOT_RUN);
@@ -412,32 +446,29 @@ export function createCodexClient(
     await liveSettings(configDir, ref);
     const run = await createRun();
     let child: RunningChild | null = null;
-    const keepsSignIn = async () => {
-      if (access === "key" || (await isStillLinked(run))) return true;
-      guards.loseSignIn();
-      return false;
-    };
+    const isKept = () => keepsSignIn(run, access, guards);
     try {
       const env = await readyCodex(run, access, guards, signal);
-      const catalog = await readCatalog(run, env, signal);
+      const catalog = await readLinkedCatalog(run, access, env, guards, signal);
       const found = catalog.models.find(({ slug }) => slug === writer.model);
       const effort = found && nearestEffort(request.effort, effortsOf(found));
       if (!effort) throw new ModelFailure("model_unknown");
       await writeCallFiles(run, catalog, request);
       const args = argsOf(run.dir, { model: writer.model, effort, schema: request.json !== null });
+      signal.throwIfAborted();
       child = run.start(CODEX, args, { env, input: promptOf(request), limitMs: CALL_LIMIT_MS[request.kind], signal });
-      for await (const event of eventsOf(child, request, keepsSignIn, onUsage)) {
+      for await (const event of eventsOf(child, request, isKept, onUsage)) {
         if (signal.aborted) return;
         yield event;
       }
     } catch (error) {
-      if (signal.aborted) return;
-      throw error;
+      if (signal.aborted && child) return;
+      throw signal.aborted ? new ModelFailure("writer_not_ready") : error;
     } finally {
       if (child) {
         child.stop();
         await child.ended;
-        await keepsSignIn();
+        await isKept();
       }
       await run.remove();
     }

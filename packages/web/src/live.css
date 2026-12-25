@@ -516,6 +516,16 @@
   flex: 0 1 auto;
 }
 
+@media (min-width: 768px) {
+  .code-pane > .live-guide {
+    padding-block: 6px;
+  }
+
+  .code-pane > .live-guide > .live-actions .live-btn {
+    min-height: 28px;
+  }
+}
+
 .live-writer-line .live-btn {
   min-height: 24px;
   padding: 0 var(--s-2);

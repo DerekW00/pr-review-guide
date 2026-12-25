@@ -10,6 +10,7 @@ export const CALL_LIMIT_MS = { guide: 15 * 60_000, ask: 5 * 60_000 } as const;
 const KILL_AFTER_MS = 2000;
 const LET_GO_AFTER_MS = 500;
 const KEPT_ERRORS = 64_000;
+const OUTPUT_LIMIT = 16 * 1024 * 1024;
 const RUN_PREFIX = "prg-writer-";
 const RUN_NAME = /^prg-writer-(\d+)-\w+$/;
 
@@ -54,7 +55,7 @@ export interface ChildOptions {
 }
 
 export interface ChildEnd {
-  readonly how: "ended" | "stopped" | "timed_out" | "not_found" | "not_started";
+  readonly how: "ended" | "stopped" | "timed_out" | "too_large" | "not_found" | "not_started";
   readonly code: number | null;
   readonly stderr: string;
 }
@@ -81,28 +82,39 @@ interface Launched {
   readonly stdout: Readable | null;
   readonly ended: Promise<ChildEnd>;
   stop(): void;
+  stopTooLarge(): void;
 }
 
 function wasLetGo(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ERR_STREAM_PREMATURE_CLOSE";
 }
 
-async function* chunksOf(output: Readable | null): AsyncGenerator<string> {
-  if (output === null) return;
+async function* chunksOf({ stdout, stopTooLarge }: Launched): AsyncGenerator<string> {
+  if (stdout === null) return;
+  let size = 0;
   try {
-    for await (const chunk of output.setEncoding("utf8")) yield String(chunk);
+    for await (const chunk of stdout.setEncoding("utf8")) {
+      const text = String(chunk);
+      size += text.length;
+      if (size > OUTPUT_LIMIT) return stopTooLarge();
+      yield text;
+    }
   } catch (error) {
     if (!wasLetGo(error)) throw error;
   }
 }
 
 export async function* linesOf(chunks: AsyncIterable<string>): AsyncGenerator<string> {
-  let rest = "";
+  let pieces: string[] = [];
   for await (const chunk of chunks) {
-    const lines = `${rest}${chunk}`.split("\n");
-    rest = lines.pop() ?? "";
-    yield* lines;
+    const [first = "", ...lines] = chunk.split("\n");
+    pieces.push(first);
+    for (const line of lines) {
+      yield pieces.join("");
+      pieces = [line];
+    }
   }
+  const rest = pieces.join("");
   if (rest !== "") yield rest;
 }
 
@@ -114,6 +126,8 @@ export function jsonOf(text: string): unknown {
   }
 }
 
+const NOT_RUNNING = { stdout: null, stop: () => undefined, stopTooLarge: () => undefined };
+
 function launch(
   command: string,
   args: readonly string[],
@@ -121,7 +135,7 @@ function launch(
   { env, input = "", limitMs, signal }: ChildOptions,
 ): Launched {
   if (signal.aborted) {
-    return { stdout: null, ended: Promise.resolve({ how: "stopped", code: null, stderr: "" }), stop: () => undefined };
+    return { ...NOT_RUNNING, ended: Promise.resolve({ how: "stopped", code: null, stderr: "" }) };
   }
   const options = { cwd: work, folder: dir, env: childEnvironment(env), stderr: "pipe" } as const;
   const { child, release } = spawnGroup(command, args, options);
@@ -132,7 +146,7 @@ function launch(
         resolve({ how: isMissingFile(error) ? "not_found" : "not_started", code: null, stderr: "" }),
       ),
     );
-    return { stdout: null, ended, stop: () => undefined };
+    return { ...NOT_RUNNING, ended };
   }
 
   let how: ChildEnd["how"] = "ended";
@@ -143,7 +157,8 @@ function launch(
     child.stdout.destroy();
     child.stderr?.destroy();
   };
-  const end = (reason: "stopped" | "timed_out") => {
+  const end = (reason: "stopped" | "timed_out" | "too_large") => {
+    if (gone && reason === "too_large") how = reason;
     if (gone) return letGo();
     if (how !== "ended") return;
     how = reason;
@@ -184,7 +199,7 @@ function launch(
     });
   });
   child.stdin.end(input);
-  return { stdout: child.stdout, ended, stop };
+  return { stdout: child.stdout, ended, stop, stopTooLarge: () => end("too_large") };
 }
 
 export async function createRun(): Promise<WriterRun> {
@@ -205,13 +220,13 @@ export async function createRun(): Promise<WriterRun> {
     dir,
     work,
     start(command, args, options) {
-      const { stdout, ended, stop } = launched(command, args, options);
-      return { lines: linesOf(chunksOf(stdout)), ended, stop };
+      const child = launched(command, args, options);
+      return { lines: linesOf(chunksOf(child)), ended: child.ended, stop: child.stop };
     },
     async output(command, args, options) {
       const child = launched(command, args, options);
       let stdout = "";
-      for await (const chunk of chunksOf(child.stdout)) stdout += chunk;
+      for await (const chunk of chunksOf(child)) stdout += chunk;
       return { ...(await child.ended), stdout };
     },
     async remove() {

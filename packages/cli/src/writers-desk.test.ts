@@ -236,6 +236,36 @@ describe("a request with an old writer", () => {
     expect(claude.calls).toEqual([]);
   });
 
+  it("names the writer of a running guide to a page that joins it with another one", async () => {
+    await save(CODEX);
+    let finish = () => {};
+    const held = new Promise<void>((resolve) => (finish = resolve));
+    codex.answer(async function* (request, onUsage) {
+      await held;
+      yield* guide()(request, onUsage);
+    });
+    const running = world.guide();
+    await vi.waitFor(() => expect(codex.calls).toHaveLength(1));
+    const same = world.opened();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await save(DEFAULT);
+    const joined = world.opened();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    finish();
+    expect((await joined).frames[0]).toEqual({
+      type: "joined",
+      writer: { choice: CODEX, name: "Codex", paidBy: "your Codex plan", chosen: true },
+      model: "model-large",
+      effort: "low",
+      host: "Codex Company by plan",
+    });
+    expect((await joined).frames.at(-1)).toMatchObject({ type: "done" });
+    for (const { frames } of [await running, await same]) {
+      expect(frames.map(({ type }) => type)).not.toContain("joined");
+    }
+    expect(sent()).toBe(1);
+  });
+
   it("ends a question thread", async () => {
     await save(CODEX);
     codex.answer(says("It."));
@@ -300,6 +330,24 @@ describe("a writers file that cannot be read", () => {
     expect(await save(CODEX)).toMatchObject({ status: 409, body: { code: "writer_not_ready" } });
     expect(sent()).toBe(0);
     expect(readFileSync(writersPath(world.configDir), "utf8")).toBe("{");
+  });
+
+  it("leaves the page of the unit usable, with the default writer and no choice", async () => {
+    await save(CODEX);
+    writeFileSync(writersPath(world.configDir), "{");
+    expect((await world.unit()).model?.writer).toMatchObject({ choice: DEFAULT, chosen: false });
+    const { openHunks } = await world.unit();
+    expect((await world.act({ action: "mark", part, mark: "explained" })).openHunks).toBeLessThan(openHunks);
+  });
+});
+
+describe("a writer whose destination is not known", () => {
+  it("leaves the page of the unit usable, without a model and without the line for a route", async () => {
+    claude.destination = () => Promise.reject(new Error("broken"));
+    const view = await world.unit();
+    expect(view.openHunks).toBeGreaterThan(0);
+    expect(view.model).toBeUndefined();
+    expect(view.settingsFile).toBeUndefined();
   });
 });
 

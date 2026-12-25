@@ -76,6 +76,15 @@ export function modelsOf(list: string): ModelChoice[] {
   }));
 }
 
+function untilStopped<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(notReady("The call was stopped before anything was sent."));
+    if (signal.aborted) return stop();
+    signal.addEventListener("abort", stop, { once: true });
+    void work.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
 async function readModels(run: WriterRun, { flags, env }: AgyHome): Promise<ModelChoice[]> {
   const options = { env, limitMs: STATUS_LIMIT_MS, signal: never() };
   const { stdout, ...end } = await run.output(AGY, [...flags, "models"], options);
@@ -215,18 +224,18 @@ export function createAgyKit(configDir: string): ProviderKit {
     );
   });
 
-  async function ready(access: Access): Promise<void> {
+  async function ready(access: Access, signal: AbortSignal): Promise<void> {
     if (access === "plan" && replaced) throw notReady(SIGN_IN_REPLACED);
     if (access === "key" && geminiKey() === undefined) throw new ModelRefusal("no_key", NO_KEY);
     const version = await withHome("key", async (run, home) => {
       const env = { ...home.env, [KEY_VARIABLE]: undefined };
-      const options = { env, limitMs: STATUS_LIMIT_MS, signal: never() };
+      const options = { env, limitMs: STATUS_LIMIT_MS, signal };
       const { stdout, ...end } = await run.output(AGY, ["--version"], options);
       endedWell(end);
       return stdout.trim();
     });
     if (!VERSION.test(version)) throw notReady("agy does not name its version, so prg cannot check it.");
-    await checked(version);
+    await untilStopped(checked(version), signal);
   }
 
   function signedIn<T>(access: Access, use: (run: WriterRun, home: AgyHome) => Promise<T>): Promise<T> {
@@ -245,7 +254,7 @@ export function createAgyKit(configDir: string): ProviderKit {
   const view = remembered(VIEW_KEPT_MS, async (access: Access): Promise<AccessView> => {
     const about = { access, ...DESTINATIONS[access] };
     try {
-      await ready(access);
+      await ready(access, never());
       await signedIn(access, async () => undefined);
       return { ...about, ready: true, models: await models(access) };
     } catch (error) {

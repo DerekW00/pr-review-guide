@@ -21,14 +21,35 @@ interface NoRouteBoxProps {
 
 export function NoRouteBox({ missing, repository: { owner, repo }, settingsFile }: NoRouteBoxProps) {
   const heading = useId();
-  const name = `${owner}/${repo}`;
   return (
     <section className="no-route" aria-labelledby={heading}>
       <h2 id={heading}>No guide</h2>
+      {settingsFile === undefined ? (
+        <p>
+          {whyNoGuide(missing)} prg cannot use a model for this unit now. The hunks are below in rule order.
+        </p>
+      ) : (
+        <RouteSetting missing={missing} name={`${owner}/${repo}`} settingsFile={settingsFile} />
+      )}
+    </section>
+  );
+}
+
+function RouteSetting({
+  missing,
+  name,
+  settingsFile,
+}: {
+  readonly missing: MissingGuide;
+  readonly name: string;
+  readonly settingsFile: string;
+}) {
+  return (
+    <>
       <p>
         {whyNoGuide(missing)} The page needs a model route to write one, <span className="mono">cli</span> or{" "}
         <span className="mono">api</span>. To turn one on, put this in{" "}
-        <span className="mono">{showBidi(settingsFile ?? "settings.json")}</span> and reload the page:
+        <span className="mono">{showBidi(settingsFile)}</span> and reload the page:
       </p>
       <code className="no-route-setting">{showBidi(`"modelRoute": { "${name}": "cli" }`)}</code>
       <p className="meta">
@@ -36,6 +57,6 @@ export function NoRouteBox({ missing, repository: { owner, repo }, settingsFile 
         key. Then you can choose the writer here. Both send the changed code to the model. Until then, the hunks are
         below in rule order.
       </p>
-    </section>
+    </>
   );
 }

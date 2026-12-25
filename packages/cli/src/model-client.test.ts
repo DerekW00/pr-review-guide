@@ -601,3 +601,101 @@ describe("telemetry", () => {
     expect(asked).not.toContain("trace");
   });
 });
+
+describe("a credential that the page does not name", () => {
+  it.each(["Authorization: Bearer other-CANARY", "X-Team: one\n x-api-key : other-CANARY"])(
+    "in the custom headers stops the call: %j",
+    async (headers) => {
+      vi.stubEnv("ANTHROPIC_CUSTOM_HEADERS", headers);
+      const error: unknown = await collect().catch((thrown: unknown) => thrown);
+      expect(error).toMatchObject({
+        code: "writer_not_ready",
+        message: expect.stringContaining("ANTHROPIC_CUSTOM_HEADERS"),
+      });
+      expect(String(error)).not.toContain("CANARY");
+      expect(api.calls).toHaveLength(0);
+    },
+  );
+
+  it("is not seen in another custom header", async () => {
+    vi.stubEnv("ANTHROPIC_CUSTOM_HEADERS", "X-Team: one");
+    api.answer(stream(start(), end("end_turn")));
+    await collect();
+    expect(api.calls[0]?.headers["x-team"]).toBe("one");
+  });
+});
+
+describe("the federation variables", () => {
+  beforeEach(() => {
+    profile(api.origin);
+    vi.stubEnv("ANTHROPIC_FEDERATION_RULE_ID", "rule");
+    vi.stubEnv("ANTHROPIC_ORGANIZATION_ID", "organization");
+    vi.stubEnv("ANTHROPIC_IDENTITY_TOKEN", CANARY);
+  });
+
+  it("pay before the active profile", async () => {
+    expect(await keyAccess()).toMatchObject({ payer: "ANTHROPIC_FEDERATION_RULE_ID", usable: true });
+  });
+
+  it("do not pay when a profile is named or when one of them is missing", async () => {
+    vi.stubEnv("ANTHROPIC_PROFILE", "default");
+    expect(await keyAccess()).toMatchObject({ payer: "profile", usable: true });
+    vi.stubEnv("ANTHROPIC_PROFILE", undefined);
+    vi.stubEnv("ANTHROPIC_IDENTITY_TOKEN", undefined);
+    expect(await keyAccess()).toMatchObject({ payer: "profile", usable: true });
+  });
+});
+
+describe("a profile", () => {
+  const expired = { type: "oauth_token", access_token: CANARY, expires_at: 1 };
+
+  function keep(credentials: object): void {
+    writeFileSync(join(configDir, "credentials", "default.json"), JSON.stringify(credentials), { mode: 0o600 });
+  }
+
+  it.each<[string, () => void]>([
+    ["has no sign-in", () => rmSync(join(configDir, "credentials", "default.json"))],
+    ["has expired and cannot be renewed", () => keep(expired)],
+  ])("that %s cannot be used, and nothing is sent", async (_name, spoil) => {
+    profile(api.origin);
+    spoil();
+    expect(await keyAccess()).toMatchObject({ payer: "profile", usable: false });
+    await expect(collect()).rejects.toMatchObject({ code: "no_key" });
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it("that only has to be renewed can be used", async () => {
+    profile(api.origin);
+    const authentication = { type: "user_oauth", client_id: "client" };
+    const config = JSON.stringify({ base_url: api.origin, authentication });
+    writeFileSync(join(configDir, "configs", "default.json"), config, { mode: 0o600 });
+    keep({ ...expired, refresh_token: CANARY });
+    expect(await keyAccess()).toMatchObject({ payer: "profile", usable: true });
+  });
+});
+
+describe("a call without a clear end", () => {
+  it.each<[string, Reply, string, boolean]>([
+    ["that was cut off", (response) => void response.destroy(), "network", true],
+    ["with an error of the server", refuse(500, "api_error"), "api_error", true],
+    ["that was refused", refuse(429, "rate_limit_error"), "rate_limited", false],
+  ])("%s tells whether it may be billed", async (_name, reply, code, mayBeBilled) => {
+    api.answer(reply);
+    await expect(collect()).rejects.toMatchObject({ code, mayBeBilled });
+  });
+
+  it("that never reached the server cannot be billed", async () => {
+    const gone = await startFakeApi();
+    await gone.close();
+    vi.stubEnv("ANTHROPIC_BASE_URL", gone.origin);
+    await expect(collect()).rejects.toMatchObject({ code: "network", mayBeBilled: false });
+  });
+
+  it("that was stopped before it was sent says so", async () => {
+    const stop = new AbortController();
+    const events = gather(createModelClient(configDir).call(request(), stop.signal));
+    stop.abort();
+    await expect(events).rejects.toMatchObject({ code: "writer_not_ready" });
+    expect(api.calls).toHaveLength(0);
+  });
+});

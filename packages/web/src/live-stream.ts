@@ -1,7 +1,9 @@
 import {
+  ACCESSES,
   EFFORTS,
   GUIDE_PHASES,
   MODEL_ERRORS,
+  PROVIDERS,
   type AskFrame,
   type AskRequest,
   type AskScope,
@@ -14,6 +16,7 @@ import {
   type ModelError,
   type ModelErrorCode,
   type TokenUsage,
+  type WriterView,
 } from "@prg/core";
 
 export const STREAM_ENDED = "The connection to prg ended before the answer was complete.";
@@ -172,9 +175,27 @@ export function parseAskFrame(value: unknown): AskFrame | null {
   }
 }
 
+function parseWriterView(value: unknown): WriterView | null {
+  if (!isRecord(value) || !isRecord(value.choice)) return null;
+  const { name, paidBy, chosen, choice } = value;
+  const provider = pick(PROVIDERS, choice.provider);
+  const access = pick(ACCESSES, choice.access);
+  const { model } = choice;
+  if (provider === null || access === null || (model !== null && typeof model !== "string")) return null;
+  if (typeof name !== "string" || typeof paidBy !== "string" || typeof chosen !== "boolean") return null;
+  return { choice: { provider, access, model }, name, paidBy, chosen };
+}
+
 export function parseGuideFrame(value: unknown): GuideFrame | null {
   if (!isRecord(value) || typeof value.type !== "string") return null;
   switch (value.type) {
+    case "joined": {
+      const writer = parseWriterView(value.writer);
+      const effort = parseEffort(value.effort);
+      const { model, host } = value;
+      if (writer === null || effort === null || typeof model !== "string" || typeof host !== "string") return null;
+      return { type: "joined", writer, model, effort, host };
+    }
     case "sent": {
       const effort = parseEffort(value.effort);
       if (

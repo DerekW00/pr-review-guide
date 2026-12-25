@@ -401,6 +401,15 @@ describe("a guide and the pages that wait for it", () => {
     expect(world.api.calls).toHaveLength(3);
   });
 
+  it("whose connection broke before the answer is not asked for again by a page", async () => {
+    world.api.answer((response) => void response.destroy(), wrote(written));
+    expect((await world.opened()).error?.code).toBe("network");
+    expect((await world.opened()).error?.code).toBe("network");
+    await world.restart();
+    expect((await world.opened()).error?.error).toBe(STARTED_BEFORE);
+    expect(world.api.calls).toHaveLength(1);
+  });
+
   it("that failed after the page was left is told to the next page, with no call", async () => {
     const slow = held(bad((guide) => void (guide.summary = "LGTM")));
     world.api.answer(slow.reply, stream(start(), end("refusal")));

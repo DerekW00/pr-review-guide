@@ -371,7 +371,7 @@ function mayBeBilled(error: unknown): boolean {
 }
 
 export interface AgyGuard {
-  ready(access: Access): Promise<void>;
+  ready(access: Access, signal: AbortSignal): Promise<void>;
   signInReplaced(): void;
 }
 
@@ -392,11 +392,12 @@ export function createAgyClient(
     let shown = false;
     try {
       await liveSettings(configDir, ref);
-      await ready(access);
+      await ready(access, signal);
       home = await agyHome(run, access);
       await writeAgent(run, agentFile(request.system, request.json !== null));
       await requireSignIn(run, home, access, signal);
       if (!(await home.signInKept())) throw notReady(SIGN_IN_REPLACED);
+      signal.throwIfAborted();
       child = run.start(AGY, callArgs(home, `${writer.model}-${request.effort}`, request), {
         env: home.env,
         input: inputLine(promptOf(request)),
@@ -411,7 +412,8 @@ export function createAgyClient(
         yield event;
       }
     } catch (error) {
-      if (signal.aborted) return;
+      if (signal.aborted && child !== null) return;
+      if (signal.aborted) throw new ModelFailure("writer_not_ready");
       if (child !== null && !started && mayBeBilled(error)) {
         yield { type: "start", usage: { ...NOTHING, output: null }, host: writer.goesTo };
       }

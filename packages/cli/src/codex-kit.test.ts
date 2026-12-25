@@ -158,6 +158,7 @@ describe("the tool check", () => {
     ["the content of a file that the prompt names", { additional: [KEPT_TOOL], then: "expand" }],
     ["no request", { additional: [KEPT_TOOL], then: "no-request" }],
     ["a request without the prompt", { additional: [KEPT_TOOL], then: "other-prompt" }],
+    ["another tool in a request without the prompt", { additional: [KEPT_TOOL], then: "other-request" }],
     ["a tool step", { additional: [KEPT_TOOL], then: "tool-step" }],
   ])("switches codex off at %s", async (_, proof) => {
     desk.codex.set({ proof });
@@ -172,6 +173,18 @@ describe("the tool check", () => {
     expect(desk.codex.sent()).toEqual([]);
     expect(existsSync(checksPath(desk.configDir))).toBe(false);
     expect(desk.runsLeft()).toEqual([]);
+  });
+});
+
+describe("the check of an access", () => {
+  it.each(["login", "debug"])("notices that codex %s replaced the link to the sign-in", async (replacesAt) => {
+    desk.codex.set({ replacesAt });
+    const view = await look();
+    expect(!view.ready && view.why).toContain("replaced the link");
+    desk.codex.set({ replacesAt: undefined });
+    const { error } = await desk.call(await desk.request());
+    expect(error instanceof ModelRefusal && error.code).toBe("writer_not_ready");
+    expect(desk.codex.sent()).toEqual([]);
   });
 });
 

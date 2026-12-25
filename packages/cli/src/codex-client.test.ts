@@ -78,6 +78,7 @@ describe("the command", () => {
       "include_apps_instructions=false",
       "include_collaboration_mode_instructions=false",
       "skills.include_instructions=false",
+      "skills.bundled.enabled=false",
       'history.persistence="none"',
       "agents.enabled=false",
       `model_catalog_json="${run}/catalog.json"`,
@@ -153,7 +154,7 @@ describe("the environment", () => {
     vi.stubEnv("CODEX_CA_CERTIFICATE", "/ca.pem");
     const call = await sent();
     const home = join(runOf(call), "home");
-    expect(call.env).toMatchObject({ CODEX_HOME: home, CODEX_CA_CERTIFICATE: "/ca.pem", HOME: process.env["HOME"] });
+    expect(call.env).toMatchObject({ CODEX_HOME: home, CODEX_CA_CERTIFICATE: "/ca.pem", HOME: home });
     expect(call.home).toEqual({
       "auth.json": join(desk.owned, "auth.json"),
       "auth.lock": join(desk.owned, "auth.lock"),
@@ -210,6 +211,31 @@ describe("the sign-in check", () => {
     expect(String(error)).toContain("`codex login`");
     expect(String(error)).not.toContain("sk-pro");
     expect(desk.codex.sent()).toEqual([]);
+  });
+});
+
+describe("before the call", () => {
+  it.each(["login", "debug"])("sends nothing when codex %s replaced the link to the sign-in", async (replacesAt) => {
+    desk.codex.set({ replacesAt });
+    const { events, error } = await desk.call(await desk.request());
+    expect(events).toEqual([]);
+    expect(codeOf(error)).toBe("writer_not_ready");
+    expect(String(error)).toContain("replaced the link");
+    expect(desk.codex.sent()).toEqual([]);
+    expect(unchangedSignIn(desk)).toBe(true);
+  });
+
+  it("a stop sends nothing, and says so", async () => {
+    desk.codex.set({ stuckAt: "debug" });
+    const stop = new AbortController();
+    const outcome = desk.call(await desk.request(), stop.signal);
+    await vi.waitFor(() => expect(desk.codex.calls().map(({ args }) => args[0])).toContain("debug"));
+    stop.abort();
+    const { events, error } = await outcome;
+    expect(events).toEqual([]);
+    expect(codeOf(error)).toBe("writer_not_ready");
+    expect(desk.codex.sent()).toEqual([]);
+    expect(desk.runsLeft()).toEqual([]);
   });
 });
 
