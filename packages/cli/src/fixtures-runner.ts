@@ -9,6 +9,9 @@ export interface FixturePr extends PrInfo {
   readonly reportedFiles?: number;
   readonly isPrivate?: boolean;
   readonly fullName?: string;
+  readonly authorType?: "User" | "Bot";
+  readonly mergeable?: boolean | null;
+  readonly asks?: "you" | "team";
 }
 
 const PULL_PATH = /^\/repos\/([^/]+)\/([^/]+)\/pulls\/(\d+)(\/files|\/comments)?$/;
@@ -22,8 +25,13 @@ function pageOf<T>(all: readonly T[], query: URLSearchParams): T[] {
 }
 
 function searchAnswer(prs: readonly FixturePr[], query: URLSearchParams) {
-  const openOnly = query.get("q")?.split(" ").includes("is:open") ?? false;
-  const found = openOnly ? prs.filter((pr) => pr.state === "open") : prs;
+  const terms = query.get("q")?.split(" ") ?? [];
+  const found = prs.filter(
+    (pr) =>
+      (pr.state === "open" || !terms.includes("is:open")) &&
+      (pr.asks === "you" || !terms.includes("user-review-requested:@me")) &&
+      (pr.asks !== undefined || !terms.includes("review-requested:@me")),
+  );
   return {
     incomplete_results: false,
     items: pageOf(found, query).map(({ ref, createdAt }) => ({
@@ -38,7 +46,8 @@ function pullAnswer(pr: FixturePr) {
   return {
     title: pr.title,
     body: pr.body,
-    user: pr.author ? { login: pr.author } : null,
+    user: pr.author ? { login: pr.author, type: pr.authorType ?? "User" } : null,
+    mergeable: pr.mergeable ?? null,
     state: pr.state === "open" ? "open" : "closed",
     created_at: pr.createdAt,
     merged_at: pr.mergedAt,

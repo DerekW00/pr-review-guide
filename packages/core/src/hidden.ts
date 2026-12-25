@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { rankUnits } from "./day.js";
+import { placeUnit } from "./day.js";
 import type { PrRef } from "./types.js";
 import { refKey } from "./units.js";
 import type { QueueUnit, QueueView } from "./views.js";
@@ -34,12 +34,13 @@ export function isHidden(refs: readonly PrRef[], hidden: ReadonlySet<string>): b
 
 export function moveUnit(view: QueueView, id: string, hide: boolean): QueueView {
   const units: readonly QueueUnit[] = [...view.items, ...view.hidden];
+  const back = hide ? undefined : view.hidden.find((unit) => unit.id === id);
   const hiddenIds = new Set(view.hidden.map((unit) => unit.id));
   if (hide) hiddenIds.add(id);
   else hiddenIds.delete(id);
   return {
     ...view,
-    items: rankUnits(units.filter((unit) => !hiddenIds.has(unit.id))),
+    items: back ? placeUnit(view.items, back) : view.items.filter((unit) => !hiddenIds.has(unit.id)),
     hidden: units.filter((unit) => hiddenIds.has(unit.id)),
   };
 }

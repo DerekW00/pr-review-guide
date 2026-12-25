@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { GhError, ghRunner, listMyPrs, loadStanding, loadPr, loadThreads, type Runner } from "./gh.js";
+import { GhError, ghRunner, listDirectAsks, listMyPrs, loadStanding, loadPr, loadThreads, type Runner } from "./gh.js";
 
 vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
 
@@ -99,6 +99,7 @@ describe("call shapes", () => {
   it("only reads with gh api --method GET", async () => {
     const { run, calls } = fakeGh({ search: { author: [item(1, 1)] }, files: apiFiles(101) });
     await listMyPrs(run, 100, "all");
+    await listDirectAsks(run, 100);
     await loadPr(run, ref);
     await loadThreads(run, ref);
     await loadStanding(run, ref);
@@ -271,7 +272,46 @@ describe("listMyPrs", () => {
   });
 });
 
+describe("listDirectAsks", () => {
+  it("asks only for open PRs that name the reader, with one search", async () => {
+    const { run, calls } = fakeGh({ search: { "user-review-requested": [item(3, 1)] } });
+    await expect(listDirectAsks(run, 100)).resolves.toEqual([{ owner: "octocat", repo: "hello-world", number: 3 }]);
+    expect(calls.map((args) => new URL(args[3] ?? "", "https://x/").searchParams.get("q"))).toEqual([
+      "is:pr is:open user-review-requested:@me",
+    ]);
+  });
+
+  it("gives nothing when GitHub refuses the search or answers only a part", async () => {
+    await expect(listDirectAsks(answering(1, "gh: Validation Failed (HTTP 422)"), 100)).resolves.toBeNull();
+    await expect(listDirectAsks(fakeGh({ incomplete: () => true }).run, 100)).resolves.toBeNull();
+  });
+
+  it("does not hide that gh is signed out", async () => {
+    await expect(listDirectAsks(answering(4, "gh auth login"), 100)).rejects.toMatchObject({ kind: "auth" });
+  });
+});
+
 describe("loadPr", () => {
+  it.each([
+    [false, true],
+    [true, false],
+    [null, false],
+    [undefined, false],
+  ])("reads mergeable %s as conflict %s", async (mergeable, conflict) => {
+    const { run } = fakeGh({ pull: pull({ mergeable }), files: apiFiles(1) });
+    await expect(loadPr(run, ref)).resolves.toMatchObject({ conflict });
+  });
+
+  it.each([
+    [{ login: "mona", type: "User" }, true],
+    [{ login: "update-bot[bot]", type: "Bot" }, false],
+    [{ login: "mona" }, false],
+    [null, false],
+  ])("reads whether a person wrote the PR from %j", async (user, byPerson) => {
+    const { run } = fakeGh({ pull: pull({ user }), files: apiFiles(1) });
+    await expect(loadPr(run, ref)).resolves.toMatchObject({ byPerson });
+  });
+
   it("builds a PrInfo", async () => {
     const { run } = fakeGh({
       pull: pull({ state: "closed", merged_at: "2026-01-02T00:00:00Z", changed_files: 3 }),
@@ -284,6 +324,8 @@ describe("loadPr", () => {
     await expect(loadPr(run, ref)).resolves.toEqual({
       partial: false,
       repository: "octocat/hello-world",
+      conflict: false,
+      byPerson: false,
       pr: {
         ref,
         title: "Add the feature",

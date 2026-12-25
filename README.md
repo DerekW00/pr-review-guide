@@ -47,7 +47,7 @@ A unit is one pull request, or one stack of pull requests. With `queue`, `open`,
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `queue` | Lists your open units, deepest first, then oldest. It counts the units that you hid. | `pnpm -s prg queue` |
+| `queue` | Lists your open units and says why each has its place. A person who asked you directly comes first, then the deepest unit. It counts the units that you hid. | `pnpm -s prg queue` |
 | `open [owner/repo#number]` | Starts the local page, at the queue or at one unit. | `pnpm -s prg open` |
 | `study` | Starts the local page at a study session. | `pnpm -s prg study` |
 | `serve` | Runs the page all the time, at an address that stays the same. See "Keeping the page on". | `pnpm -s prg serve` |

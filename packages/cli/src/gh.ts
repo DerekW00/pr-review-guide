@@ -85,9 +85,11 @@ async function get<T>(run: Runner, path: string, schema: z.ZodType<T>): Promise<
 
 const PAGE_SIZE = 100;
 const SEARCH_RESULT_CAP = 1000;
+const REVIEW_REQUESTED = "review-requested:@me";
+const DIRECT_ASKS = "is:open user-review-requested:@me";
 const SEARCHES: Record<SearchScope, readonly string[]> = {
-  all: ["author:@me", "assignee:@me", "review-requested:@me", "reviewed-by:@me"],
-  open: ["is:open author:@me", "is:open assignee:@me", "is:open review-requested:@me"],
+  all: ["author:@me", "assignee:@me", REVIEW_REQUESTED, "reviewed-by:@me"],
+  open: ["is:open author:@me", "is:open assignee:@me", `is:open ${REVIEW_REQUESTED}`],
 };
 
 const searchSchema = z.object({
@@ -132,10 +134,13 @@ export async function listMyPrs(
   run: Runner,
   limit: number,
   scope: SearchScope,
-): Promise<{ refs: PrRef[]; incomplete: boolean }> {
+): Promise<{ refs: PrRef[]; requested: PrRef[]; incomplete: boolean }> {
   const searches: Found[] = [];
+  const requested: PrRef[] = [];
   for (const terms of SEARCHES[scope]) {
-    searches.push(await search(run, terms, limit));
+    const found = await search(run, terms, limit);
+    searches.push(found);
+    if (terms.endsWith(REVIEW_REQUESTED)) requested.push(...found.items.map(toRef));
   }
   const unique = new Map(
     searches.flatMap(({ items }) => items).map((item) => [`${item.repository_url}#${item.number}`, item]),
@@ -144,7 +149,17 @@ export async function listMyPrs(
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .slice(0, limit)
     .map(toRef);
-  return { refs, incomplete: searches.some((each) => each.incomplete) };
+  return { refs, requested, incomplete: searches.some((each) => each.incomplete) };
+}
+
+export async function listDirectAsks(run: Runner, limit: number): Promise<PrRef[] | null> {
+  try {
+    const { items, incomplete } = await search(run, DIRECT_ASKS, limit);
+    return incomplete ? null : items.map(toRef);
+  } catch (error) {
+    if (!(error instanceof GhError) || error.kind !== "other") throw error;
+    return null;
+  }
 }
 
 const pullSchema = z.object({
@@ -154,7 +169,8 @@ const pullSchema = z.object({
   changed_files: z.number().int(),
   title: z.string(),
   body: z.string().nullish(),
-  user: z.object({ login: z.string() }).nullish(),
+  user: z.object({ login: z.string(), type: z.string().optional() }).nullish(),
+  mergeable: z.boolean().nullish(),
   head: z.object({
     ref: z.string(),
     sha: z.string(),
@@ -373,6 +389,8 @@ export interface LoadedPr {
   readonly pr: PrInfo;
   readonly partial: boolean;
   readonly repository: string | null;
+  readonly conflict: boolean;
+  readonly byPerson: boolean;
 }
 
 export async function loadPr(run: Runner, ref: PrRef): Promise<LoadedPr> {
@@ -401,5 +419,7 @@ export async function loadPr(run: Runner, ref: PrRef): Promise<LoadedPr> {
       pull.changed_files > PAGE_SIZE ||
       files.some(isTruncated),
     repository,
+    conflict: pull.mergeable === false,
+    byPerson: pull.user?.type === "User",
   };
 }

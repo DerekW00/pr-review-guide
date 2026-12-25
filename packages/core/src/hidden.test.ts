@@ -30,6 +30,9 @@ describe("moveUnit", () => {
     prs: [{ ref: ref(number), title: "A change" }],
     links: { github: `https://github.com/octo/widgets/pull/${number}` },
     overridden: false,
+    conflict: number === 1,
+    reason: { kind: "age", days: 9 - number },
+    waiting: 0,
   });
   const view: QueueView = {
     items: [item(1), item(2)],
@@ -37,6 +40,7 @@ describe("moveUnit", () => {
     closedUnits: 0,
     unread: 0,
     searchIncomplete: false,
+    askedUnread: false,
   };
   const open = ({ items }: QueueView) => items.map(({ id }) => id);
 
@@ -47,5 +51,18 @@ describe("moveUnit", () => {
     const back = moveUnit(hidden, "octo/widgets#1", false);
     expect(open(back)).toEqual(["octo/widgets#1", "octo/widgets#2"]);
     expect(back.hidden).toEqual([]);
+  });
+
+  it("keeps the reason and the flag of a unit that was hidden and shown again", () => {
+    const back = moveUnit(moveUnit(view, "octo/widgets#1", true), "octo/widgets#1", false);
+    expect(back).toEqual(view);
+  });
+
+  it("does not sort the rows on the screen when one leaves or comes back", () => {
+    const kept = { ...view, items: [item(3), item(1), item(4), item(2)] };
+    const hidden = moveUnit(kept, "octo/widgets#1", true);
+    expect(open(hidden)).toEqual(["octo/widgets#3", "octo/widgets#4", "octo/widgets#2"]);
+    const back = moveUnit(hidden, "octo/widgets#1", false);
+    expect(open(back)).toEqual(["octo/widgets#1", "octo/widgets#3", "octo/widgets#4", "octo/widgets#2"]);
   });
 });

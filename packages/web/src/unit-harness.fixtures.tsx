@@ -164,6 +164,7 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
       closedUnits: 0,
       unread: 0,
       searchIncomplete: false,
+      askedUnread: false,
     }),
     hide: () => Promise.reject(new Error("not used")),
     unit: async () => server.view,

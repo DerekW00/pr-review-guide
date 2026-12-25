@@ -1,7 +1,7 @@
 import type { ModelView } from "./model.js";
 import type { CardsView } from "./card-views.js";
 import type { AboutView } from "./context.js";
-import type { DayCandidate } from "./day.js";
+import type { RankKeys } from "./day.js";
 import type { GuideView } from "./guide-view.js";
 import type { PartKey, PartStatus } from "./record.js";
 import type { ReviewThread } from "./threads.js";
@@ -17,10 +17,12 @@ export interface PrLinks {
   readonly linear?: string;
 }
 
-export interface QueueUnit extends DayCandidate {
+export interface QueueUnit extends RankKeys {
+  readonly timeBand: TimeBand;
   readonly prs: readonly PrSummary[];
   readonly links: PrLinks;
   readonly overridden: boolean;
+  readonly conflict: boolean;
 }
 
 export interface QueueView {
@@ -29,6 +31,7 @@ export interface QueueView {
   readonly closedUnits: number;
   readonly unread: number;
   readonly searchIncomplete: boolean;
+  readonly askedUnread: boolean;
 }
 
 export interface HunkView {

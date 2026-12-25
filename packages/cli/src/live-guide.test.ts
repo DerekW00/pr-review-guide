@@ -281,6 +281,15 @@ describe("a live guide", () => {
     expect(stored()).toBeNull();
   });
 
+  it("is stored when GitHub finds a conflict during the call", async () => {
+    world.api.answer((response) => {
+      changed(world, 13094, { mergeable: false });
+      wrote(written)(response);
+    });
+    expect((await world.guide()).error).toBeNull();
+    expect(stored()).not.toBeNull();
+  });
+
   it("is stored when a new pull request is not part of the stack", async () => {
     world.api.answer((response) => {
       onTop("main")();
