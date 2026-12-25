@@ -47,7 +47,7 @@ A unit is one pull request, or one stack of pull requests. With `queue`, `open`,
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `queue` | Lists your open units and says why each has its place. A person who asked you directly comes first, then the deepest unit. It counts the units that you hid. | `pnpm -s prg queue` |
+| `queue` | Lists your open units, with the reason for the place of each and rough minutes. See "The order of the queue". It counts the units that you hid. | `pnpm -s prg queue` |
 | `open [owner/repo#number]` | Starts the local page, at the queue or at one unit. | `pnpm -s prg open` |
 | `study` | Starts the local page at a study session. | `pnpm -s prg study` |
 | `serve` | Runs the page all the time, at an address that stays the same. See "Keeping the page on". | `pnpm -s prg serve` |
@@ -68,6 +68,43 @@ The two `guide` examples need `modelRoute` in `../prg-try/settings.json`. See "S
 The secret is in `page-token` in the config folder, and only you can read that file. A person who has the address and can reach the port can use the page as you, so do not share it. To change it, stop `serve`, delete the file and start `serve` again. The page listens on this machine only.
 
 If you signed in to Antigravity over SSH, its sign-in is in a file, and `agy` reads that file only when `SSH_CONNECTION` is set. A service does not have that variable. Add `Environment=SSH_CONNECTION=service` to the service.
+
+## The order of the queue
+
+The queue is one list. These rules decide the place of a unit, the first one first:
+
+1. What waits: a ticket that is urgent, overdue or due by the end of tomorrow. Then a person who asked you directly for a review of their pull request. Then the rest. Ticket dates come only from the file in "Ticket dates".
+2. The due date, the earliest first.
+3. The depth, Critical first. A depth that you changed counts.
+4. The number of pull requests that wait in the stack, more first.
+5. The age, the oldest first.
+
+In a stack, one pull request with a due ticket or a direct request is enough. Your marks and the minutes never change the order.
+
+`prg queue` prints one reason for each unit, for example `due tomorrow (W-9)`, `mona asks for your review`, `3 PRs wait for this` or `open for 6 days`. `conflict` after it means that the bottom pull request has a merge conflict. It does not move the unit. If GitHub does not answer the search for direct requests, the list says so, and a request to one of your teams counts too.
+
+The minutes in `prg queue` are a guess from size: how long it takes to read all of the unit. They come from the depth, the changed lines outside tests and generated files, and the number of pull requests. The tool rounds them up to a step, and above 90 it says `more than 90 min`. They do not say how much time the unit deserves.
+
+### Ticket dates
+
+`prg` reads no tracker. A program of your own can write the dates to `queue-hints.json` in the record folder of the repository, for example each hour. `prg` only reads this file and never starts that program.
+
+```json
+{
+  "version": 1,
+  "readAt": "2026-12-25T09:00:00-08:00",
+  "prs": {
+    "55": { "label": "W-9", "due": "2026-12-26" },
+    "61": { "label": "W-12", "urgent": true }
+  }
+}
+```
+
+- `readAt`: when your program read the tracker, with the time zone.
+- `prs`: at most 500 pull requests, by number. Each has a `label` of at most 40 characters, and `due`, `urgent` or both.
+- Without the file, no unit is due and the list says nothing about it.
+- The file is not used when it has an unknown key or another mistake, is larger than 256 KiB, or has a `readAt` that is older than 48 hours or in the future. Then `prg queue` prints a line above the list, for example `Ticket dates not used: the file is from 21 Dec`.
+- The file names no repository. If `recordDirs` gives one folder to more than one repository, the dates are not used, and a line says so. Give each repository its own folder.
 
 ## Hiding a unit
 
@@ -319,7 +356,7 @@ The program reads one JSON object on its input. Pull request text reaches it onl
 
 ## Where your data is
 
-- Records: in the folder that `recordDirs` names. Each unit has an event file and a Markdown page.
+- Records: in the folder that `recordDirs` names. Each unit has an event file and a Markdown page. `queue-hints.json` there is yours: `prg` only reads it.
 - Study log, stored guides and private rules: in the config folder.
 - `model-usage.jsonl` in the config folder: the time and the token counts of each model call, and nothing else.
 - `writers.json` in the config folder: the writer of each repository, and the providers that you confirmed for it. It holds no key.

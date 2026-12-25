@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,12 +10,12 @@ import {
   type EndState,
   type PrInfo,
   type QueueView,
-  type TicketDue,
 } from "@prg/core";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixturesRunner, servePrs, type FixturePr } from "./fixtures-runner.js";
 import type { Runner } from "./gh.js";
 import { appendHidden } from "./hidden-store.js";
+import { QUEUE_HINTS_FILE } from "./queue-hints.js";
 import { appendEvents, recordPath } from "./record-store.js";
 import { createWorkbench } from "./workbench.js";
 
@@ -97,6 +97,9 @@ describe("queue", () => {
       [1, 3],
       [1, 3],
     ]);
+    expect(view.items.map(({ minutes }) => minutes)).toEqual(
+      [50, 40, 10, 5, 5].map((shown) => ({ shown, units: 0 })),
+    );
     expect(view.items[1]?.prs.map(({ ref, title }) => [ref.number, title])).toEqual([
       [13094, "Fix the JWT legacy key algorithm"],
       [13095, "Fix the RSA and curve fields in the JWT key set"],
@@ -139,6 +142,18 @@ describe("queue", () => {
     expect(ids(view)).toEqual([AUTH, TRIGGER, CLI, DOCS, HONO]);
     expect(view.items.at(-1)).toMatchObject({ depth: "Skim", overridden: true });
     expect(view.items.slice(0, -1).map(({ overridden }) => overridden)).toEqual([false, false, false, false]);
+  });
+
+  it("gives the queue and the unit page the same minutes, at the depth that the owner set", async () => {
+    settings();
+    const bench = createWorkbench({ run, configDir, now: () => new Date(2026, 11, 22) });
+    const both = async () => {
+      const row = (await bench.queue()).items.find(({ id }) => id === HONO);
+      return [row?.minutes, (await bench.unit({ owner: "honojs", repo: "hono", number: 5670 })).minutes];
+    };
+    expect(await both()).toEqual([{ shown: 50, units: 0 }, { shown: 50, units: 0 }]);
+    await record(HONO, override("Skim"));
+    expect(await both()).toEqual([{ shown: 40, units: 0 }, { shown: 40, units: 0 }]);
   });
 
   it("drops an override when the rules now give a higher depth", async () => {
@@ -234,10 +249,17 @@ describe("the reason of each row", () => {
   });
   const noon = new Date(2026, 11, 25, 12);
 
-  function load(prs: readonly FixturePr[] | Runner, now = noon, due: Readonly<Record<number, TicketDue>> = {}) {
+  function hints(folder: string, prs: Readonly<Record<number, object>>, readAt = noon): string {
+    const dir = join(configDir, folder);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, QUEUE_HINTS_FILE), JSON.stringify({ version: 1, readAt: readAt.toISOString(), prs }));
+    return dir;
+  }
+
+  function load(prs: readonly FixturePr[] | Runner, now = noon, recordDirs: Readonly<Record<string, string>> = {}) {
     const runner = typeof prs === "function" ? prs : servePrs(prs);
-    const dueOf = async ({ number }: { readonly number: number }) => due[number] ?? null;
-    return createWorkbench({ run: runner, configDir, now: () => now, dueOf }).queue();
+    writeFileSync(join(configDir, "settings.json"), JSON.stringify({ recordDirs }));
+    return createWorkbench({ run: runner, configDir, now: () => now }).queue();
   }
 
   function rows({ items }: QueueView) {
@@ -306,12 +328,42 @@ describe("the reason of each row", () => {
     ]);
   });
 
-  it("puts a unit with a due ticket first, and none is due without ticket dates", async () => {
+  it("puts a stack first when the ticket of one of its PRs is due, and none is due without the file", async () => {
     const prs = [opened(1), opened(2), opened(3, { baseBranch: "change-2" }), opened(4, { asks: "you" })];
-    const due = { 3: { label: "W-9", due: "2026-12-26", urgent: false } };
-    expect(rows(await load(prs, noon, due))[0]).toEqual([2, "due tomorrow (W-9)"]);
-    const view = await createWorkbench({ run: servePrs(prs), configDir, now: () => noon }).queue();
-    expect(view.items.map(({ reason }) => reason.kind)).toEqual(["asked", "waiting", "age"]);
+    const dirs = { "octo/widgets": join(configDir, "records") };
+    const without = await load(prs, noon, dirs);
+    expect(without.items.map(({ reason }) => reason.kind)).toEqual(["asked", "waiting", "age"]);
+    expect(without).not.toHaveProperty("ticketNotices");
+    hints("records", { 3: { label: "W-9", due: "2026-12-26" } });
+    const view = await load(prs, noon, dirs);
+    expect(rows(view)[0]).toEqual([2, "due tomorrow (W-9)"]);
+    expect(view).not.toHaveProperty("ticketNotices");
+  });
+
+  it("uses the dates of a repository for its own PRs only", async () => {
+    const gears = { owner: "octo", repo: "gears", number: 1 };
+    const widgets = hints("widgets", { 1: { label: "W-9", due: "2026-12-26" } });
+    const view = await load([opened(1), opened(1, { ref: gears })], noon, { "octo/widgets": widgets, "octo/gears": join(configDir, "gears") });
+    expect(view.items.map((item) => [item.id, queueReasonText(item)])).toEqual([
+      ["octo/widgets#1", "due tomorrow (W-9)"],
+      ["octo/gears#1", "open for 5 days"],
+    ]);
+  });
+
+  it("does not use dates from a folder of two repositories, because the file names none", async () => {
+    const dir = hints("records", { 1: { label: "W-9", due: "2026-12-26" } });
+    const view = await load([opened(1)], noon, { "octo/widgets": dir, "octo/gears": `${dir}/` });
+    expect(rows(view)).toEqual([[1, "open for 5 days"]]);
+    expect(view.ticketNotices).toEqual([
+      "Ticket dates not used: the record folder is set for more than one repository",
+    ]);
+  });
+
+  it("says once that the dates are too old, and lists the units without them", async () => {
+    const dir = hints("records", { 1: { label: "W-9", due: "2026-12-26" } }, new Date(2026, 11, 21, 12));
+    const view = await load([opened(1), opened(2)], noon, { "octo/widgets": dir });
+    expect(rows(view)).toEqual([[1, "open for 5 days"], [2, "open for 5 days"]]);
+    expect(view.ticketNotices).toEqual(["Ticket dates not used: the file is from 21 Dec"]);
   });
 
   it("gives a hidden unit its reason too", async () => {
@@ -326,7 +378,8 @@ describe("the reason of each row", () => {
     });
 
     const prs = [opened(1, { createdAt: "2026-12-20T20:00:00Z" })];
-    const due = { 1: { label: "W-9", due: "2026-12-26", urgent: false } };
+    const withDue = (now: Date) =>
+      load(prs, now, { "octo/widgets": hints("records", { 1: { label: "W-9", due: "2026-12-26" } }, now) });
 
     it.each([
       ["2026-12-25T04:59:00Z", "open for 4 days", undefined],
@@ -337,15 +390,15 @@ describe("the reason of each row", () => {
     ])("in New York at %s it says %s", async (now, age, dueText = age) => {
       vi.stubEnv("TZ", "America/New_York");
       expect(rows(await load(prs, new Date(now)))).toEqual([[1, age]]);
-      expect(rows(await load(prs, new Date(now), due))).toEqual([[1, dueText]]);
+      expect(rows(await withDue(new Date(now)))).toEqual([[1, dueText]]);
     });
 
     it("follows the reader to another time zone at the same moment", async () => {
       const now = new Date("2026-12-25T16:00:00Z");
       vi.stubEnv("TZ", "America/New_York");
-      expect(rows(await load(prs, now, due))).toEqual([[1, "due tomorrow (W-9)"]]);
+      expect(rows(await withDue(now))).toEqual([[1, "due tomorrow (W-9)"]]);
       vi.stubEnv("TZ", "Asia/Tokyo");
-      expect(rows(await load(prs, now, due))).toEqual([[1, "due today (W-9)"]]);
+      expect(rows(await withDue(now))).toEqual([[1, "due today (W-9)"]]);
     });
 
     it("counts whole days over a change to summer time", async () => {

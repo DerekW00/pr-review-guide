@@ -53,7 +53,7 @@ export function queueReason(prs: readonly PrSignals[], openedOn: string, today: 
   return { kind: "age", days: Math.max(0, daysBetween(openedOn, today)) };
 }
 
-function shortDate(day: string): string {
+export function shortDate(day: string): string {
   const [, month, date] = day.split("-").map(Number);
   return `${date} ${MONTHS[(month ?? 0) - 1]}`;
 }

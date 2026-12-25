@@ -13,6 +13,7 @@ export const queueView: QueueView = {
       id: "octo/widgets#7",
       depth: "Deep",
       timeBand: { lowMinutes: 20, highMinutes: 40 },
+      minutes: { shown: 15, units: 0 },
       createdAt: "2026-12-20T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 7 }, title: "Rotate session keys" }],
       links: { github: "https://github.com/octo/widgets/pull/7" },
@@ -25,6 +26,7 @@ export const queueView: QueueView = {
       id: "octo/widgets#9",
       depth: "Standard",
       timeBand: { lowMinutes: 30, highMinutes: 50 },
+      minutes: { shown: 30, units: 0 },
       createdAt: "2026-12-21T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 9 }, title: "Add retry to the sync job" }],
       links: { github: "https://github.com/octo/widgets/pull/9" },
@@ -47,6 +49,7 @@ export const unitView: UnitView = {
   ruleDepth: "Deep",
   override: null,
   timeBand: { lowMinutes: 20, highMinutes: 40 },
+  minutes: { shown: 15, units: 0 },
   layers: [
     {
       ref: { owner: "octo", repo: "widgets", number: 7 },
@@ -167,6 +170,7 @@ export const stackView: UnitView = {
   ruleDepth: "Critical",
   override: null,
   timeBand: { lowMinutes: 21, highMinutes: 48 },
+  minutes: { shown: 30, units: 0 },
   layers: [bottomLayer, topLayer],
   openHunks: 3,
   endState: null,

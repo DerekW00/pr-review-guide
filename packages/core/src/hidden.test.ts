@@ -26,6 +26,7 @@ describe("moveUnit", () => {
     id: `octo/widgets#${number}`,
     depth: "Deep",
     timeBand: { lowMinutes: 1, highMinutes: 50 },
+    minutes: { shown: 20, units: 0 },
     createdAt: `2026-12-0${number}T00:00:00Z`,
     prs: [{ ref: ref(number), title: "A change" }],
     links: { github: `https://github.com/octo/widgets/pull/${number}` },

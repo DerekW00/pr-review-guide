@@ -70,6 +70,10 @@ function shownMinutes(minutes: number): Minutes["shown"] {
   return SHOWN_STEPS.find((step) => minutes <= step) ?? "over_90";
 }
 
+export function minutesText({ shown }: Minutes): string {
+  return shown === "over_90" ? "more than 90 min" : `about ${shown} min`;
+}
+
 export function minutesFor(size: UnitSize, read: readonly ReadUnit[]): Minutes {
   const guess = sizeGuess(size);
   const kind = kindOf(size.depth);

@@ -7,6 +7,7 @@ function item(number: number, titles: readonly string[] = ["Add a widget"]): Que
     id: `octo/widgets#${number}`,
     depth: "Critical",
     timeBand: { lowMinutes: 29, highMinutes: 58 },
+    minutes: { shown: 40, units: 0 },
     createdAt: "2026-12-01T00:00:00Z",
     prs: titles.map((title, index) => ({ ref: { owner: "octo", repo: "widgets", number: number + index }, title })),
     links: { github: `https://github.com/octo/widgets/pull/${number}` },
@@ -29,13 +30,13 @@ describe("renderQueue", () => {
     const lines = render({ items: [item(7), item(9, ["Bottom", "Top"])] });
 
     expect(lines).toHaveLength(2);
-    expect(lines[0]).toMatch(/^Critical +29 to 58 min +octo\/widgets#7 +open for 2 days +Add a widget$/);
-    expect(lines[1]).toMatch(/^Critical +29 to 58 min +octo\/widgets#9 +1 PR waits for this +Bottom$/);
+    expect(lines[0]).toMatch(/^Critical +about 40 min +octo\/widgets#7 +open for 2 days +Add a widget$/);
+    expect(lines[1]).toMatch(/^Critical +about 40 min +octo\/widgets#9 +1 PR waits for this +Bottom$/);
   });
 
   it("says which depth the owner changed", () => {
     const [line] = render({ items: [{ ...item(7), overridden: true }] });
-    expect(line).toMatch(/^Critical +29 to 58 min +octo\/widgets#7 +changed by you +open for 2 days +Add a widget$/);
+    expect(line).toMatch(/^Critical +about 40 min +octo\/widgets#7 +changed by you +open for 2 days +Add a widget$/);
   });
 
   it("names the size of a stack when the reason is not the stack itself, and the conflict", () => {
@@ -55,6 +56,18 @@ describe("renderQueue", () => {
     const lines = render({ items: [{ ...item(7), reason }] });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("urgent (W\uFFFD[2J\uFFFD9)");
+  });
+
+  it("shows the rounded minutes and names the limit above them", () => {
+    const lines = render({ items: [item(7), { ...item(9), minutes: { shown: "over_90", units: 0 } }] });
+    expect(lines[1]).toMatch(/^Critical +more than 90 min +octo\/widgets#9 /);
+    expect(lines.map((line) => line.indexOf("octo/widgets"))).toEqual([28, 28]);
+  });
+
+  it("says above the list why ticket dates were not used", () => {
+    const lines = render({ items: [item(7)], ticketNotices: ["Ticket dates not used: the file is from 21 Dec"] });
+    expect(lines[0]).toBe("Ticket dates not used: the file is from 21 Dec");
+    expect(lines).toHaveLength(2);
   });
 
   it("says how many PRs could not be read", () => {

@@ -8,14 +8,17 @@ import {
   hitDepth,
   hunkTexts,
   layersOf,
+  minutesFor,
   openParts,
   parseFile,
   partStatus,
   placeThreads,
   unitTimeBand,
+  type Depth,
   type HunkKey,
   type HunkView,
   type LayerView,
+  type Minutes,
   type PartKey,
   type RecordEvent,
   type ReviewThread,
@@ -44,6 +47,12 @@ export function unitEvents({ unit }: TriagedUnit, history: readonly RecordEvent[
     history,
     layersOf(unit).map((pr) => pr.ref.number),
   );
+}
+
+export function unitMinutes({ unit }: TriagedUnit, depth: Depth): Minutes {
+  const prs = layersOf(unit);
+  const lines = prs.reduce((sum, pr) => sum + changedLogicLines(pr.files), 0);
+  return minutesFor({ depth, lines, prs: prs.length }, []);
 }
 
 function keyText({ path, contentHash, occurrence }: HunkKey): string {
@@ -106,12 +115,14 @@ export function buildUnitView(
   const events = unitEvents(triaged, history);
   const current = currentParts(triaged);
   const override = effectiveOverride(events, depth);
+  const shownDepth = override?.depth ?? depth;
   return {
     id,
-    depth: override?.depth ?? depth,
+    depth: shownDepth,
     ruleDepth: depth,
     override: override ? { depth: override.depth, reason: override.reason } : null,
     timeBand: unitTimeBand(layers.map((layer) => layer.triage)),
+    minutes: unitMinutes(triaged, shownDepth),
     layers: layers.map((layer, index) => layerView(layer, threads[index] ?? null, events)),
     openHunks: openParts(events, current).length,
     endState: deriveState(events, current).endState,

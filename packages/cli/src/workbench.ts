@@ -46,7 +46,6 @@ import {
   type RecordEvent,
   type StoredGuide,
   type StoredGuideRead,
-  type TicketDue,
   type UnitAction,
   type UnitView,
 } from "@prg/core";
@@ -70,6 +69,7 @@ import { loadPrs, triageUnits, type TriagedLayer, type TriagedUnit } from "./loa
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
 import { usageToday } from "./model-usage.js";
 import { providerKits } from "./provider-kits.js";
+import { readQueueHints, type QueueHints } from "./queue-hints.js";
 import { appendEvents, findRecords, readRecords, recordPath, writeRecordPage, type RecordFile } from "./record-store.js";
 import { packLoader, readBasePack } from "./rule-packs.js";
 import {
@@ -84,11 +84,12 @@ import {
   readSettings,
   recordDirFor,
   settingsPath,
+  sharesRecordDir,
   type ContextProgram,
   type Settings,
 } from "./settings.js";
 import { createCardDesk } from "./unit-cards.js";
-import { buildUnitView, currentParts, unitEvents, withLinks, type LayerThreads } from "./unit-view.js";
+import { buildUnitView, currentParts, unitEvents, unitMinutes, withLinks, type LayerThreads } from "./unit-view.js";
 import { writerToShow, writerView, type Kits } from "./writer.js";
 
 const QUEUE_PRS = 100;
@@ -96,6 +97,7 @@ export const PART_CHANGED = "This part changed on GitHub. Reload the page.";
 const ALREADY_MARKED = "One of these hunks already has a mark, so none was changed. Reload the page.";
 const NO_MARK = "One of these hunks has no mark to take back, so none was changed. Reload the page.";
 const STEP_REFUSED = "This card cannot take that step now. Reload the page.";
+const SHARED_RECORD_DIR = "Ticket dates not used: the record folder is set for more than one repository";
 const NO_MODEL_ORDER = "The model order is not available. Reload the page.";
 
 export interface WorkbenchOptions {
@@ -104,7 +106,6 @@ export interface WorkbenchOptions {
   readonly now: () => Date;
   readonly cardsDir?: string;
   readonly kits?: Kits;
-  readonly dueOf?: (ref: PrRef) => Promise<TicketDue | null>;
 }
 
 export interface AskMoment {
@@ -202,30 +203,39 @@ function recordOf(records: readonly RecordFile[], dir: string, triaged: TriagedU
   };
 }
 
+async function ticketHints(settings: Settings, dir: string, at: Date): Promise<QueueHints> {
+  const hints = await readQueueHints(dir, at);
+  if (hints.dues.size === 0 || !sharesRecordDir(settings, dir)) return hints;
+  return { dues: new Map(), notice: SHARED_RECORD_DIR };
+}
+
 function localDay(at: Date): string {
   return dayOf(localIso(at));
 }
 
 function candidate(
-  { id, unit, layers, depth }: TriagedUnit,
+  triaged: TriagedUnit,
   events: readonly RecordEvent[],
   settings: Settings,
   signals: readonly PrSignals[],
   today: string,
 ): QueueUnit {
+  const { id, unit, layers, depth } = triaged;
   const prs = layersOf(unit);
   const [links] = layers.map(({ pr, repository }) => linksFor(settings, pr.ref, repository));
   if (links === undefined) throw new Error(`${id} has no pull request`);
   const override = effectiveOverride(events, depth);
+  const shownDepth = override?.depth ?? depth;
   const createdAt = prs.map((pr) => pr.createdAt).reduce((oldest, each) => (each < oldest ? each : oldest));
   return {
     id,
-    depth: override?.depth ?? depth,
+    depth: shownDepth,
     reason: queueReason(signals, localDay(new Date(createdAt)), today),
     waiting: prs.length - 1,
     conflict: layers[0]?.conflict ?? false,
     overridden: override !== undefined,
     timeBand: unitTimeBand(layers.map((layer) => layer.triage)),
+    minutes: unitMinutes(triaged, shownDepth),
     createdAt,
     prs: prs.map(({ ref, title }) => ({ ref, title })),
     links,
@@ -444,7 +454,6 @@ export function createWorkbench({
   now,
   cardsDir = CARDS_DIR,
   kits = providerKits(configDir),
-  dueOf = async () => null,
 }: WorkbenchOptions): Workbench {
   const desk = createCardDesk({ run, configDir, cardsDir, now });
   const held = new Map<string, LoadedUnit>();
@@ -702,15 +711,17 @@ export function createWorkbench({
       const { refs, requested, incomplete } = await listMyPrs(run, QUEUE_PRS, "open");
       const direct = await listDirectAsks(run, QUEUE_PRS);
       const asked = new Set((direct ?? requested).map(refKey));
-      const signalsOf = async ({ pr, byPerson }: TriagedLayer): Promise<PrSignals> => ({
-        due: await dueOf(pr.ref),
+      const hints = new Map<string, QueueHints>();
+      const signalsOf = ({ pr, byPerson }: TriagedLayer, dir: string | null): PrSignals => ({
+        due: (dir === null ? undefined : hints.get(dir)?.dues.get(pr.ref.number)) ?? null,
         ask: byPerson && asked.has(refKey(pr.ref)) ? { by: direct === null ? null : pr.author } : null,
       });
       for (const ref of refs) await packFor(ref);
       const { loaded, unread } = await loadPrs(run, refs);
       const read = recordReader();
       const hiddenKeys = await readHidden(configDir);
-      const today = localDay(now());
+      const at = now();
+      const today = localDay(at);
       const open: QueueUnit[] = [];
       const hidden: QueueUnit[] = [];
       let closedUnits = 0;
@@ -722,10 +733,12 @@ export function createWorkbench({
           closedUnits++;
           continue;
         }
-        const signals = await Promise.all(unit.layers.map(signalsOf));
+        if (dir !== null && !hints.has(dir)) hints.set(dir, await ticketHints(settings, dir, at));
+        const signals = unit.layers.map((layer) => signalsOf(layer, dir));
         const shown = candidate(unit, events, settings, signals, today);
         (isHidden(refsOf(unit), hiddenKeys) ? hidden : open).push(shown);
       }
+      const ticketNotices = [...new Set([...hints.values()].flatMap(({ notice }) => notice ?? []))];
       return {
         items: rankUnits(open),
         hidden,
@@ -733,6 +746,7 @@ export function createWorkbench({
         unread,
         searchIncomplete: incomplete,
         askedUnread: direct === null,
+        ...(ticketNotices.length > 0 && { ticketNotices }),
       };
     },
 

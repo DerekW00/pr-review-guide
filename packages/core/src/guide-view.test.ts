@@ -14,6 +14,7 @@ describe("withGuide", () => {
     ruleDepth: "Skim",
     override: null,
     timeBand: { lowMinutes: 1, highMinutes: 3 },
+    minutes: { shown: 2, units: 0 },
     layers: [],
     openHunks: 0,
     endState: null,

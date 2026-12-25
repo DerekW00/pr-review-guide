@@ -1,6 +1,6 @@
 import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { plainLine } from "@prg/core";
+import { dayOf, plainLine, shortDate, type TicketDue } from "@prg/core";
 import { z } from "zod";
 import { localIso } from "./clock.js";
 import { isMissingFile } from "./errors.js";
@@ -10,7 +10,6 @@ export const QUEUE_HINTS_FILE = "queue-hints.json";
 const MAX_BYTES = 256 * 1024;
 const MAX_PRS = 500;
 const MAX_AGE_MS = 48 * 60 * 60 * 1000;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const dated = z.object({ readAt: z.iso.datetime({ offset: true }) });
 
@@ -30,23 +29,17 @@ const hintsShape = z.strictObject({
     .refine((prs) => Object.keys(prs).length <= MAX_PRS),
 });
 
-export interface QueueHint {
-  readonly label: string;
-  readonly due: string | null;
-  readonly urgent: boolean;
-}
-
-export type QueueHints = {
-  readonly dues: ReadonlyMap<number, QueueHint>;
+export interface QueueHints {
+  readonly dues: ReadonlyMap<number, TicketDue>;
   readonly notice: string | null;
-};
+}
 
 function unused(why: string): QueueHints {
   return { dues: new Map(), notice: `Ticket dates not used: ${why}` };
 }
 
 function fromDay(iso: string): QueueHints {
-  return unused(`the file is from ${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`);
+  return unused(`the file is from ${shortDate(dayOf(iso))}`);
 }
 
 function parsed(source: string): unknown {

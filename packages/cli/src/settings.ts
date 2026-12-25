@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, isAbsolute, join } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { Effort, githubPrUrl, linearReviewUrl, plainLine, type CommandState, type PrLinks, type PrRef } from "@prg/core";
 import { z } from "zod";
 import { isMissingFile, UserError } from "./errors.js";
@@ -93,6 +93,13 @@ export function recordDirFor({ recordDirs }: Settings, { owner, repo }: PrRef): 
   const wanted = `${owner}/${repo}`.toLowerCase();
   const found = Object.entries(recordDirs).find(([name]) => name.toLowerCase() === wanted);
   return found ? expandHome(found[1]) : null;
+}
+
+export function sharesRecordDir({ recordDirs }: Settings, dir: string): boolean {
+  const names = Object.entries(recordDirs)
+    .filter(([, each]) => resolve(expandHome(each)) === resolve(dir))
+    .map(([name]) => name.toLowerCase());
+  return new Set(names).size > 1;
 }
 
 export function noRecordLocation(configDir: string, { owner, repo }: PrRef): UserError {

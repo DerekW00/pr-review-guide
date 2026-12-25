@@ -39,6 +39,7 @@ const view: UnitView = {
   ruleDepth: "Critical",
   override: null,
   timeBand: { lowMinutes: 1, highMinutes: 3 },
+  minutes: { shown: 20, units: 0 },
   openHunks: 3,
   endState: null,
   layers: [
