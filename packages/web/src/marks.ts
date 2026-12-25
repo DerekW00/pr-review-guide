@@ -105,6 +105,18 @@ export function formatProgressCounts(counts: UnitCounts): string {
   return parts.length === 0 ? "0 with no mark" : parts.join(", ");
 }
 
+export function counterText(
+  places: readonly { readonly stopId: string }[],
+  activeIndex: number,
+  sections: readonly { readonly number: number; readonly stop: { readonly id: string } }[],
+): string {
+  const active = places[activeIndex];
+  const section = sections.find(({ stop }) => stop.id === active?.stopId);
+  if (!active || !section) return `Hunk ${activeIndex + 1} of ${places.length}`;
+  const own = places.filter(({ stopId }) => stopId === section.stop.id);
+  return `Section ${section.number} of ${sections.length} · hunk ${own.indexOf(active) + 1} of ${own.length}`;
+}
+
 export function splitPath(path: string): { readonly dir: string; readonly name: string } {
   const slash = path.lastIndexOf("/");
   if (slash < 0) return { dir: "", name: path };

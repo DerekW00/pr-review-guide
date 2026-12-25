@@ -399,6 +399,61 @@ describe("three columns, rail, companion and wide opened card", () => {
   });
 });
 
+describe("one counter, for the current section", () => {
+  const stopOf = (id: string, title: string, hunks: readonly HunkView[]) => ({
+    id,
+    kind: "core" as const,
+    title,
+    reason: `Reason of ${title}`,
+    look: `Question of ${title}`,
+    cite: { pr: 7, path: "src/session.ts", side: "new" as const, line: 12, text: "+const ttl = 30;" },
+    hunks: hunks.map(({ part }) => part),
+  });
+  const guided: UnitView = {
+    ...stackView,
+    guide: {
+      state: "open",
+      summary: null,
+      concepts: [],
+      stops: [stopOf("g1", "Both ends", [sessionHunk, useHunk]), stopOf("g2", "Helper", [utilHunk])],
+      context: [],
+      question: "Check ttl?",
+      raised: null,
+    },
+  };
+  const companion = () => within(screen.getByRole("complementary", { name: "Current hunk companion" }));
+  const rail = () => within(screen.getByRole("complementary", { name: "Unit outline" }));
+
+  it("counts the hunks of the current section, and lists the files of that section only", async () => {
+    const { user } = await open(guided);
+    expect(companion().getByText("Section 1 of 2 · hunk 1 of 2")).toBeDefined();
+    expect(companion().getByText("Question of Both ends")).toBeDefined();
+    expect(companion().getByText("Find out")).toBeDefined();
+    expect(companion().queryByText("Reason of Both ends")).toBeNull();
+    expect(rail().getByText("session.ts")).toBeDefined();
+    expect(rail().queryByText("util.ts")).toBeNull();
+    expect(rail().queryByText(/with no mark/)).toBeNull();
+
+    await user.keyboard("j");
+    expect(companion().getByText("Section 1 of 2 · hunk 2 of 2")).toBeDefined();
+    await user.keyboard("j");
+    expect(companion().getByText("Section 2 of 2 · hunk 1 of 1")).toBeDefined();
+    expect(rail().getByText("util.ts")).toBeDefined();
+    expect(rail().queryByText("session.ts")).toBeNull();
+    expect(rail().getByRole("button", { name: "1. Both ends" })).toBeDefined();
+  });
+
+  it("counts the hunks of the unit when there is no guide, with no progress bar", async () => {
+    const { user } = await open(stackView);
+    expect(companion().getByText("Hunk 1 of 3")).toBeDefined();
+    expect(companion().queryByText(/with no mark/)).toBeNull();
+    expect(rail().getByText("3 with no mark")).toBeDefined();
+    expect(document.querySelector(".rail-track")).toBeNull();
+    await user.keyboard("j");
+    expect(companion().getByText("Hunk 2 of 3")).toBeDefined();
+  });
+});
+
 describe("responsive widths: 1024 px drawer and 390 px bottom dock", () => {
   it("shows Outline drawer toggle at 1024 px and closes drawer on Escape", async () => {
     cleanups.push(stubMedia((q) => q.includes("1179px")));
@@ -430,7 +485,7 @@ describe("responsive widths: 1024 px drawer and 390 px bottom dock", () => {
     await screen.findByRole("button", { name: "Show the record page" });
 
     const dock = screen.getByRole("region", { name: "Current hunk actions" });
-    expect(within(dock).getByText(/3 with no mark/)).toBeDefined();
+    expect(within(dock).getByText("Hunk 1 of 3")).toBeDefined();
     expect(within(dock).getByText("session.ts · L12")).toBeDefined();
     expect(within(dock).getByRole("button", { name: "I can explain this" })).toBeDefined();
     expect(screen.getAllByRole("button", { name: "I can explain this" })).toHaveLength(1);
@@ -570,7 +625,7 @@ describe("remaining must.md behaviours", () => {
     await waitFor(() => expect(screen.getByText("2 with no mark, 1 gap")).toBeDefined());
   });
 
-  it("keeps unit counts from the whole unit in model order even when the guide omits hunks", async () => {
+  it("counts the whole unit only in End this unit in model order, even when the guide omits hunks", async () => {
     const partialGuide: GuideView = {
       state: "open",
       summary: null,
@@ -592,7 +647,9 @@ describe("remaining must.md behaviours", () => {
     };
     const { user } = await open({ ...stackView, guide: partialGuide });
     await user.click(screen.getByRole("radio", { name: "Order from the model" }));
-    expect(screen.getByText("3 with no mark")).toBeDefined();
+    expect(screen.queryByText("3 with no mark")).toBeNull();
+    const end = within(screen.getByRole("form", { name: "End this unit" }));
+    expect(end.getByText(/3 hunks not explained yet/)).toBeDefined();
   });
 
   it("warns on beforeunload while a draft has text and stops warning once saved", async () => {

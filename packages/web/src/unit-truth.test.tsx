@@ -359,7 +359,7 @@ describe("the drawer", () => {
 
   it("is not needed for the counts and the way to the next hunk with no mark", async () => {
     const { user } = await open(marked(stackView, [useHunk.part], "gap"), { width: DRAWER });
-    expect(within(companion()).getByText(/2 with no mark, 1 gap/)).toBeDefined();
+    expect(within(companion()).getByText("Hunk 1 of 3")).toBeDefined();
     await user.click(within(companion()).getByRole("link", { name: "Next unmarked" }));
     expect(isCurrent(utilHunk)).toBe(true);
   });
