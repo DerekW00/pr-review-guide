@@ -199,6 +199,18 @@ describe("the call", () => {
     expect(readFileSync(join(folder, TOKEN), "utf8")).toBe("kept");
   });
 
+  it.each([
+    ["set", "192.0.2.1 1 192.0.2.2 22", true],
+    ["not set", undefined, false],
+  ])("tells the plan that prg runs over SSH only when it does: %s", async (_name, value, told) => {
+    signInFiles(TOKEN);
+    vi.stubEnv("SSH_CONNECTION", value);
+    await run(agyAnswer("Hi"));
+    expect(agy.calls().map(({ variables }) => variables.includes("SSH_CONNECTION"))).toEqual([told, told]);
+    await run(agyAnswer("Hi"), {}, AGY_KEY);
+    expect(agy.calls().slice(2).some(({ variables }) => variables.includes("SSH_CONNECTION"))).toBe(false);
+  });
+
   it("uses the key with the setting for one run, a private home and no sign-in file", async () => {
     signInFiles(TOKEN, SESSION);
     vi.stubEnv("GOOGLE_API_KEY", "other-sentinel");

@@ -67,6 +67,8 @@ The two `guide` examples need `modelRoute` in `../prg-try/settings.json`. See "S
 
 The secret is in `page-token` in the config folder, and only you can read that file. A person who has the address and can reach the port can use the page as you, so do not share it. To change it, stop `serve`, delete the file and start `serve` again. The page listens on this machine only.
 
+If you signed in to Antigravity over SSH, its sign-in is in a file, and `agy` reads that file only when `SSH_CONNECTION` is set. A service does not have that variable. Add `Environment=SSH_CONNECTION=service` to the service.
+
 ## Hiding a unit
 
 In the queue of the page, "Hide" takes a unit out of the list and out of the minutes of the day. "Undo" brings it back at once. Hidden units stay in a folded list at the end of the queue, with "Show again". You can still open a hidden unit from that list.

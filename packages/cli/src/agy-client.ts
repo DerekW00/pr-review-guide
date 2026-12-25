@@ -168,7 +168,8 @@ export async function agyHome({ dir }: WriterRun, access: Access): Promise<AgyHo
   const env = { AGY_CLI_DISABLE_AUTO_UPDATE: "1" };
   if (access === "plan") {
     const links = await linkSignIn(folder);
-    return { flags, env, signInKept: async () => (await Promise.all(links.map(isLink))).every(Boolean) };
+    const overSsh = { SSH_CONNECTION: process.env["SSH_CONNECTION"] };
+    return { flags, env: { ...env, ...overSsh }, signInKept: async () => (await Promise.all(links.map(isLink))).every(Boolean) };
   }
   const home = join(dir, "home");
   await mkdir(home);
