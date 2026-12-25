@@ -76,7 +76,7 @@ function ids({ items }: QueueView) {
 }
 
 describe("queue", () => {
-  it("lists the fixture units by depth and age and fits them into the day", async () => {
+  it("lists the fixture units by depth and age", async () => {
     const view = await queue();
 
     expect(ids(view)).toEqual([HONO, AUTH, TRIGGER, CLI, DOCS]);
@@ -87,12 +87,11 @@ describe("queue", () => {
       [1, 3],
       [1, 3],
     ]);
-    expect(view.items.map(({ fits }) => fits)).toEqual([true, false, false, false, false]);
     expect(view.items[1]?.prs.map(({ ref, title }) => [ref.number, title])).toEqual([
       [13094, "Fix the JWT legacy key algorithm"],
       [13095, "Fix the RSA and curve fields in the JWT key set"],
     ]);
-    expect(view).toMatchObject({ dailyMinutes: 60, closedUnits: 0, unread: 0, searchIncomplete: false });
+    expect(view).toMatchObject({ closedUnits: 0, unread: 0, searchIncomplete: false });
   });
 
   it("carries the links of each unit and layer, with Linear only for listed repositories", async () => {
@@ -118,11 +117,9 @@ describe("queue", () => {
     expect(other.layers.map((layer) => layer.links)).toEqual([{ github: "https://github.com/honojs/hono/pull/5670" }]);
   });
 
-  it("uses the daily minutes from the settings", async () => {
-    settings({ dailyMinutes: 180 });
-    const view = await queue();
-    expect(view.dailyMinutes).toBe(180);
-    expect(view.items.map(({ fits }) => fits)).toEqual([true, true, true, true, true]);
+  it("reads a settings file that still has the old daily minutes, and lists the same units", async () => {
+    settings({ dailyMinutes: 1 });
+    expect(ids(await queue())).toEqual([HONO, AUTH, TRIGGER, CLI, DOCS]);
   });
 
   it("moves a unit whose depth the owner set", async () => {

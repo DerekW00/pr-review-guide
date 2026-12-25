@@ -1,4 +1,4 @@
-import { showBidi, WAYS_OUT, type Depth, type QueueItem, type QueueUnit, type QueueView } from "@prg/core";
+import { showBidi, type Depth, type QueueUnit, type QueueView } from "@prg/core";
 import { useEffect, useId, useRef, type MouseEvent } from "react";
 import { unitHash } from "./location.js";
 import { PrLinkList } from "./pr-link-list.js";
@@ -104,8 +104,8 @@ function HiddenUnits({ units, onHide }: { readonly units: readonly QueueUnit[]; 
   );
 }
 
-function UnitEntry({ item, onHide }: { readonly item: QueueItem; readonly onHide: OnHide | undefined }) {
-  const { id, depth, timeBand, prs, fits, overridden } = item;
+function UnitEntry({ item, onHide }: { readonly item: QueueUnit; readonly onHide: OnHide | undefined }) {
+  const { id, depth, timeBand, prs, overridden } = item;
   const [first, ...rest] = prs;
   const linkRef = useRef<HTMLAnchorElement>(null);
   const title = first?.title ?? "";
@@ -123,7 +123,7 @@ function UnitEntry({ item, onHide }: { readonly item: QueueItem; readonly onHide
   }
 
   return (
-    <li className={`queue-row${fits ? " is-fits" : " queue-row-muted"}`} onClick={onRowClick}>
+    <li className="queue-row" onClick={onRowClick}>
       <div className="queue-row-inner">
         <div className="queue-item-left">
           <p className="queue-item-title">
@@ -157,7 +157,6 @@ function UnitEntry({ item, onHide }: { readonly item: QueueItem; readonly onHide
           <span className="queue-time nums">
             {timeBand.lowMinutes} to {timeBand.highMinutes} min
           </span>
-          <span className={`queue-fit-state${fits ? " fits" : ""}`}>{fits ? "fits" : "does not fit"}</span>
           {onHide && <HideButton unit={item} onHide={onHide} />}
         </div>
       </div>
@@ -176,7 +175,7 @@ interface QueueScreenProps {
 }
 
 export function QueueScreen({
-  view: { dailyMinutes, items, hidden, closedUnits, unread, searchIncomplete },
+  view: { items, hidden, closedUnits, unread, searchIncomplete },
   refreshing = false,
   error = null,
   onRefresh,
@@ -184,14 +183,6 @@ export function QueueScreen({
   lastHidden = null,
   onHide,
 }: QueueScreenProps) {
-  const fitsHeading = useId();
-  const laterHeading = useId();
-  const fitsItems = items.filter((item) => item.fits);
-  const laterItems = items.filter((item) => !item.fits);
-  const fitsLow = fitsItems.reduce((sum, item) => sum + item.timeBand.lowMinutes, 0);
-  const fitsHigh = fitsItems.reduce((sum, item) => sum + item.timeBand.highMinutes, 0);
-  const highWidth = dailyMinutes > 0 ? Math.min(100, (fitsHigh / dailyMinutes) * 100) : 0;
-  const lowWidth = dailyMinutes > 0 ? Math.min(100, (fitsLow / dailyMinutes) * 100) : 0;
   const hasNotices = error !== null || unread > 0 || searchIncomplete;
 
   return (
@@ -201,7 +192,7 @@ export function QueueScreen({
           <h1>Queue</h1>
           <div className="queue-sub-row">
             <p className="queue-sub">
-              <span>Open units ordered deepest first.</span>
+              <span>Deepest first, then oldest</span>
               <span className="nums">{unitCount(closedUnits)} ended</span>
             </p>
             {onRefresh && (
@@ -218,20 +209,6 @@ export function QueueScreen({
             )}
           </div>
           {lastHidden && onHide && <JustHidden unit={lastHidden} onHide={onHide} />}
-        </div>
-        <div className="queue-head-right">
-          <div className="budget-box">
-            <div className="budget-label nums">
-              Today’s budget: <strong>{dailyMinutes} minutes</strong>
-            </div>
-            <p className="budget-range nums">
-              {fitsItems.length > 0 ? `${fitsLow} to ${fitsHigh} min of ${dailyMinutes} min` : `0 min of ${dailyMinutes} min`}
-            </p>
-            <div className="budget-bar" aria-hidden="true">
-              <div className="budget-bar-fill" style={{ width: `${highWidth}%` }} />
-              <div className="budget-bar-low" style={{ width: `${lowWidth}%` }} />
-            </div>
-          </div>
         </div>
       </header>
 
@@ -275,37 +252,11 @@ export function QueueScreen({
           <p className="queue-empty">{hidden.length > 0 ? "You hid every open unit." : "No open units."}</p>
         )
       ) : (
-        <>
-          {fitsItems.length > 0 && (
-            <section className="queue-section" aria-labelledby={fitsHeading}>
-              <div className="queue-section-head">
-                <h2 id={fitsHeading} className="queue-section-title">
-                  Fits today · {unitCount(fitsItems.length)}
-                </h2>
-              </div>
-              <ul className="queue-list">
-                {fitsItems.map((item) => (
-                  <UnitEntry key={item.id} item={item} onHide={onHide} />
-                ))}
-              </ul>
-            </section>
-          )}
-          {laterItems.length > 0 && (
-            <section className="queue-section" aria-labelledby={laterHeading}>
-              <div className="queue-section-head">
-                <h2 id={laterHeading} className="queue-section-title">
-                  Does not fit today · {unitCount(laterItems.length)}
-                </h2>
-              </div>
-              <p className="ways-out">Ways out: {WAYS_OUT.join(", ")}</p>
-              <ul className="queue-list">
-                {laterItems.map((item) => (
-                  <UnitEntry key={item.id} item={item} onHide={onHide} />
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
+        <ol className="queue-list" aria-label="Open units">
+          {items.map((item) => (
+            <UnitEntry key={item.id} item={item} onHide={onHide} />
+          ))}
+        </ol>
       )}
       {hidden.length > 0 && onHide && <HiddenUnits units={hidden} onHide={onHide} />}
     </div>

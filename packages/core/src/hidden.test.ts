@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hiddenPrs, isHidden, moveUnit, type HiddenEvent } from "./hidden.js";
-import type { QueueItem, QueueView } from "./views.js";
+import type { QueueUnit, QueueView } from "./views.js";
 
 const at = "2026-12-23T10:00:00-08:00";
 const event = (hidden: boolean, ...prs: string[]): HiddenEvent => ({ at, prs, hidden });
@@ -22,32 +22,30 @@ describe("isHidden", () => {
 });
 
 describe("moveUnit", () => {
-  const item = (number: number, highMinutes: number, fits: boolean): QueueItem => ({
+  const item = (number: number): QueueUnit => ({
     id: `octo/widgets#${number}`,
     depth: "Deep",
-    timeBand: { lowMinutes: 1, highMinutes },
+    timeBand: { lowMinutes: 1, highMinutes: 50 },
     createdAt: `2026-12-0${number}T00:00:00Z`,
     prs: [{ ref: ref(number), title: "A change" }],
     links: { github: `https://github.com/octo/widgets/pull/${number}` },
-    fits,
     overridden: false,
   });
   const view: QueueView = {
-    dailyMinutes: 60,
-    items: [item(1, 50, true), item(2, 40, false)],
+    items: [item(1), item(2)],
     hidden: [],
     closedUnits: 0,
     unread: 0,
     searchIncomplete: false,
   };
-  const fit = ({ items }: QueueView) => items.map(({ id, fits }) => [id, fits]);
+  const open = ({ items }: QueueView) => items.map(({ id }) => id);
 
-  it("gives the minutes of a hidden unit to the next one, and takes them back", () => {
+  it("takes a hidden unit out of the list and puts it back in its place", () => {
     const hidden = moveUnit(view, "octo/widgets#1", true);
-    expect(fit(hidden)).toEqual([["octo/widgets#2", true]]);
+    expect(open(hidden)).toEqual(["octo/widgets#2"]);
     expect(hidden.hidden.map(({ id }) => id)).toEqual(["octo/widgets#1"]);
     const back = moveUnit(hidden, "octo/widgets#1", false);
-    expect(fit(back)).toEqual(fit(view));
+    expect(open(back)).toEqual(["octo/widgets#1", "octo/widgets#2"]);
     expect(back.hidden).toEqual([]);
   });
 });

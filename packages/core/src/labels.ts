@@ -7,4 +7,3 @@ export const END_STATE_LABELS: Readonly<Record<EndState, string>> = {
   not_read_closely: "shipped, not read closely",
 };
 
-export const WAYS_OUT = ["later", "ask another person", 'end it as "shipped, not read closely"'] as const;

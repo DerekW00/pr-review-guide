@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { END_STATE_LABELS, WAYS_OUT } from "./labels.js";
+import { END_STATE_LABELS } from "./labels.js";
 import { renderRecordPage } from "./record-page.js";
 import * as fixtures from "./record.fixtures.js";
 import { RecordEvent } from "./record.js";
@@ -100,14 +100,13 @@ describe("renderRecordPage", () => {
 });
 
 describe("labels", () => {
-  it("has the owner's words for every end state and way out", () => {
+  it("has the owner's words for every end state", () => {
     expect(END_STATES.map((state) => END_STATE_LABELS[state])).toEqual([
       "I can explain this",
       "I have open gaps",
       "I need another person",
       "shipped, not read closely",
     ]);
-    expect(WAYS_OUT).toEqual(["later", "ask another person", 'end it as "shipped, not read closely"']);
   });
 });
 
