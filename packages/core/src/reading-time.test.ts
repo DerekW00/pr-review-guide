@@ -1,7 +1,16 @@
 import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { describe, expect, it } from "vitest";
 import { PartKey } from "./record.js";
-import { addTime, flaggedLines, isReadToEnd, readingView, TIME_LIMITS, TimeFile } from "./reading-time.js";
+import {
+  addTime,
+  flaggedLines,
+  isReadToEnd,
+  knownTime,
+  readingView,
+  TIME_LIMITS,
+  TimeFile,
+  TimeRequest,
+} from "./reading-time.js";
 import type { HunkView, UnitView } from "./views.js";
 
 function part(occurrence: number, path = "src/a.ts"): PartKey {
@@ -160,6 +169,68 @@ describe("addTime", () => {
     const file = addTime(full, [{ first: part(900), lines: 1, seconds: 1, endSeen: false }], "2026-12-23");
     expect(utf8ToBytes(JSON.stringify(file)).length).toBeLessThanOrEqual(TIME_LIMITS.bytes);
     expect(file.sections.at(-1)?.first).toEqual(part(900));
+  });
+});
+
+describe("TimeRequest", () => {
+  const item = { first: null, seconds: 600, endSeen: false };
+  const parses = (over: object) =>
+    TimeRequest.safeParse({ ref: "octo/widgets#7", sections: [item], concepts: ["c1"], ...over }).success;
+
+  it("takes 1 to 600 seconds, 50 sections and 5 concepts, and no other key", () => {
+    expect(parses({})).toBe(true);
+    expect(parses({ sections: Array.from({ length: 50 }, () => item), concepts: Array.from({ length: 5 }, () => "c1") })).toBe(true);
+    expect(parses({ sections: Array.from({ length: 51 }, () => item) })).toBe(false);
+    expect(parses({ concepts: Array.from({ length: 6 }, () => "c1") })).toBe(false);
+    for (const seconds of [0, 601, 1.5]) expect(parses({ sections: [{ ...item, seconds }] })).toBe(false);
+    expect(parses({ sections: [{ ...item, lines: 4 }] })).toBe(false);
+  });
+});
+
+describe("knownTime", () => {
+  const texts = ["@@ -1,2 +1,3 @@\n same\n-old\n+new\n+++i;\n\\ No newline at end of file", "@@ -9 +9 @@\n-a\n+b"];
+  const placed = (paths: readonly string[]) => paths.map((path, index) => ({ ...hunk(index), part: part(index, path), text: texts[index] ?? "" }));
+
+  function unitWith(paths: readonly string[]): UnitView {
+    const own = placed(paths);
+    const guide = view.guide?.state === "open" ? view.guide : undefined;
+    const stops = guide?.stops.slice(0, 1).map((stop) => ({ ...stop, hunks: own.map((each) => each.part) })) ?? [];
+    return {
+      ...view,
+      layers: view.layers.map((layer) => ({ ...layer, stops: [{ id: "s1", title: "All", hunks: own }] })),
+      ...(guide && { guide: { ...guide, stops } }),
+    };
+  }
+
+  const spent = (first: PartKey | null) => ({ first, seconds: 30, endSeen: true });
+
+  it("counts the changed lines of each hunk in the section, without tests and generated files", () => {
+    const linesOf = (paths: readonly string[]) =>
+      knownTime(unitWith(paths), { sections: [spent(part(0, paths[0]))], concepts: [] });
+    expect(linesOf(["src/a.ts", "src/b.ts"])).toEqual([{ ...spent(part(0)), lines: 5 }]);
+    expect(linesOf(["src/a.ts", "src/b.test.ts"])).toMatchObject([{ lines: 3 }]);
+    expect(linesOf(["pnpm-lock.yaml", "src/b.ts"])).toMatchObject([{ lines: 2 }]);
+  });
+
+  it("leaves out a section and a concept that the guide does not have", () => {
+    const added = knownTime(view, {
+      sections: [spent(part(9)), spent(null), spent(part(1))],
+      concepts: ["c1", "c9", "Partial index"],
+    });
+    expect(added).toMatchObject([{ first: null, lines: 0 }, { first: part(1) }, { concept: "Partial index" }]);
+    expect(added).toHaveLength(3);
+  });
+
+  it("knows a section by its first hunk", () => {
+    const unit = unitWith(["src/a.ts", "src/b.ts"]);
+    expect(knownTime(unit, { sections: [spent(part(1, "src/b.ts"))], concepts: [] })).toEqual([]);
+  });
+
+  it("takes nothing without an open guide", () => {
+    const { guide: _guide, ...plain } = view;
+    for (const unit of [plain, { ...view, guide: { state: "outdated" as const } }]) {
+      expect(knownTime(unit, { sections: [spent(null)], concepts: ["c1"] })).toEqual([]);
+    }
   });
 });
 

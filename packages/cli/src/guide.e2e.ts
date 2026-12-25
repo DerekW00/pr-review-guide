@@ -221,7 +221,11 @@ describe("the model route of the built tool on fixtures", () => {
     const unread = await unit();
     const guide = openGuide(unread.guide);
     expect(leaked(plainBody, guideTexts.filter((text) => text.length > 20))).toEqual([]);
-    expect({ ...unread, guide: undefined }).toEqual({ ...JSON.parse(plainBody), guide: undefined });
+    expect({ ...unread, guide: undefined, reading: undefined }).toEqual({
+      ...JSON.parse(plainBody),
+      guide: undefined,
+      reading: undefined,
+    });
     expect(guide.summary).toBe(written.summary);
     expect(guide.concepts.map(({ stopId }) => stopId)).toEqual(["g2", "g1"]);
 

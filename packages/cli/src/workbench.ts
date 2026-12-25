@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { hostname } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 import {
   aboutOf,
@@ -7,8 +8,10 @@ import {
   dayOf,
   deriveState,
   effectiveOverride,
+  flaggedLines,
   isCardEvent,
   isHidden,
+  knownTime,
   layersOf,
   matchedEvents,
   modelSourceChars,
@@ -20,6 +23,8 @@ import {
   guideSource,
   hasStandingMark,
   rankUnits,
+  readingView,
+  readUnits,
   refKey,
   renderRecordPage,
   stepEvents,
@@ -43,12 +48,18 @@ import {
   type PrSignals,
   type QueueUnit,
   type QueueView,
+  type ReadingTimeRequest,
+  type ReadingView,
+  type ReadUnit,
   type RecordEvent,
   type StoredGuide,
   type StoredGuideRead,
+  type TimeFile,
+  type TimeRequest,
   type UnitAction,
   type UnitView,
 } from "@prg/core";
+import { recordFolders } from "./all-records.js";
 import { CARDS_DIR } from "./card-store.js";
 import { localIso } from "./clock.js";
 import { runContextCommand } from "./context-command.js";
@@ -85,9 +96,11 @@ import {
   recordDirFor,
   settingsPath,
   sharesRecordDir,
+  underHome,
   type ContextProgram,
   type Settings,
 } from "./settings.js";
+import { deleteTimes, keepTime, readingIsOn, readTime, readTimes, turnReading, type TimeRead } from "./time-store.js";
 import { createCardDesk } from "./unit-cards.js";
 import { buildUnitView, currentParts, unitEvents, unitMinutes, withLinks, type LayerThreads } from "./unit-view.js";
 import { writerToShow, writerView, type Kits } from "./writer.js";
@@ -134,6 +147,8 @@ export interface Workbench {
   context(ref: PrRef, again: boolean, signal: AbortSignal): Promise<CommandAnswer>;
   act(ref: PrRef, action: UnitAction): Promise<UnitView>;
   cardAct(ref: PrRef, action: CardAction): Promise<UnitView>;
+  time(ref: PrRef, spent: Omit<TimeRequest, "ref">): Promise<ReadingView | null>;
+  readingTime(request: ReadingTimeRequest): Promise<void>;
   recordPage(ref: PrRef): Promise<string>;
   guideSource(ref: PrRef): Promise<GuideSource>;
   modelUnit(ref: PrRef): Promise<ModelUnit>;
@@ -143,6 +158,11 @@ interface LoadedUnit {
   readonly triaged: TriagedUnit;
   readonly threads: readonly LayerThreads[];
   readonly listed: ReadonlySet<string>;
+}
+
+interface UnitRecord {
+  readonly unit: string;
+  readonly history: readonly RecordEvent[];
 }
 
 interface ModelSide {
@@ -219,6 +239,7 @@ function candidate(
   settings: Settings,
   signals: readonly PrSignals[],
   today: string,
+  read: readonly ReadUnit[],
 ): QueueUnit {
   const { id, unit, layers, depth } = triaged;
   const prs = layersOf(unit);
@@ -235,11 +256,27 @@ function candidate(
     conflict: layers[0]?.conflict ?? false,
     overridden: override !== undefined,
     timeBand: unitTimeBand(layers.map((layer) => layer.triage)),
-    minutes: unitMinutes(triaged, shownDepth),
+    minutes: unitMinutes(triaged, shownDepth, read),
     createdAt,
     prs: prs.map(({ ref, title }) => ({ ref, title })),
     links,
   };
+}
+
+function readingOf(
+  view: UnitView,
+  { layers }: TriagedUnit,
+  unit: string,
+  dir: string,
+  time: TimeRead,
+  all: readonly TimeFile[],
+): ReadingView {
+  const broken = time === "unreadable";
+  const flagged = broken ? [] : flaggedLines(view, layers[0]?.pack.areaDepths);
+  return readingView(broken ? null : time, view, flagged, {
+    keptIn: { host: hostname(), folder: underHome(dir) },
+    others: all.filter((file) => file.unit !== unit),
+  });
 }
 
 function hunksOf(view: UnitView): HunkView[] {
@@ -508,10 +545,14 @@ export function createWorkbench({
     }
   }
 
+  async function guideFor(settings: Settings, ref: PrRef, { id }: TriagedUnit): Promise<StoredGuideRead> {
+    return modelRouteFor(settings, ref) === "off" ? null : readGuide(configDir, id);
+  }
+
   async function modelSide(ref: PrRef, triaged: TriagedUnit): Promise<ModelSide> {
     const settings = await readSettings(configDir);
     if (modelRouteFor(settings, ref) === "off") return { guide: null, model: null, live: false };
-    const guide = await readGuide(configDir, triaged.id);
+    const guide = await guideFor(settings, ref, triaged);
     const source = sourceOf(triaged);
     const named = triaged.layers.every(({ pr, repository }) => namesRepository(pr.ref, repository));
     const live = liveRouteFor(settings, ref) !== null;
@@ -637,19 +678,56 @@ export function createWorkbench({
     return desk.at(triaged, buildUnitView(triaged, threads, history).depth, dir);
   }
 
+  async function withReading(
+    view: UnitView,
+    settings: Settings,
+    triaged: TriagedUnit,
+    unit: string,
+    dir: string,
+  ): Promise<UnitView> {
+    if (!(await readingIsOn(configDir))) return view;
+    const all = await readTimes(recordFolders(settings));
+    return {
+      ...view,
+      minutes: unitMinutes(triaged, view.depth, readUnits(all, localDay(now()))),
+      reading: readingOf(view, triaged, unit, dir, await readTime(dir, unit), all),
+    };
+  }
+
   async function viewOf(
     loaded: LoadedUnit,
     side: ModelSide,
-    history: readonly RecordEvent[],
+    { unit, history }: UnitRecord,
     dir: string,
   ): Promise<UnitView> {
-    const view = guidedView(loaded, side, history);
+    const { triaged } = loaded;
     const settings = await readSettings(configDir);
-    const { command } = contextAsk(settings, loaded.triaged);
+    const view = await withReading(guidedView(loaded, side, history), settings, triaged, unit, dir);
+    const { command } = contextAsk(settings, triaged);
     return withCards(
-      { ...withLinks(view, settings, loaded.triaged), about: aboutOf(layersOf(loaded.triaged.unit), command) },
-      await desk.at(loaded.triaged, view.depth, dir),
+      { ...withLinks(view, settings, triaged), about: aboutOf(layersOf(triaged.unit), command) },
+      await desk.at(triaged, view.depth, dir),
     );
+  }
+
+  async function addTime(ref: PrRef, spent: Omit<TimeRequest, "ref">): Promise<ReadingView | null> {
+    if (!(await readingIsOn(configDir))) return null;
+    const dir = await recordDirOf(ref);
+    const loaded = await current(ref);
+    const { triaged, threads } = loaded;
+    if (!refsOf(triaged).some((member) => held.has(refKey(member)))) hold(loaded);
+    const settings = await readSettings(configDir);
+    const { unit, history } = recordOf(await readRecords(dir), dir, triaged);
+    const view = withGuide(buildUnitView(triaged, threads, history), await guideFor(settings, ref, triaged));
+    const size = {
+      unit,
+      depth: view.depth,
+      lines: view.layers.reduce((sum, layer) => sum + layer.logicLines, 0),
+      prs: view.layers.length,
+    };
+    const time = await keepTime(configDir, dir, size, knownTime(view, spent), localDay(now()));
+    if (time === "off") return null;
+    return readingOf(view, triaged, unit, dir, time, await readTimes(recordFolders(settings)));
   }
 
   async function apply(ref: PrRef, action: UnitAction): Promise<UnitView> {
@@ -669,11 +747,11 @@ export function createWorkbench({
       else if (situation) added.push(...offerEvents(situation, parts, at));
     }
     hold(loaded);
-    if (added.length === 0) return viewOf(loaded, side, history, dir);
+    if (added.length === 0) return viewOf(loaded, side, { unit, history }, dir);
     await appendEvents(path, added);
     const after = [...history, ...added];
     if (action.action === "close") await writeRecordPage(path, renderRecordPage(after));
-    return viewOf(loaded, side, after, dir);
+    return viewOf(loaded, side, { unit, history: after }, dir);
   }
 
   async function applyCard(ref: PrRef, action: CardAction): Promise<UnitView> {
@@ -695,7 +773,7 @@ export function createWorkbench({
     if (!step?.ok) throw new UserError(STEP_REFUSED);
     const side = await modelSide(ref, loaded.triaged);
     if (step.events.length > 0) await appendEvents(record.path, step.events);
-    return viewOf(loaded, side, [...record.history, ...step.events], dir);
+    return viewOf(loaded, side, { unit: record.unit, history: [...record.history, ...step.events] }, dir);
   }
 
   function inTurn<T>(turn: () => Promise<T>): Promise<T> {
@@ -722,6 +800,8 @@ export function createWorkbench({
       const hiddenKeys = await readHidden(configDir);
       const at = now();
       const today = localDay(at);
+      const times = (await readingIsOn(configDir)) ? await readTimes(recordFolders(settings)) : [];
+      const ownPace = readUnits(times, today);
       const open: QueueUnit[] = [];
       const hidden: QueueUnit[] = [];
       let closedUnits = 0;
@@ -735,7 +815,7 @@ export function createWorkbench({
         }
         if (dir !== null && !hints.has(dir)) hints.set(dir, await ticketHints(settings, dir, at));
         const signals = unit.layers.map((layer) => signalsOf(layer, dir));
-        const shown = candidate(unit, events, settings, signals, today);
+        const shown = candidate(unit, events, settings, signals, today, ownPace);
         (isHidden(refsOf(unit), hiddenKeys) ? hidden : open).push(shown);
       }
       const ticketNotices = [...new Set([...hints.values()].flatMap(({ notice }) => notice ?? []))];
@@ -757,8 +837,8 @@ export function createWorkbench({
       const loaded = await load(ref);
       hold(loaded);
       const { triaged } = loaded;
-      const { history } = recordOf(await readRecords(dir), dir, triaged);
-      return viewOf(loaded, await modelSide(ref, triaged), history, dir);
+      const record = recordOf(await readRecords(dir), dir, triaged);
+      return viewOf(loaded, await modelSide(ref, triaged), record, dir);
     },
 
     async context(ref, again, signal) {
@@ -777,6 +857,13 @@ export function createWorkbench({
 
     cardAct(ref, action) {
       return inTurn(() => applyCard(ref, action));
+    },
+
+    time: addTime,
+
+    async readingTime(request) {
+      if ("on" in request) await turnReading(configDir, request.on);
+      else await deleteTimes(configDir, recordFolders(await readSettings(configDir)));
     },
 
     async recordPage(ref) {

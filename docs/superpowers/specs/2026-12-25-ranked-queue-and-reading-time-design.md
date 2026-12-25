@@ -1,6 +1,6 @@
 # Ranked queue, reading time, and what adapts
 
-Date: 2026-12-25. Status: the order, the reasons, the ticket dates and the minutes from size are built on the server side and in `prg queue`. The rest is planned. Section 10 has the steps.
+Date: 2026-12-25. Status: the order, the reasons, the ticket dates, the minutes, the time file and its two routes are built on the server side and in `prg queue`. The page parts are planned. Section 10 has the steps.
 
 Labels: **[C]** read in the code. **[R]** computed with a script. **[J]** judgement.
 
@@ -318,7 +318,7 @@ export function keepOrder<T extends { id: string }>(onScreen: readonly T[], rank
 | `POST /api/reading-time` | `{ "on": boolean }` or `{ "delete": "all" }` | `{}` |
 
 - The server finds the guide section whose first hunk is `first` and works out its lines. If there is none, it leaves the item out and does not fail.
-- The time route does not go through `inTurn`: a time message must not wait behind a mark. It has its own write queue per file.
+- The time route does not go through `inTurn`: a time message must not wait behind a mark. It has its own write queue. That queue is one for all time files, the switch and "Delete all", so no earlier write lands after "Turn off" or "Delete all" is answered.
 - It uses `current(ref)`, so it loads from GitHub only after a restart of `prg`.
 
 ## 8. Older prg, and no data
@@ -334,7 +334,8 @@ export function keepOrder<T extends { id: string }>(onScreen: readonly T[], rank
 - Two machines have two sets of files unless the owner syncs the record folder. A sync keeps the last writer. The files are hints, so that is acceptable.
 - If the record folder is a git repository, the time files are in it. The README must say so, with the ignore line `*.time.json`.
 - No data, a broken file, or off: minutes from size, today's first open hunk, no extra line.
-- A later version of the file (`"version": 2`) counts as no data and is not overwritten.
+- A later version of the file (`"version": 2`) counts as no data and is not overwritten. "Delete all" leaves it, and a broken file, in place.
+- One load reads at most 200 time files, the ones written last.
 
 ## 9. Left out
 
@@ -359,9 +360,9 @@ export function keepOrder<T extends { id: string }>(onScreen: readonly T[], rank
 | --- | --- | --- |
 | **S0** | Pure parts with the tables above as tests: estimate, time file, clock, order | Built |
 | **S1** | Order, reasons, guess in minutes, still list | Built in the server and in `prg queue`. The page part is next. After it, `TimeBand` goes away |
-| **S2** | Clock on the page, time file, two routes, the block "Reading time" | Planned |
+| **S2** | Clock on the page, time file, two routes, the block "Reading time" | Built in the server. The page part is next |
 | **S3** | Resume, and "Not read to the end" | Planned, after S2 |
-| **S4** | Learned minutes | Planned, after S2 |
+| **S4** | Learned minutes | Built in the server and in `prg queue`. The texts on the page are next |
 | **S5** | "Explained on", after the check of the names | Planned, after S2 |
 | **S6** | Ticket dates | Built in the server and in `prg queue` |
 

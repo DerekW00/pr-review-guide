@@ -132,6 +132,8 @@ const API: readonly (readonly [string, string])[] = [
   ["GET", `${unitPath(HONO, "/api/unit/context")}&again=0`],
   ["POST", "/api/unit/actions"],
   ["POST", "/api/unit/cards"],
+  ["POST", "/api/unit/time"],
+  ["POST", "/api/reading-time"],
 ];
 
 describe("startServer", () => {
@@ -157,7 +159,7 @@ describe("startServer", () => {
   });
 
   it.each(API)("refuses %s %s without the right token", async (method, path) => {
-    const calls = (["queue", "unit", "act", "recordPage", "context"] as const).map((name) =>
+    const calls = (["queue", "unit", "act", "recordPage", "context", "time", "readingTime"] as const).map((name) =>
       vi.spyOn(workbench, name),
     );
     const headers = { "content-type": "application/json" };
@@ -205,6 +207,37 @@ describe("startServer", () => {
     await expectStatus(authed("/api/record-page"), 400);
     expect(calls).not.toHaveBeenCalled();
     expect(existsSync(records)).toBe(false);
+  });
+
+  it("refuses a reading time that it cannot take, and writes nothing", async () => {
+    const calls = [vi.spyOn(workbench, "time"), vi.spyOn(workbench, "readingTime")];
+    const to = (path: string, body: string, type = "application/json") =>
+      authed(path, { method: "POST", headers: { "content-type": type }, body });
+    const item = { first: null, seconds: 30, endSeen: true };
+    const time = { ref: HONO, sections: [item], concepts: [] };
+    const bad: readonly (readonly [path: string, body: object])[] = [
+      ["/api/unit/time", { ...time, ref: "nothing" }],
+      ["/api/unit/time", { ...time, sections: [{ ...item, seconds: 601 }] }],
+      ["/api/unit/time", { ...time, sections: [{ ...item, lines: 10 }] }],
+      ["/api/unit/time", { ...time, words: "why" }],
+      ["/api/reading-time", {}],
+      ["/api/reading-time", { on: "no" }],
+      ["/api/reading-time", { delete: "one" }],
+      ["/api/reading-time", { on: false, delete: "all" }],
+    ];
+    for (const [path, body] of bad) await expectStatus(to(path, JSON.stringify(body)), 400);
+    for (const path of ["/api/unit/time", "/api/reading-time"]) {
+      await expectStatus(authed(path), 405);
+      await expectStatus(to(path, "{}", "text/plain"), 415);
+      await expectStatus(to(path, "x".repeat(64 * 1024 + 1)), 413);
+      await expectStatus(
+        authed(path, { method: "POST", headers: { "content-type": "application/json", origin: "http://evil.test" }, body: "{}" }),
+        403,
+      );
+    }
+    for (const call of calls) expect(call).not.toHaveBeenCalled();
+    expect(existsSync(records)).toBe(false);
+    expect(existsSync(join(root, "reading-time.json"))).toBe(false);
   });
 
   it.each([

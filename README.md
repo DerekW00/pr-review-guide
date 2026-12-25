@@ -83,7 +83,9 @@ In a stack, one pull request with a due ticket or a direct request is enough. Yo
 
 `prg queue` prints one reason for each unit, for example `due tomorrow (W-9)`, `mona asks for your review`, `3 PRs wait for this` or `open for 6 days`. `conflict` after it means that the bottom pull request has a merge conflict. It does not move the unit. If GitHub does not answer the search for direct requests, the list says so, and a request to one of your teams counts too.
 
-The minutes in `prg queue` are a guess from size: how long it takes to read all of the unit. They come from the depth, the changed lines outside tests and generated files, and the number of pull requests. The tool rounds them up to a step, and above 90 it says `more than 90 min`. They do not say how much time the unit deserves.
+The minutes in `prg queue` say how long it takes to read all of the unit. At first they are a guess from size: the depth, the changed lines outside tests and generated files, and the number of pull requests. The tool rounds them up to a step, and above 90 it says `more than 90 min`. They do not say how much time the unit deserves.
+
+When `prg` holds the reading time of 5 units of the same kind, from earlier days, the minutes also use your own time for the last 12 of them. Skim and Standard units are one kind, Deep and Critical units the other. A Deep or Critical unit never gets less than the guess from size. See "Reading time".
 
 ### Ticket dates
 
@@ -357,6 +359,7 @@ The program reads one JSON object on its input. Pull request text reaches it onl
 ## Where your data is
 
 - Records: in the folder that `recordDirs` names. Each unit has an event file and a Markdown page. `queue-hints.json` there is yours: `prg` only reads it.
+- Reading time: `*.time.json` files beside the records. See "Reading time".
 - Study log, stored guides and private rules: in the config folder.
 - `model-usage.jsonl` in the config folder: the time and the token counts of each model call, and nothing else.
 - `writers.json` in the config folder: the writer of each repository, and the providers that you confirmed for it. It holds no key.
@@ -365,6 +368,19 @@ The program reads one JSON object on its input. Pull request text reaches it onl
 - `guide-starts.jsonl` in the config folder: the unit, the commit ids and the time of each guide that the tool started.
 
 Update `prg` on every machine that shares these files: an older `prg` cannot read a guide that names its provider and access.
+
+### Reading time
+
+`prg` can keep how long each section of a guide was on the page. It keeps one small file for each unit, in the record folder of the repository, for example `octo__widgets__12.time.json`. Your account alone can read the file.
+
+- It holds the unit, its depth, its number of lines and pull requests, and for each section the path and hash of its first hunk, the seconds, whether its end was on the screen, and the day. It also holds the names of the concepts whose answer you opened, with the day.
+- It holds no code, no question, no answer and nothing that you typed. No model and no context command gets it.
+- It is about time on the page, not about attention.
+- To turn it off, write `{ "version": 1, "on": false }` to `reading-time.json` in the config folder. Then `prg` measures, reads and shows nothing of it. If `prg` cannot read that file, reading time is off.
+- You can delete the files by hand. `prg` does not write over or delete a file that it cannot read, or one from a later version.
+- If the record folder is a git repository, the files are in it. To leave them out, add the line `*.time.json` to its `.gitignore`.
+
+### Code text
 
 The tool stores no code text. The private folder of a command line exists for one call only. A record holds file paths, commit ids, hashes, line numbers, card ids and your own words. The tool reads code from GitHub again when it shows it.
 

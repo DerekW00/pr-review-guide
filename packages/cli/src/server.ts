@@ -6,8 +6,10 @@ import {
   CardAction,
   HideRequest,
   LiveGuideRequest,
+  ReadingTimeRequest,
   StopGuideRequest,
   StudyAction,
+  TimeRequest,
   UnitAction,
   WriterRequest,
   type AskFrame,
@@ -201,6 +203,18 @@ const ROUTES: Readonly<Record<string, Route>> = {
     POST: async (workbench, _query, request) => {
       const { ref, action } = await readActionRequest(request, cardRequest);
       return json(await workbench.cardAct(ref, action));
+    },
+  },
+  "/api/unit/time": {
+    POST: async (workbench, _query, request) => {
+      const { ref, ...spent } = await readJson(request, TimeRequest);
+      return json({ reading: await workbench.time(refFrom(ref), spent) });
+    },
+  },
+  "/api/reading-time": {
+    POST: async (workbench, _query, request) => {
+      await workbench.readingTime(await readJson(request, ReadingTimeRequest));
+      return json({});
     },
   },
   "/api/study": {

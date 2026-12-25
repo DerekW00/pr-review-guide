@@ -4,6 +4,7 @@ import type { AboutView } from "./context.js";
 import type { RankKeys } from "./day.js";
 import type { Minutes } from "./estimate.js";
 import type { GuideView } from "./guide-view.js";
+import type { ReadingView } from "./reading-time.js";
 import type { PartKey, PartStatus } from "./record.js";
 import type { ReviewThread } from "./threads.js";
 import type { AreaHit, Depth, EndState, LineRange, PrRef, TimeBand } from "./types.js";
@@ -82,4 +83,5 @@ export interface UnitView {
   readonly model?: ModelView;
   readonly settingsFile?: string;
   readonly about?: AboutView;
+  readonly reading?: ReadingView;
 }

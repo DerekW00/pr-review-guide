@@ -20,6 +20,7 @@ import {
   type LayerView,
   type Minutes,
   type PartKey,
+  type ReadUnit,
   type RecordEvent,
   type ReviewThread,
   type UnitView,
@@ -49,10 +50,10 @@ export function unitEvents({ unit }: TriagedUnit, history: readonly RecordEvent[
   );
 }
 
-export function unitMinutes({ unit }: TriagedUnit, depth: Depth): Minutes {
+export function unitMinutes({ unit }: TriagedUnit, depth: Depth, read: readonly ReadUnit[]): Minutes {
   const prs = layersOf(unit);
   const lines = prs.reduce((sum, pr) => sum + changedLogicLines(pr.files), 0);
-  return minutesFor({ depth, lines, prs: prs.length }, []);
+  return minutesFor({ depth, lines, prs: prs.length }, read);
 }
 
 function keyText({ path, contentHash, occurrence }: HunkKey): string {
@@ -122,7 +123,7 @@ export function buildUnitView(
     ruleDepth: depth,
     override: override ? { depth: override.depth, reason: override.reason } : null,
     timeBand: unitTimeBand(layers.map((layer) => layer.triage)),
-    minutes: unitMinutes(triaged, shownDepth),
+    minutes: unitMinutes(triaged, shownDepth, []),
     layers: layers.map((layer, index) => layerView(layer, threads[index] ?? null, events)),
     openHunks: openParts(events, current).length,
     endState: deriveState(events, current).endState,

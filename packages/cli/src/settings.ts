@@ -89,6 +89,11 @@ export function expandHome(dir: string): string {
   return dir.startsWith("~/") ? join(homedir(), dir.slice(2)) : dir;
 }
 
+export function underHome(dir: string): string {
+  const home = join(homedir(), "/");
+  return dir.startsWith(home) ? `~/${dir.slice(home.length)}` : dir;
+}
+
 export function recordDirFor({ recordDirs }: Settings, { owner, repo }: PrRef): string | null {
   const wanted = `${owner}/${repo}`.toLowerCase();
   const found = Object.entries(recordDirs).find(([name]) => name.toLowerCase() === wanted);

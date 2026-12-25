@@ -2,7 +2,7 @@ import { utf8ToBytes } from "@noble/hashes/utils.js";
 import { z } from "zod";
 import { RAISED_LABEL } from "./guide-view.js";
 import { PartKey } from "./record.js";
-import { hitDepth } from "./triage.js";
+import { hitDepth, isGeneratedPath, isTestPath } from "./triage.js";
 import { DEPTHS, type Depth, type HitSide } from "./types.js";
 import type { HunkView, UnitView } from "./views.js";
 
@@ -36,6 +36,21 @@ export const TimeFile = z.strictObject({
   concepts: z.array(Concept).max(TIME_LIMITS.concepts),
 });
 export type TimeFile = z.infer<typeof TimeFile>;
+
+export const TimeRequest = z.strictObject({
+  ref: z.string(),
+  sections: z
+    .array(z.strictObject({ first: PartKey.nullable(), seconds: z.int().min(1).max(600), endSeen: z.boolean() }))
+    .max(50),
+  concepts: z.array(z.string()).max(5),
+});
+export type TimeRequest = z.infer<typeof TimeRequest>;
+
+export const ReadingTimeRequest = z.union([
+  z.strictObject({ on: z.boolean() }),
+  z.strictObject({ delete: z.literal("all") }),
+]);
+export type ReadingTimeRequest = z.infer<typeof ReadingTimeRequest>;
 
 export type AddedTime =
   | {
@@ -122,6 +137,42 @@ export function addTime(file: TimeFile, added: readonly AddedTime[], day: string
   return bounded({ ...file, last, sections, concepts });
 }
 
+function hunksByPart(view: UnitView): ReadonlyMap<string, HunkView> {
+  return new Map(
+    view.layers.flatMap((layer) =>
+      layer.stops.flatMap((stop) => stop.hunks.map((hunk) => [keyText(hunk.part), hunk] as const)),
+    ),
+  );
+}
+
+function logicLines({ part, text }: HunkView): number {
+  if (isTestPath(part.path) || isGeneratedPath(part.path)) return 0;
+  return text.split("\n").filter((line) => /^[+-]/.test(line)).length;
+}
+
+export function knownTime(view: UnitView, { sections, concepts }: Omit<TimeRequest, "ref">): readonly AddedTime[] {
+  const { guide } = view;
+  if (guide?.state !== "open") return [];
+  const hunks = hunksByPart(view);
+  const linesOf = (part: PartKey) => {
+    const hunk = hunks.get(keyText(part));
+    return hunk ? logicLines(hunk) : 0;
+  };
+  return [
+    ...sections.flatMap(({ first: sent, seconds, endSeen }): AddedTime[] => {
+      if (sent === null) return [{ first: null, lines: 0, seconds, endSeen }];
+      const parts = guide.stops.find(({ hunks: [first] }) => first && keyText(first) === keyText(sent))?.hunks;
+      const first = parts?.[0];
+      if (!first) return [];
+      return [{ first, lines: parts.reduce((sum, part) => sum + linesOf(part), 0), seconds, endSeen }];
+    }),
+    ...concepts.flatMap((wanted) => {
+      const concept = guide.concepts.find(({ id }) => id === wanted);
+      return concept ? [{ concept: concept.name }] : [];
+    }),
+  ];
+}
+
 export function flaggedLines(view: UnitView, areaDepths?: Readonly<Record<string, Depth>>): readonly Flagged[] {
   const rank = (depth: Depth) => DEPTHS.indexOf(depth);
   const hits = view.layers
@@ -170,11 +221,7 @@ function flaggedUnread(
   stops: readonly ReadStop[],
   flagged: readonly Flagged[],
 ): ReadingView["flagged"] {
-  const hunks = new Map(
-    view.layers.flatMap((layer) =>
-      layer.stops.flatMap((stop) => stop.hunks.map((hunk) => [keyText(hunk.part), hunk] as const)),
-    ),
-  );
+  const hunks = hunksByPart(view);
   return stops
     .filter((stop) => !stop.read)
     .flatMap((stop) => {
