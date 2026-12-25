@@ -1,7 +1,7 @@
 ---
 id: "authz-which-rows"
 title: "Which rows may this caller touch, and where is that enforced?"
-glance: "Sign-in proves who the caller is. Each query must still limit the rows to that caller's."
+glance: "Sign-in proves who the caller is. Each query must still limit the rows to those the caller may access."
 version: 1
 status: "draft"
 wave: 1
