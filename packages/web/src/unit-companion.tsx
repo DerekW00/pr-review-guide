@@ -110,6 +110,18 @@ export function UnitCompanion({
     return (
       <aside className="companion" aria-label="Current hunk companion">
         <div className="companion-body">
+          {!locked && (
+            <>
+              <FailedElsewhere marks={failedElsewhere} onGoTo={onGoToHunk} />
+              <LastMarkedBar
+                marked={lastMarked}
+                takenBack={takenBack}
+                saving={savingMark !== null}
+                onUndo={onUndo}
+                onGoBack={onGoBack}
+              />
+            </>
+          )}
           <UnsavedWords texts={unsaved} />
           <p className="note">{placesCount > 0 ? "No section is open." : "No hunks in this unit."}</p>
         </div>

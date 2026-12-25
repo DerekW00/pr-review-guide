@@ -73,6 +73,7 @@ const MOVED_TO_NEXT = "Moved to the next hunk";
 const MOVED_TO_END = "Moved to the end of the unit";
 const GUIDE_CAME = "The guide is here now";
 const SECTION_MARKED = "This section is marked. Go back to a hunk to change its mark.";
+const AT_CLOSE_FORM = "This hunk has a mark. Click the hunk to change it.";
 
 function pageClock(): number {
   return performance.now();
@@ -182,7 +183,8 @@ function scrollToLanding({ hunk, section }: Landing): HTMLElement | null {
   const head = section === null ? null : document.getElementById(section);
   head?.scrollIntoView({ block: "start" });
   if (head && mayMark({ regions: readRegions([hunk]), id: hunk, free: readFreeSpan() })) return head;
-  (document.getElementById(BACK_ID) ?? code)?.scrollIntoView({ block: "start" });
+  const back = code?.closest(".hunk-wrap")?.querySelector(`#${BACK_ID}`);
+  (back ?? code)?.scrollIntoView({ block: "start" });
   return code;
 }
 
@@ -644,15 +646,18 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
   );
 
   const goToSectionEnd = useCallback(
-    (stop: GuideStopView) => {
+    (stop: GuideStopView, afterId: string) => {
       openGuideStop(stop);
-      flushSync(() => setEndAt(stop.id));
+      flushSync(() => {
+        setCurrentHunk(afterId);
+        setEndAt(stop.id);
+      });
       const end = document.getElementById(sectionEndId(stop.id));
       end?.focus({ preventScroll: true });
       end?.scrollIntoView({ block: "start" });
       movedByItself(SECTION_MARKED);
     },
-    [movedByItself, openGuideStop],
+    [movedByItself, openGuideStop, setCurrentHunk],
   );
 
   guideCameRef.current = (came, next) => {
@@ -779,7 +784,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       const part = nextParts.find(({ stop }) => stop.id === stopId);
       if (goOn && part && isMarked(part, next.layers)) {
         announce(`${what}: ${statusWord}. ${endText(part, nextParts.length)}`);
-        goToSectionEnd(part.stop);
+        goToSectionEnd(part.stop, afterId);
         return;
       }
       const left = part
@@ -842,6 +847,11 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       });
       if (atEnd && (decision === "mark" || decision === "bring_into_view")) {
         refuse(markPlace(targetId), SECTION_MARKED);
+        return;
+      }
+      const atCloseForm = document.activeElement !== null && document.activeElement === closeFormRef.current;
+      if (atCloseForm && hunk.status !== "open" && (decision === "mark" || decision === "bring_into_view")) {
+        refuse(markPlace(targetId), AT_CLOSE_FORM);
         return;
       }
       switch (decision) {
@@ -1177,11 +1187,13 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
   const jumpNextOpen = useCallback(
     (event?: MouseEvent) => {
       event?.preventDefault();
-      const next = nextUnmarked(places, currentHunk);
+      const before = places[cursor - 1];
+      const afterId = activePlace ? currentHunk : before ? hunkId(before.hunk.part) : null;
+      const next = nextUnmarked(places, afterId);
       setDrawerOpen(false);
       if (next) focusPlace(next);
     },
-    [currentHunk, focusPlace, places],
+    [activePlace, currentHunk, cursor, focusPlace, places],
   );
 
   const jumpPrev = useCallback(() => {
@@ -1191,9 +1203,9 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
   }, [activePlace, atEnd, cursor, cursorPlace, focusPlace, places]);
 
   const jumpNext = useCallback(() => {
-    const next = places[cursor + 1];
+    const next = activePlace ? places[cursor + 1] : cursorPlace;
     if (next) focusPlace(next);
-  }, [cursor, focusPlace, places]);
+  }, [activePlace, cursor, cursorPlace, focusPlace, places]);
 
   const jumpFirstUnexplained = useCallback(() => {
     const target = firstUnexplained(places);
@@ -1248,10 +1260,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     {
       j: jumpNext,
       k: jumpPrev,
-      n: () => {
-        const next = nextUnmarked(places, currentHunk);
-        if (next) focusPlace(next);
-      },
+      n: () => jumpNextOpen(),
       "1": () => markCurrent("explained"),
       "2": () => markCurrent("gap"),
       "3": () => markCurrent("skip"),

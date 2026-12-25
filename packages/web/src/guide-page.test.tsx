@@ -568,7 +568,10 @@ describe("a unit with no model route", () => {
     const app = await openApp({ ...stackView, settingsFile: "/tmp/settings.json" });
     const box = screen.getByRole("region", { name: "No guide" });
     expect(box.textContent).toContain("add this line to settings.json and reload");
-    expect(box.textContent).toContain("It sends the changed code to Claude, on your plan sign-in.");
+    expect(box.textContent).toContain(
+      "It sends the changed code to your writer. The default is Claude on your plan sign-in.",
+    );
+    expect(box.textContent).toContain("To pay with an API key, write api instead of cli.");
     expect(within(box).getByText("Where is this file?").closest("details")?.open).toBe(false);
     expect(within(box).getByText('"modelRoute": { "octo/widgets": "cli" }')).toBeDefined();
     expect(box.compareDocumentPosition(hunkEl(session)) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);

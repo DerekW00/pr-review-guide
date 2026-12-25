@@ -48,7 +48,7 @@ function RouteSetting({
     <>
       <p>{whyNoGuide(missing)} To get one, add this line to settings.json and reload:</p>
       <code className="no-route-setting">{showBidi(`"modelRoute": { "${name}": "cli" }`)}</code>
-      <p className="meta">It sends the changed code to Claude, on your plan sign-in.</p>
+      <p className="meta">It sends the changed code to your writer. The default is Claude on your plan sign-in.</p>
       <details className="meta">
         <summary>Where is this file?</summary>
         <p className="mono">{showBidi(settingsFile)}</p>
