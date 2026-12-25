@@ -45,6 +45,8 @@ const api: Api = {
   unit: async () => unitView,
   act: async () => unitView,
   cardAct: async () => unitView,
+  time: async () => null,
+  readingTime: async () => {},
   recordPage: async () => "",
 };
 

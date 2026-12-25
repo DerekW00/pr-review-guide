@@ -6,7 +6,6 @@ function item(number: number, titles: readonly string[] = ["Add a widget"]): Que
   return {
     id: `octo/widgets#${number}`,
     depth: "Critical",
-    timeBand: { lowMinutes: 29, highMinutes: 58 },
     minutes: { shown: 40, units: 0 },
     createdAt: "2026-12-01T00:00:00Z",
     prs: titles.map((title, index) => ({ ref: { owner: "octo", repo: "widgets", number: number + index }, title })),

@@ -76,6 +76,8 @@ export interface KeptTime {
 
 export interface ReadingView {
   readonly keptIn: { readonly host: string; readonly folder: string };
+  readonly unreadable?: true;
+  readonly readBefore?: true;
   readonly resume: { readonly stopId: string; readonly leftAt: number | null; readonly day: string } | null;
   readonly flagged: readonly { readonly stopId: string; readonly area: string }[];
   readonly readStops: readonly string[];
@@ -198,6 +200,10 @@ function holds(hunk: HunkView, { pr, path, side, line }: Flagged): boolean {
   return line >= start && line < start + count;
 }
 
+function hasReadSection({ sections }: TimeFile): boolean {
+  return sections.some((section) => section.first !== null && isReadToEnd(section));
+}
+
 function readStopsOf(file: TimeFile | null, view: UnitView): readonly ReadStop[] {
   if (view.guide?.state !== "open") return [];
   const entries = new Map(file?.sections.map((section) => [keyText(section.first), section]));
@@ -261,8 +267,10 @@ export function readingView(
   { keptIn, others }: KeptTime,
 ): ReadingView {
   const stops = readStopsOf(file, view);
+  const readBefore = [...(file ? [file] : []), ...others].some(hasReadSection);
   return {
     keptIn,
+    ...(readBefore ? { readBefore } : {}),
     resume: resumeAt(file, stops),
     flagged: flaggedUnread(view, stops, flagged),
     readStops: stops.filter((stop) => stop.read).map((stop) => stop.id),

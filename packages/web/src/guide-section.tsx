@@ -7,6 +7,7 @@ import {
   type GuideStopView,
   type HunkView,
   type LayerView,
+  type ReadingView,
 } from "@prg/core";
 import { useId, type ReactNode } from "react";
 import { CiteChip, type CiteTarget } from "./cite-chip.js";
@@ -15,8 +16,10 @@ import {
   countUnmarked,
   endText,
   guideHunks,
+  isMarked,
   isShown,
-  nextPart,
+  notReadText,
+  partAfter,
   partsOf,
   sectionEndId,
   sectionId,
@@ -42,6 +45,7 @@ const ORDERS: readonly { order: ReadingOrder; label: string }[] = [
 interface SectionProps extends HunkSlots {
   readonly layers: readonly LayerView[];
   readonly sections: OpenSections;
+  readonly reading?: ReadingView | undefined;
   readonly onToggle: (stop: GuideStopView) => void;
   readonly onMarkSection: (part: GuidePart) => void;
   readonly onNextSection: (from: GuidePart, to: GuidePart) => void;
@@ -119,25 +123,34 @@ interface SectionEndProps {
   readonly part: GuidePart;
   readonly total: number;
   readonly next: GuidePart | null;
+  readonly marked: boolean;
+  readonly locked: boolean;
+  readonly notRead: string | null;
   readonly onNextSection: SectionProps["onNextSection"];
   readonly onEndUnit: SectionProps["onEndUnit"];
 }
 
-function SectionEnd({ part, total, next, onNextSection, onEndUnit }: SectionEndProps) {
+function SectionEnd({ part, total, next, marked, locked, notRead, onNextSection, onEndUnit }: SectionEndProps) {
   return (
     <div className="section-end-next">
-      <p>{endText(part, total)}</p>
-      <button
-        type="button"
-        className="btn btn-primary"
-        onClick={(event) => {
-          if (!isFirstClick(event)) return;
-          if (next) onNextSection(part, next);
-          else onEndUnit();
-        }}
-      >
-        {next ? showBidi(`Next: ${next.stop.title}`) : "End this unit"}
-      </button>
+      {marked && !locked && <p>{endText(part, total)}</p>}
+      {(next !== null || !locked) && (
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={(event) => {
+            if (!isFirstClick(event)) return;
+            if (next) onNextSection(part, next);
+            else onEndUnit();
+          }}
+        >
+          {next ? showBidi(`Next: ${next.stop.title}`) : "End this unit"}
+        </button>
+      )}
+      <p>
+        <span>You can stop here.</span>
+        {notRead !== null && <> {notRead}</>}
+      </p>
     </div>
   );
 }
@@ -147,6 +160,7 @@ function GuideStop({
   parts,
   layers,
   sections,
+  reading,
   onToggle,
   onMarkSection,
   onNextSection,
@@ -166,7 +180,6 @@ function GuideStop({
   const prs = layers.map(({ ref }) => ref.number).filter((pr) => stop.hunks.some((each) => each.pr === pr));
   const from = layers.length > 1 ? ` from ${prs.map((pr) => `#${pr}`).join(", ")}` : "";
   const place = sectionPlace(stop.id);
-  const ended = !slots.locked && hunks.length > 0 && unmarked === 0;
   return (
     <section
       id={sectionId(stop.id)}
@@ -230,28 +243,32 @@ function GuideStop({
               </p>
             </div>
             <StopFiles stop={{ id: stop.id, title: stop.title, hunks }} unitHunks={unitHunks} {...slots} />
-            {(ended || concepts.length > 0) && (
-              <div
-                id={sectionEndId(stop.id)}
-                className="section-end"
-                role="group"
-                aria-label={`End of section ${number}`}
-                tabIndex={-1}
-              >
-                {concepts.map((concept) => (
-                  <ConceptBlock key={concept.id} concept={concept} onShowLine={onShowLine} />
-                ))}
-                {ended && (
-                  <SectionEnd
-                    part={part}
-                    total={parts.length}
-                    next={nextPart(parts, part, layers)}
-                    onNextSection={onNextSection}
-                    onEndUnit={onEndUnit}
-                  />
-                )}
-              </div>
-            )}
+            <div
+              id={sectionEndId(stop.id)}
+              className="section-end"
+              role="group"
+              aria-label={`End of section ${number}`}
+              tabIndex={-1}
+            >
+              {concepts.map((concept) => (
+                <ConceptBlock
+                  key={concept.id}
+                  concept={concept}
+                  explained={reading?.explained.find(({ conceptId }) => conceptId === concept.id)}
+                  onShowLine={onShowLine}
+                />
+              ))}
+              <SectionEnd
+                part={part}
+                total={parts.length}
+                next={partAfter(parts, part, layers, slots.locked)}
+                marked={isMarked(part, layers)}
+                locked={slots.locked}
+                notRead={notReadText(parts, reading?.flagged ?? [])}
+                onNextSection={onNextSection}
+                onEndUnit={onEndUnit}
+              />
+            </div>
           </>
         )}
       </div>

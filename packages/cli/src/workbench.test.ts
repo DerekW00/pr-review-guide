@@ -90,13 +90,6 @@ describe("queue", () => {
     const view = await queue();
 
     expect(ids(view)).toEqual([HONO, AUTH, TRIGGER, CLI, DOCS]);
-    expect(view.items.map(({ timeBand }) => [timeBand.lowMinutes, timeBand.highMinutes])).toEqual([
-      [29, 58],
-      [30, 60],
-      [5, 10],
-      [1, 3],
-      [1, 3],
-    ]);
     expect(view.items.map(({ minutes }) => minutes)).toEqual(
       [50, 40, 10, 5, 5].map((shown) => ({ shown, units: 0 })),
     );

@@ -16,6 +16,8 @@ const api: Api = {
   unit: async () => unitView,
   act: async () => unitView,
   cardAct: async () => unitView,
+  time: async () => null,
+  readingTime: async () => {},
   recordPage: async () => "",
 };
 
@@ -40,6 +42,11 @@ describe("QueueScreen", () => {
     expect(first?.textContent).toContain("Deep");
     expect(first?.textContent).toContain("about 15 min");
     expect(second?.textContent).toContain("octo/widgets#9");
+  });
+
+  it("says nothing about ended units when there are none", () => {
+    render(<QueueScreen view={{ ...queueView, closedUnits: 0 }} />);
+    expect(screen.queryByText(/\d ended/)).toBeNull();
   });
 
   it("marks only an overridden depth as changed by the owner", () => {

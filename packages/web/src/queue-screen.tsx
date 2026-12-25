@@ -271,9 +271,11 @@ export function QueueScreen({
         <div className="queue-head-main">
           <h1 tabIndex={-1}>Queue</h1>
           <div className="queue-sub-row">
-            <p className="queue-sub">
-              <span className="nums">{closedUnits} ended</span>
-            </p>
+            {closedUnits > 0 && (
+              <p className="queue-sub">
+                <span className="nums">{closedUnits} ended</span>
+              </p>
+            )}
             {onRefresh && (
               <button
                 type="button"

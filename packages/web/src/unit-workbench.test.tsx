@@ -115,6 +115,8 @@ async function open(
       }
       return current;
     },
+    time: async () => null,
+    readingTime: async () => {},
     recordPage: async () => (handlers.recordPage ? handlers.recordPage() : "record text"),
   };
   measureRegions();
@@ -478,6 +480,8 @@ describe("responsive widths: 1024 px drawer and 390 px bottom dock", () => {
       unit: async () => stackView,
       act: async () => stackView,
       cardAct: async () => stackView,
+      time: async () => null,
+      readingTime: async () => {},
       recordPage: async () => "",
     };
     const user = userEvent.setup();
@@ -532,6 +536,8 @@ describe("remaining must.md behaviours", () => {
       },
       act: async () => unitView,
       cardAct: async () => unitView,
+      time: async () => null,
+      readingTime: async () => {},
       recordPage: async () => "",
     };
     const user = userEvent.setup();

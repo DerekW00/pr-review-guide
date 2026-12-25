@@ -128,6 +128,8 @@ async function openUnit(
       if (options.cardAct) current = await options.cardAct(action, current);
       return current;
     },
+    time: async () => null,
+    readingTime: async () => {},
     recordPage: async () => "",
   };
 
@@ -477,6 +479,8 @@ describe("rail scrolling, stack rail headings, stack header and alignment", () =
             unit: async () => stackView,
             act: async () => stackView,
             cardAct: async () => stackView,
+            time: async () => null,
+            readingTime: async () => {},
             recordPage: async () => "",
           }}
         />
@@ -570,6 +574,8 @@ describe("App-level live state and sent focus rules", () => {
       unit: async () => viewWithModel,
       act: async () => viewWithModel,
       cardAct: async () => viewWithModel,
+      time: async () => null,
+      readingTime: async () => {},
       recordPage: async () => "",
     };
 

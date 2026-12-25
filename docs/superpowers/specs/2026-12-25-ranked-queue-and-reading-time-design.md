@@ -1,6 +1,6 @@
 # Ranked queue, reading time, and what adapts
 
-Date: 2026-12-25. Status: the order, the reasons, the ticket dates, the minutes, the time file and its two routes are built on the server side and in `prg queue`. The page parts are planned. Section 10 has the steps.
+Date: 2026-12-25. Status: built, except that the page does not send opened concepts yet (S5). Section 10 has the steps.
 
 Labels: **[C]** read in the code. **[R]** computed with a script. **[J]** judgement.
 
@@ -138,7 +138,7 @@ Without ticket data: `#52 #50 #38 #41 #29 #47 #55 #60` [R].
 - Input: scroll, key, click, pointer move. Each gap between two inputs counts `min(gap, 120 s)`. Losing focus or visibility ends the gap at that moment.
 - Why 120 [J]: a still screen of code can take minutes, and a shorter limit makes a careful reader look fast. A walk to the kitchen adds at most 2 minutes. Too long is the safe mistake here.
 - A gap belongs to the section that was on the reading line (`readIdOnLine`) at its start. Above the first section it is `top`. Do not use `stopOnLine`: it is `null` while a hunk can be marked [C].
-- `endSeen`: the bottom of the section was above the bottom of the free screen area. Do not use the `section-end` element, which is not always there.
+- `endSeen`: the bottom of the section was above the bottom of the free screen area. A section that was jumped over in one step does not count, because its end was never on the screen.
 
 **A section counts as read to the end** when `endSeen` is true **and** it has at least `max(5, logic lines)` seconds. There is one rule for learning and for the "Not read to the end" line. A section that has more logic lines now than at its last time message does not count, and its end must be seen again.
 
@@ -287,6 +287,8 @@ export function readingView(file: TimeFile | null, view: UnitView, flagged: read
 
 export interface ReadingView {
   readonly keptIn: { readonly host: string; readonly folder: string };
+  readonly unreadable?: true;                                          // the time file cannot be read: the page measures nothing
+  readonly readBefore?: true;                                          // a section of any unit was read to the end
   readonly resume: { readonly stopId: string; readonly leftAt: number | null; readonly day: string } | null;
   readonly flagged: readonly { readonly stopId: string; readonly area: string }[];
   readonly readStops: readonly string[];
@@ -309,7 +311,7 @@ export function keepOrder<T extends { id: string }>(onScreen: readonly T[], rank
 ```
 
 - `QueueUnit` = `RankKeys` + `prs`, `links`, `overridden`, `conflict: boolean`, `minutes: Minutes`. `QueueView` gets `askedUnread: boolean` and optional `ticketNotices`, the lines about ticket dates that were not used.
-- `UnitView` gets `minutes` and an optional `reading` (absent when off). `TimeBand` goes away in `Triage`, `LayerView`, `UnitView` and `QueueUnit` with the page part of S1.
+- `UnitView` gets `minutes` and an optional `reading` (absent when off). `TimeBand` is gone.
 - `LoadedPr` gets `conflict` and `byPerson`. In `pullSchema`, `mergeable` and `user.type` are optional, so old fixtures still parse.
 
 | Route | Body | Answer |
@@ -359,12 +361,12 @@ export function keepOrder<T extends { id: string }>(onScreen: readonly T[], rank
 | Step | What | State |
 | --- | --- | --- |
 | **S0** | Pure parts with the tables above as tests: estimate, time file, clock, order | Built |
-| **S1** | Order, reasons, guess in minutes, still list | Built in the server and in `prg queue`. The page part is next. After it, `TimeBand` goes away |
-| **S2** | Clock on the page, time file, two routes, the block "Reading time" | Built in the server. The page part is next |
-| **S3** | Resume, and "Not read to the end" | Planned, after S2 |
-| **S4** | Learned minutes | Built in the server and in `prg queue`. The texts on the page are next |
-| **S5** | "Explained on", after the check of the names | Planned, after S2 |
-| **S6** | Ticket dates | Built in the server and in `prg queue` |
+| **S1** | Order, reasons, guess in minutes, still list | Built |
+| **S2** | Clock on the page, time file, two routes, the block "Reading time" | Built |
+| **S3** | Resume, and "Not read to the end" | Built |
+| **S4** | Learned minutes | Built |
+| **S5** | "Explained on", after the check of the names | The server and the line on the page are built. The page sends no opened concepts yet, so the line does not show. The check of the names is open |
+| **S6** | Ticket dates | Built |
 
 - **The risky step is S3.** It changes which hunk is current when a unit opens, and marks go to the current hunk. `mayMark` stays as it is.
 - The second risk is S2: it writes into the record folder. A test must show that an append to the record and a time write at the same moment leave both files whole.

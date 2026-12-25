@@ -8,7 +8,7 @@ import { ContextBlock } from "./context-block.js";
 import { useDraft, type DraftName } from "./drafts.js";
 import { GuideWriterPanel, type GuideWriter } from "./generate-guide.js";
 import { GuideSection } from "./guide-section.js";
-import { BACK_ID } from "./guide-parts.js";
+import { BACK_ID, notReadText, partsOf } from "./guide-parts.js";
 import { HunkCards } from "./hunk-cards.js";
 import { hasNotes, HunkNotes, notesOf, type NotesOfHunk } from "./hunk-notes.js";
 import { InlineError } from "./inline-error.js";
@@ -18,6 +18,7 @@ import { OverrideForm } from "./override-form.js";
 import { PrLinkList } from "./pr-link-list.js";
 import { NoRouteBox, whyNoGuide } from "./no-route-box.js";
 import { hunkId, sameFile } from "./parts.js";
+import { readAllText, READING_LINE_PLACE, READING_PLACE, ReadingBlock, ReadingLine } from "./reading-time.js";
 import type { HunkSlots } from "./stop-section.js";
 import { ThreadList } from "./thread-list.js";
 import { UnsavedWords } from "./unsaved-words.js";
@@ -96,6 +97,22 @@ export function UnitStream({
       </GuideWriterPanel>
     ) : null;
 
+  const { reading } = view;
+  const saysWhereKept =
+    reading !== undefined &&
+    !reading.unreadable &&
+    !state.timeNotSaved &&
+    !reading.readBefore &&
+    state.order === "model";
+  const readingLine = saysWhereKept && (
+    <ReadingLine
+      keptIn={reading.keptIn}
+      busy={state.busy}
+      onTurnOff={() => void state.changeReadingTime({ on: false }, READING_LINE_PLACE)}
+    />
+  );
+  const hasShortTitle = isStack && !isDrawerMode;
+
   const { area, open: card } = view.cards ?? {};
   const pending: PendingQuestion | null =
     area?.state === "open"
@@ -162,10 +179,25 @@ export function UnitStream({
 
   function renderBack(hunk: HunkView) {
     if (state.back === null || state.back.hunk !== hunkId(hunk.part)) return null;
+    const { text, resumed, atTop } = state.back;
+    const notRead = resumed && guide ? notReadText(partsOf(guide), view.reading?.flagged ?? []) : null;
     return (
-      <p id={BACK_ID} className="back-at">
-        {state.back.text}
-      </p>
+      <div id={BACK_ID} className="back-at">
+        <p>{text}</p>
+        {resumed && !atTop && (
+          <button
+            type="button"
+            className="reading-switch"
+            onClick={(event) => {
+              event.stopPropagation();
+              state.startFromTop();
+            }}
+          >
+            Start from the top
+          </button>
+        )}
+        {notRead !== null && <p className="not-read">{notRead}</p>}
+      </div>
     );
   }
 
@@ -265,9 +297,10 @@ export function UnitStream({
         </div>
       )}
 
-      <header className="unit-header">
+      <header ref={state.headerRef} tabIndex={-1} className="unit-header">
         <div className="unit-title-row">
           <h1 className="unit-title">{showBidi(unitTitle)}</h1>
+          {hasShortTitle && readingLine}
           {isDrawerMode && (
             <button
               ref={state.outlineBtnRef}
@@ -287,7 +320,7 @@ export function UnitStream({
             <DepthBars depth={view.depth} />
             <span className="meta">
               {view.depth}
-              {view.override && " (changed by you)"} · {view.timeBand.lowMinutes} to {view.timeBand.highMinutes} min
+              {view.override && " (changed by you)"} · {readAllText(view)}
             </span>
           </span>
           <span className="unit-id mono">{showBidi(view.id)}</span>
@@ -297,7 +330,12 @@ export function UnitStream({
             </span>
           )}
           {singleLayer && <PrLinkList number={singleLayer.ref.number} links={singleLayer.links} />}
+          {!hasShortTitle && readingLine}
         </div>
+
+        {state.error?.place === READING_LINE_PLACE && (
+          <InlineError message={state.error.message} onDismiss={state.dismissError} />
+        )}
 
         {isStack && (
           <ul className="stack-prs" aria-label="Pull requests in this stack">
@@ -332,6 +370,7 @@ export function UnitStream({
           layers={view.layers}
           order={state.order}
           sections={state.sections}
+          reading={reading}
           onOrder={state.changeOrder}
           onToggle={state.toggleGuideStop}
           onToggleSupporting={state.toggleSupporting}
@@ -435,6 +474,13 @@ export function UnitStream({
           )}
           {state.recordPage !== null && <pre className="record">{state.recordPage}</pre>}
         </div>
+        <ReadingBlock
+          reading={reading}
+          busy={state.busy}
+          error={state.error?.place === READING_PLACE ? state.error.message : null}
+          onDismissError={state.dismissError}
+          onChange={state.changeReadingTime}
+        />
       </div>
     </div>
   );

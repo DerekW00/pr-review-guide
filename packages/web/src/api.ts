@@ -1,4 +1,13 @@
-import type { CardAction, HideRequest, QueueView, UnitAction, UnitView } from "@prg/core";
+import type {
+  CardAction,
+  HideRequest,
+  QueueView,
+  ReadingTimeRequest,
+  ReadingView,
+  TimeRequest,
+  UnitAction,
+  UnitView,
+} from "@prg/core";
 
 export interface Api {
   queue(): Promise<QueueView>;
@@ -7,6 +16,8 @@ export interface Api {
   act(id: string, action: UnitAction): Promise<UnitView>;
   cardAct(id: string, action: CardAction): Promise<UnitView>;
   recordPage(id: string): Promise<string>;
+  time(id: string, sections: TimeRequest["sections"], keepalive: boolean): Promise<ReadingView | null>;
+  readingTime(request: ReadingTimeRequest): Promise<void>;
 }
 
 export class ApiError extends Error {
@@ -28,13 +39,22 @@ interface Step {
 }
 
 export function createSender(token: string, fetcher: typeof fetch = fetch) {
-  return async function send(path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
+  return async function send(
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+    keepalive = false,
+  ): Promise<Response> {
     const headers = { "x-prg-token": token };
     const request =
       body === undefined
         ? { headers }
         : { method: "POST", headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify(body) };
-    const response = await fetcher(path, signal === undefined ? request : { ...request, signal });
+    const response = await fetcher(path, {
+      ...request,
+      ...(signal === undefined ? {} : { signal }),
+      ...(keepalive ? { keepalive } : {}),
+    });
     if (!response.ok) throw await refusal(response);
     return response;
   };
@@ -58,5 +78,14 @@ export function createApi(token: string, fetcher: typeof fetch = fetch): Api {
     act: (id, action) => view<UnitView>("/api/unit/actions", { ref: id, action }),
     cardAct: (id, action) => view<UnitView>("/api/unit/cards", { ref: id, action }),
     recordPage: async (id) => (await send(about("/api/record-page", id))).text(),
+    time: async (id, sections, keepalive) => {
+      const request: TimeRequest = { ref: id, sections, concepts: [] };
+      const response = await send("/api/unit/time", request, undefined, keepalive);
+      const { reading }: { reading: ReadingView | null } = await response.json();
+      return reading;
+    },
+    readingTime: async (request) => {
+      await send("/api/reading-time", request);
+    },
   };
 }

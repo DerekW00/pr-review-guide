@@ -5,7 +5,6 @@ import {
   type ChangedFile,
   type Depth,
   type Hunk,
-  type TimeBand,
   type Triage,
 } from "./types.js";
 
@@ -21,14 +20,6 @@ const BUILT_IN_AREA_DEPTHS: Readonly<Record<string, Depth>> = {
 const UNKNOWN_AREA_DEPTH: Depth = "Standard";
 const STANDARD_FROM_LINES = 50;
 const DEEP_FROM_LINES = 800;
-const FAST_LINES_PER_HOUR = 400;
-const SLOW_LINES_PER_HOUR = 200;
-const MIN_BAND: Readonly<Record<Depth, TimeBand>> = {
-  Skim: { lowMinutes: 1, highMinutes: 3 },
-  Standard: { lowMinutes: 5, highMinutes: 10 },
-  Deep: { lowMinutes: 15, highMinutes: 30 },
-  Critical: { lowMinutes: 20, highMinutes: 45 },
-};
 
 export const NO_PATCH_NOTE = "no patch text from GitHub (binary, too large, or a rename with no change)";
 
@@ -69,14 +60,6 @@ export function changedLogicLines(files: readonly ChangedFile[]): number {
     .reduce((sum, f) => sum + f.additions + f.deletions, 0);
 }
 
-function timeBand(depth: Depth, lines: number): TimeBand {
-  const floor = MIN_BAND[depth];
-  return {
-    lowMinutes: Math.max(floor.lowMinutes, Math.ceil((lines / FAST_LINES_PER_HOUR) * 60)),
-    highMinutes: Math.max(floor.highMinutes, Math.ceil((lines / SLOW_LINES_PER_HOUR) * 60)),
-  };
-}
-
 export function triage(
   files: readonly ChangedFile[],
   _hunks: readonly Hunk[],
@@ -88,5 +71,5 @@ export function triage(
   const notChecked = files
     .filter((f) => f.patch === null)
     .map((f) => `${f.path}: ${NO_PATCH_NOTE}`);
-  return { depth, timeBand: timeBand(depth, lines), hits, notChecked };
+  return { depth, hits, notChecked };
 }

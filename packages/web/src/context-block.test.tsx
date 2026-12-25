@@ -498,6 +498,8 @@ describe("on the unit page", () => {
       unit: async () => view,
       act: async () => view,
       cardAct: unused,
+      time: async () => null,
+      readingTime: async () => {},
       recordPage: unused,
     };
     window.history.replaceState(null, "", "/#unit=octo%2Fwidgets%237");

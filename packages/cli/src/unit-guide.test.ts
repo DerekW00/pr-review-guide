@@ -185,7 +185,7 @@ describe("guide in the unit view", () => {
     });
 
     const stops = (each: UnitView) => each.layers.map((layer) => layer.stops.map((stop) => [stop.id, stop.hunks.map((hunk) => hunk.part)]));
-    expect([after.depth, after.ruleDepth, after.timeBand]).toEqual([plain.depth, plain.ruleDepth, plain.timeBand]);
+    expect([after.depth, after.ruleDepth, after.minutes]).toEqual([plain.depth, plain.ruleDepth, plain.minutes]);
     expect(stops(after)).toEqual(stops(plain));
     expect((await workbench().queue()).items.map((item) => item.id)).toEqual(queued.items.map((item) => item.id));
   });

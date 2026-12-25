@@ -20,7 +20,7 @@ import {
   SKIM,
   STANDARD,
 } from "./units.fixtures.js";
-import { groupUnits, layersOf, refKey, unitDepth, unitId, unitTimeBand } from "./units.js";
+import { groupUnits, layersOf, refKey, unitDepth, unitId } from "./units.js";
 
 function shape(...prs: PrInfo[]): number[][] {
   const units = groupUnits(prs);
@@ -101,16 +101,6 @@ describe("unitDepth", () => {
   it("is the highest depth of the layers", () => {
     expect(unitDepth([STANDARD, CRITICAL, SKIM])).toBe("Critical");
     expect(unitDepth([SKIM, SKIM])).toBe("Skim");
-  });
-});
-
-describe("unitTimeBand", () => {
-  it("adds the lows and the highs of the layers", () => {
-    const layers = [
-      { ...SKIM, timeBand: { lowMinutes: 1, highMinutes: 3 } },
-      { ...SKIM, timeBand: { lowMinutes: 20, highMinutes: 45 } },
-    ];
-    expect(unitTimeBand(layers)).toEqual({ lowMinutes: 21, highMinutes: 48 });
   });
 });
 

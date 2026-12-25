@@ -214,7 +214,7 @@ describe("the time of a unit", () => {
     const path = timePath(world.records, DEEP_UNIT);
     writeFileSync(path, "{");
     const view = await world.unit();
-    expect(view.reading).toMatchObject({ resume: null, flagged: [], readStops: [] });
+    expect(view.reading).toMatchObject({ unreadable: true, resume: null, flagged: [], readStops: [] });
     expect(await sendTime([spent(firstOf(view, 0))])).toEqual(view.reading);
     expect(readFileSync(path, "utf8")).toBe("{");
     expect((await queue()).items).toHaveLength(5);

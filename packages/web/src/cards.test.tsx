@@ -34,6 +34,8 @@ async function open(view: UnitView, take: (action: CardAction) => Promise<UnitVi
       sent.push(action);
       return take(action);
     },
+    time: async () => null,
+    readingTime: async () => {},
     recordPage: async () => "",
   };
   render(

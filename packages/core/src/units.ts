@@ -1,4 +1,4 @@
-import { type Depth, maxDepth, type PrInfo, type PrRef, type TimeBand, type Triage, type Unit } from "./types.js";
+import { type Depth, maxDepth, type PrInfo, type PrRef, type Triage, type Unit } from "./types.js";
 
 function branchKey(pr: PrInfo, branch: string): string {
   return JSON.stringify([pr.ref.owner, pr.ref.repo, branch]);
@@ -77,14 +77,4 @@ export function unitId(unit: Unit): string {
 
 export function unitDepth(layers: Triage[]): Depth {
   return layers.reduce<Depth>((depth, layer) => maxDepth(depth, layer.depth), "Skim");
-}
-
-export function unitTimeBand(layers: readonly Triage[]): TimeBand {
-  return layers.reduce<TimeBand>(
-    (sum, { timeBand }) => ({
-      lowMinutes: sum.lowMinutes + timeBand.lowMinutes,
-      highMinutes: sum.highMinutes + timeBand.highMinutes,
-    }),
-    { lowMinutes: 0, highMinutes: 0 },
-  );
 }

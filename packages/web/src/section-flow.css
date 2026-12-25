@@ -132,9 +132,69 @@
 }
 
 .unit .back-at {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s-3);
   margin: 0 0 var(--s-2);
   color: var(--ink-2);
   font-size: var(--text-sm);
+}
+
+.unit .back-at p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.unit .back-at .not-read {
+  flex-basis: 100%;
+}
+
+.unit .reading-switch {
+  min-height: 24px;
+  margin-block: -4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.unit .reading-switch[aria-disabled="true"] {
+  color: var(--ink-muted);
+  cursor: default;
+}
+
+.unit .reading-line {
+  overflow-wrap: anywhere;
+}
+
+.unit .unit-title:has(+ .reading-line) {
+  flex: none;
+}
+
+.unit .unit-title-row .reading-line {
+  align-self: center;
+  margin-block: -3px;
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  line-height: 1.2;
+}
+
+.unit .reading-time > p {
+  max-width: 60ch;
+  margin: var(--s-1) 0 var(--s-2);
+  overflow-wrap: anywhere;
+}
+
+.unit .reading-time-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
 }
 
 .unit .end-question {

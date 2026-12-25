@@ -47,7 +47,6 @@ const view: UnitView = {
   depth: "Critical",
   ruleDepth: "Critical",
   override: null,
-  timeBand: { lowMinutes: 1, highMinutes: 3 },
   minutes: { shown: 20, units: 0 },
   openHunks: 3,
   endState: null,
@@ -58,7 +57,6 @@ const view: UnitView = {
       title: "Rotate",
       commit: "aaa111",
       depth: "Critical",
-      timeBand: { lowMinutes: 1, highMinutes: 3 },
       hits: [hit("public-api", 20), hit("auth", 21), hit("docs", 10), hit("money", 30, "Possible")],
       logicLines: 6,
       sizeDecides: false,
@@ -301,6 +299,22 @@ describe("flagged sections", () => {
 
   it("leaves out a section that was read to the end", () => {
     expect(shown(read(empty, 1, 30))).toMatchObject({ flagged: [], readStops: ["g2"] });
+  });
+});
+
+describe("the first section read to the end", () => {
+  const isKnown = (file: TimeFile | null, others: readonly TimeFile[] = []) =>
+    readingView(file, view, [], { ...kept, others }).readBefore === true;
+
+  it("counts in this unit and in each other one", () => {
+    expect(isKnown(read(empty, 1, 30))).toBe(true);
+    expect(isKnown(null, [{ ...read(empty, 1, 30), unit: "octo/widgets#9" }])).toBe(true);
+  });
+
+  it("is not a glance, a section with its end not seen, or the part above the sections", () => {
+    const top = addTime(empty, [{ first: null, lines: 0, seconds: 60, endSeen: true }], "2026-12-23");
+    const files = [empty, read(empty, 1, 1), read(empty, 1, 600, false), top];
+    expect(files.map((file) => isKnown(file, files))).toEqual([false, false, false, false]);
   });
 });
 

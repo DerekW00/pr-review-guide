@@ -427,7 +427,7 @@ describe("cards on the unit", () => {
     expect(changed.cards?.open?.cause).toBe("Matched line 3: Our own reason (Likely, rule errors-empty-catch).");
     expect(changed.depth).toBe(without.depth);
     expect(changed.ruleDepth).toBe(without.ruleDepth);
-    expect(changed.timeBand).toEqual(without.timeBand);
+    expect(changed.minutes).toEqual(without.minutes);
     expect(changed.layers.map((layer) => layer.stops)).toEqual(without.layers.map((layer) => layer.stops));
   });
 

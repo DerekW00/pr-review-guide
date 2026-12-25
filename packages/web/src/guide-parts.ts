@@ -1,4 +1,13 @@
-import { showBidi, type GuideConceptView, type GuideStopView, type GuideView, type HunkView, type LayerView, type UnitView } from "@prg/core";
+import {
+  showBidi,
+  type GuideConceptView,
+  type GuideStopView,
+  type GuideView,
+  type HunkView,
+  type LayerView,
+  type ReadingView,
+  type UnitView,
+} from "@prg/core";
 import { hunkId, samePart } from "./parts.js";
 
 export type ReadingOrder = "rules" | "model";
@@ -63,6 +72,18 @@ export function nextPart(
   return inTurn.find(({ stop }) => countUnmarked(guideHunks(stop, layers)) > 0) ?? null;
 }
 
+export function partAfter(
+  parts: readonly GuidePart[],
+  part: GuidePart,
+  layers: readonly LayerView[],
+  locked: boolean,
+): GuidePart | null {
+  const later = parts.slice(part.number);
+  if (locked) return later[0] ?? null;
+  if (isMarked(part, layers)) return nextPart(parts, part, layers);
+  return later.find(({ stop }) => countUnmarked(guideHunks(stop, layers)) > 0) ?? null;
+}
+
 export function endText({ number }: GuidePart, total: number): string {
   return `Section ${number} of ${total} is marked. Your marks are saved.`;
 }
@@ -79,6 +100,28 @@ export function backText(parts: readonly GuidePart[], layers: readonly LayerView
   const back = `You are back at section ${at.number}, ${showBidi(at.stop.title)}.`;
   if (done.length === 0) return back;
   return `${back} ${done.length === 1 ? "Section" : "Sections"} ${LIST.format(done)} ${done.length === 1 ? "is" : "are"} marked.`;
+}
+
+export function leftText(
+  parts: readonly GuidePart[],
+  { stops }: OpenGuide,
+  { leftAt, day }: NonNullable<ReadingView["resume"]>,
+): string {
+  const left = leftAt === null ? undefined : stops[leftAt - 1];
+  const at = parts.find(({ stop }) => stop.id === left?.id);
+  return at ? `You left at section ${at.number} on ${day}.` : `You left on ${day}. That section has changed.`;
+}
+
+const MOST_NAMED = 3;
+
+export function notReadText(parts: readonly GuidePart[], flagged: ReadingView["flagged"]): string | null {
+  const named = parts.flatMap(({ number, stop }) => {
+    const found = flagged.find(({ stopId }) => stopId === stop.id);
+    return found ? [`${number}. ${stop.title} (${found.area})`] : [];
+  });
+  if (named.length === 0) return null;
+  const more = named.length - MOST_NAMED;
+  return showBidi(`Not read to the end: ${named.slice(0, MOST_NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`);
 }
 
 export function isShown({ stops, supporting }: OpenSections, { id, kind }: GuideStopView): boolean {

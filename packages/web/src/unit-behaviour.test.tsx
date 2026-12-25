@@ -70,6 +70,8 @@ async function open(
       }
       return current;
     },
+    time: async () => null,
+    readingTime: async () => {},
     recordPage: async () => "",
   };
   measureRegions();
@@ -372,6 +374,8 @@ describe("keys dialog", () => {
         return current;
       },
       cardAct: async () => current,
+      time: async () => null,
+      readingTime: async () => {},
       recordPage: async () => "",
     };
     window.history.replaceState(null, "", "/#unit=octo%2Fwidgets%237");

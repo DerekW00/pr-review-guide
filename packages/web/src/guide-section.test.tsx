@@ -77,6 +77,8 @@ function fakeApi(view: UnitView, act: (action: UnitAction) => Promise<UnitView> 
   const api: Api = {
     queue: () => Promise.reject(new Error("not used")),
     hide: () => Promise.reject(new Error("not used")),
+    time: async () => null,
+    readingTime: async () => {},
     recordPage: () => Promise.reject(new Error("not used")),
     cardAct: () => Promise.reject(new Error("not used")),
     unit: async (id) => {
@@ -255,7 +257,7 @@ describe("guide on the unit page", () => {
     await user.click(marks.getByRole("button", { name: "skip" }));
     expect(actions.at(-1)).toEqual({ action: "mark", part: session.part, mark: "skip" });
     await idle();
-    await user.click(button(/Then the lifetime/));
+    await user.click(button(/^2\. Then the lifetime/));
     expect(actions).toHaveLength(4);
 
     await user.click(radio("Order from the rules"));
@@ -401,7 +403,7 @@ describe("guide on the unit page", () => {
       return current;
     });
     await user.click(radio("Order from the model"));
-    await user.click(button(/Then the lifetime/));
+    await user.click(button(/^2\. Then the lifetime/));
     await idle();
     answer = outdated;
     await user.click(screen.getByRole("button", { name: "skip" }));

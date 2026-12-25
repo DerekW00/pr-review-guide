@@ -28,7 +28,6 @@ import {
   refKey,
   renderRecordPage,
   stepEvents,
-  unitTimeBand,
   withGuide,
   type AskScope,
   type CardAction,
@@ -255,7 +254,6 @@ function candidate(
     waiting: prs.length - 1,
     conflict: layers[0]?.conflict ?? false,
     overridden: override !== undefined,
-    timeBand: unitTimeBand(layers.map((layer) => layer.triage)),
     minutes: unitMinutes(triaged, shownDepth, read),
     createdAt,
     prs: prs.map(({ ref, title }) => ({ ref, title })),
@@ -273,10 +271,11 @@ function readingOf(
 ): ReadingView {
   const broken = time === "unreadable";
   const flagged = broken ? [] : flaggedLines(view, layers[0]?.pack.areaDepths);
-  return readingView(broken ? null : time, view, flagged, {
+  const reading = readingView(broken ? null : time, view, flagged, {
     keptIn: { host: hostname(), folder: underHome(dir) },
     others: all.filter((file) => file.unit !== unit),
   });
+  return broken ? { ...reading, unreadable: true } : reading;
 }
 
 function hunksOf(view: UnitView): HunkView[] {

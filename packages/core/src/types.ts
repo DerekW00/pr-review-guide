@@ -79,14 +79,8 @@ export interface AreaHit {
   readonly reason: string;
 }
 
-export interface TimeBand {
-  readonly lowMinutes: number;
-  readonly highMinutes: number;
-}
-
 export interface Triage {
   readonly depth: Depth;
-  readonly timeBand: TimeBand;
   readonly hits: readonly AreaHit[];
   readonly notChecked: readonly string[];
 }

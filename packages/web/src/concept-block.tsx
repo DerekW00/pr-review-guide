@@ -1,13 +1,14 @@
-import { CONCEPT_LABEL, MODEL_LABEL, showBidi, type GuideConceptView } from "@prg/core";
+import { CONCEPT_LABEL, MODEL_LABEL, showBidi, type GuideConceptView, type ReadingView } from "@prg/core";
 import { useId, useState } from "react";
 import { CiteChip, type CiteTarget } from "./cite-chip.js";
 
 interface ConceptBlockProps {
   readonly concept: GuideConceptView;
+  readonly explained?: ReadingView["explained"][number] | undefined;
   readonly onShowLine: CiteTarget;
 }
 
-export function ConceptBlock({ concept, onShowLine }: ConceptBlockProps) {
+export function ConceptBlock({ concept, explained, onShowLine }: ConceptBlockProps) {
   const { name, explains, here, question, points } = concept;
   const [shown, setShown] = useState(false);
   const heading = useId();
@@ -20,7 +21,9 @@ export function ConceptBlock({ concept, onShowLine }: ConceptBlockProps) {
       </div>
       <p className="concept-question">{showBidi(question)}</p>
       <div className="concept-ask">
-        <span className="meta">Answer in your head first.</span>
+        <span className="meta">
+          {explained ? showBidi(`Explained on ${explained.day} in ${explained.unit}.`) : "Answer in your head first."}
+        </span>
         <button
           type="button"
           className="btn btn-sm btn-quiet"

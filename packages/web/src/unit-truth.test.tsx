@@ -86,6 +86,8 @@ async function open(initial: UnitView, { width = WIDE, slow = false } = {}) {
       cardActions.push(action);
       return current;
     },
+    time: async () => null,
+    readingTime: async () => {},
     recordPage: async () => "",
   };
   window.history.replaceState(null, "", "/#unit=octo%2Fwidgets%237");

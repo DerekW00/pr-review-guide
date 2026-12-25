@@ -111,7 +111,6 @@ describe("triage", () => {
   it("rates a source file with no patch text by the line counts of the file", () => {
     const result = run([unshown("src/a.ts", 5000)], []);
     expect(result.depth).toBe("Deep");
-    expect(result.timeBand).toEqual({ lowMinutes: 750, highMinutes: 1500 });
   });
 
   it.each([
@@ -136,14 +135,5 @@ describe("triage", () => {
         }
       }
     }
-  });
-
-  it("gives a time band that grows with size and has low at or below high", () => {
-    const small = run([file("src/a.ts", 60)], []).timeBand;
-    const large = run([file("src/a.ts", 900)], []).timeBand;
-    expect(small.lowMinutes).toBeLessThanOrEqual(small.highMinutes);
-    expect(large.lowMinutes).toBe(135);
-    expect(large.highMinutes).toBe(270);
-    expect(large.lowMinutes).toBeGreaterThan(small.lowMinutes);
   });
 });

@@ -81,9 +81,11 @@ The queue is one list. These rules decide the place of a unit, the first one fir
 
 In a stack, one pull request with a due ticket or a direct request is enough. Your marks and the minutes never change the order.
 
-`prg queue` prints one reason for each unit, for example `due tomorrow (W-9)`, `mona asks for your review`, `3 PRs wait for this` or `open for 6 days`. `conflict` after it means that the bottom pull request has a merge conflict. It does not move the unit. If GitHub does not answer the search for direct requests, the list says so, and a request to one of your teams counts too.
+Each unit shows one reason, for example `due tomorrow (W-9)`, `mona asks for your review`, `3 PRs wait for this` or `open for 6 days`. `conflict` after it means that the bottom pull request has a merge conflict. It does not move the unit. If GitHub does not answer the search for direct requests, the list says so, and a request to one of your teams counts too.
 
-The minutes in `prg queue` say how long it takes to read all of the unit. At first they are a guess from size: the depth, the changed lines outside tests and generated files, and the number of pull requests. The tool rounds them up to a step, and above 90 it says `more than 90 min`. They do not say how much time the unit deserves.
+On the page, the rows do not move by themselves. When you come back to the queue, each row keeps its place, units that are gone leave, and new units go to the end. If that is not the ranked order, the page says "The order changed." and "Show new order" sorts the list. "Refresh" always shows the ranked order.
+
+The minutes say how long it takes to read all of the unit. At first they are a guess from size: the depth, the changed lines outside tests and generated files, and the number of pull requests. The tool rounds them up to a step, and above 90 it says `more than 90 min`. They do not say how much time the unit deserves.
 
 When `prg` holds the reading time of 5 units of the same kind, from earlier days, the minutes also use your own time for the last 12 of them. Skim and Standard units are one kind, Deep and Critical units the other. A Deep or Critical unit never gets less than the guess from size. See "Reading time".
 
@@ -105,7 +107,7 @@ When `prg` holds the reading time of 5 units of the same kind, from earlier days
 - `readAt`: when your program read the tracker, with the time zone.
 - `prs`: at most 500 pull requests, by number. Each has a `label` of at most 40 characters, and `due`, `urgent` or both.
 - Without the file, no unit is due and the list says nothing about it.
-- The file is not used when it has an unknown key or another mistake, is larger than 256 KiB, or has a `readAt` that is older than 48 hours or in the future. Then `prg queue` prints a line above the list, for example `Ticket dates not used: the file is from 21 Dec`.
+- The file is not used when it has an unknown key or another mistake, is larger than 256 KiB, or has a `readAt` that is older than 48 hours or in the future. Then a line above the list says so, for example `Ticket dates not used: the file is from 21 Dec`.
 - The file names no repository. If `recordDirs` gives one folder to more than one repository, the dates are not used, and a line says so. Give each repository its own folder.
 
 ## Hiding a unit
@@ -168,11 +170,11 @@ The page shows a short section about the change, then the guide. The guide is op
 A guide has these parts:
 
 - A summary: what the whole change does and which part depends on which.
-- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section names one thing to find out, then says what the code does. One section is open at a time. After its last mark, the page stops at the end of the section, and a button opens the next one.
+- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section names one thing to find out, then says what the code does. One section is open at a time. Its end names the next section on a button, with or without marks, and says that you can stop there. After its last mark, the page goes to that end.
 - Up to 3 concepts: general engineering knowledge that this change is an example of. Each one stands at the end of a section and asks you a question first. "Show the answer" gives a few points to compare your answer with, then what the idea is, when it fails and where this change shows it. The explanation is general. It is not a fact about the repository.
 - Context, and one question about the whole change. The page asks it at the top, and again where you end the unit.
 
-When you come back, the page opens the section with the first hunk that has no mark, and one line says where you are.
+When you come back, the page opens the section where you left, or the next one that you did not read to the end. One line says so, and "Start from the top" goes to section 1. Without reading times, the page opens the section with the first hunk that has no mark. The page also names the sections with risky code that you did not read to the end. See "Reading time".
 
 You choose with `modelRoute` how a repository gets its guides:
 
@@ -375,11 +377,15 @@ Update `prg` on every machine that shares these files: an older `prg` cannot rea
 
 `prg` can keep how long each section of a guide was on the page. It keeps one small file for each unit, in the record folder of the repository, for example `octo__widgets__12.time.json`. Your account alone can read the file.
 
-- It holds the unit, its depth, its number of lines and pull requests, and for each section the path and hash of its first hunk, the seconds, whether its end was on the screen, and the day. It also holds the names of the concepts whose answer you opened, with the day.
+- It holds the unit, its depth, its number of lines and pull requests, and for each section the path and hash of its first hunk, the seconds, whether its end was on the screen, and the day.
 - It holds no code, no question, no answer and nothing that you typed. No model and no context command gets it.
 - It is about time on the page, not about attention.
-- To turn it off, write `{ "version": 1, "on": false }` to `reading-time.json` in the config folder. Then `prg` measures, reads and shows nothing of it. If `prg` cannot read that file, reading time is off.
-- You can delete the files by hand. `prg` does not write over or delete a file that it cannot read, or one from a later version. When it deletes all reading times, it names each file that stays.
+- The page measures while a guide is open in the order from the model, and while its window is in front. It sends the seconds to `prg` on this machine.
+- A section is read to the end when its end was on the screen and you were on it for at least 5 seconds, and for at least one second for each changed line outside tests and generated files.
+- Until you read a first section to the end, the top of each unit says where the times are kept, with "Turn off".
+- To turn it off, open "Reading time" at the end of the page of a unit and press "Turn off". Then `prg` measures, reads and shows nothing of it, for all units. "Turn on" is in the same place. The switch is `reading-time.json` in the config folder: `{ "version": 1, "on": false }`. If `prg` cannot read that file, reading time is off.
+- "Delete all reading times", in the same place, asks once more and then deletes the files of all units in all record folders. Your marks stay.
+- You can delete the files by hand. `prg` does not write over or delete a file that it cannot read, or one from a later version. After "Delete all reading times", the page names each file that stays.
 - If the record folder is a git repository, the files are in it. To leave them out, add the line `*.time.json*` to its `.gitignore`. The last `*` is for a draft that stays when `prg` stops in the middle of a write.
 
 ### Code text

@@ -7,6 +7,9 @@ import {
   type ModelView,
   type PartKey,
   type PartStatus,
+  type ReadingTimeRequest,
+  type ReadingView,
+  type TimeRequest,
   type UnitAction,
   type UnitView,
 } from "@prg/core";
@@ -99,7 +102,14 @@ export interface OpenCall<Frame> {
 export type OpenAsk = OpenCall<AskFrame>;
 export type OpenGuideCall = OpenCall<GuideFrame>;
 
+export interface SentTime {
+  readonly sections: TimeRequest["sections"];
+  readonly keepalive: boolean;
+}
+
 interface HarnessOptions {
+  readonly time?: (view: UnitView, sent: SentTime) => Promise<ReadingView | null>;
+  readonly readingTime?: (view: UnitView, request: ReadingTimeRequest) => Promise<UnitView>;
   readonly slow?: readonly (UnitAction["action"] | CardAction["action"])[];
   readonly now?: () => number;
   readonly stopStatus?: number;
@@ -140,7 +150,7 @@ export function media(initial: number) {
   };
 }
 
-export async function openApp(initial: UnitView, { slow = [], now = unhurriedClock(), stopStatus = 200, take = afterAction, wrapper, writers }: HarnessOptions = {}) {
+export async function openApp(initial: UnitView, { slow = [], now = unhurriedClock(), stopStatus = 200, take = afterAction, wrapper, writers, time, readingTime }: HarnessOptions = {}) {
   measureRegions();
   const server = { view: initial };
   const actions: UnitAction[] = [];
@@ -149,6 +159,8 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
   const asks: OpenAsk[] = [];
   const guides: OpenGuideCall[] = [];
   const stops: string[] = [];
+  const times: SentTime[] = [];
+  const readingChanges: ReadingTimeRequest[] = [];
 
   function answer(name: string, apply: () => UnitView): Promise<UnitView> {
     if (!slow.some((each) => each === name)) return Promise.resolve().then(apply);
@@ -177,6 +189,15 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
       return answer(action.action, () => (server.view = afterCard(server.view, action)));
     },
     recordPage: async () => "",
+    time: async (_id, sections, keepalive) => {
+      const sent = { sections, keepalive };
+      times.push(sent);
+      return time ? time(server.view, sent) : (server.view.reading ?? null);
+    },
+    readingTime: async (request) => {
+      readingChanges.push(request);
+      if (readingTime) server.view = await readingTime(server.view, request);
+    },
   };
 
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
@@ -223,6 +244,8 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
     asks,
     guides,
     stops,
+    times,
+    readingChanges,
     marks: () => actions.filter(({ action }) => action === "mark" || action === "mark_parts"),
     undone: () => actions.filter(({ action }) => action === "withdraw"),
     next: async (settle: (each: Waiting) => void = ({ accept }) => accept()) => {

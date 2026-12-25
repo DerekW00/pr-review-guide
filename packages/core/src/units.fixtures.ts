@@ -34,7 +34,7 @@ export const REUSED_A = pr(14, "a", "main");
 export const ON_REUSED_A = pr(15, "i", "a");
 
 function triage(depth: Depth): Triage {
-  return { depth, timeBand: { lowMinutes: 1, highMinutes: 2 }, hits: [], notChecked: [] };
+  return { depth, hits: [], notChecked: [] };
 }
 
 export const SKIM = triage("Skim");

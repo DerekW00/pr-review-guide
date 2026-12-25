@@ -338,6 +338,8 @@ describe("the unit page", () => {
       unit: async () => ({ ...unitView, model: { ...MODEL, writer: { ...WRITER, chosen: false } } }),
       act: vi.fn(),
       cardAct: vi.fn(),
+      time: vi.fn(),
+      readingTime: vi.fn(),
       recordPage: vi.fn(),
     };
     window.location.hash = `#unit=${encodeURIComponent(unitView.id)}`;

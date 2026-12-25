@@ -12,7 +12,6 @@ export const queueView: QueueView = {
     {
       id: "octo/widgets#7",
       depth: "Deep",
-      timeBand: { lowMinutes: 20, highMinutes: 40 },
       minutes: { shown: 15, units: 0 },
       createdAt: "2026-12-20T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 7 }, title: "Rotate session keys" }],
@@ -25,7 +24,6 @@ export const queueView: QueueView = {
     {
       id: "octo/widgets#9",
       depth: "Standard",
-      timeBand: { lowMinutes: 30, highMinutes: 50 },
       minutes: { shown: 30, units: 0 },
       createdAt: "2026-12-21T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 9 }, title: "Add retry to the sync job" }],
@@ -47,7 +45,6 @@ function rankedUnit(number: number, title: string, fields: Partial<QueueUnit>): 
   return {
     id: `octo/widgets#${number}`,
     depth: "Standard",
-    timeBand: { lowMinutes: 1, highMinutes: 3 },
     minutes: { shown: 30, units: 0 },
     createdAt: "2026-12-23T10:00:00Z",
     prs: [{ ref: { owner: "octo", repo: "widgets", number }, title }],
@@ -94,7 +91,6 @@ export const unitView: UnitView = {
   depth: "Deep",
   ruleDepth: "Deep",
   override: null,
-  timeBand: { lowMinutes: 20, highMinutes: 40 },
   minutes: { shown: 15, units: 0 },
   layers: [
     {
@@ -103,7 +99,6 @@ export const unitView: UnitView = {
       title: "Rotate session keys",
       commit: "0123456789abcdef0123456789abcdef01234567",
       depth: "Deep",
-      timeBand: { lowMinutes: 20, highMinutes: 40 },
       hits: [],
       logicLines: 2,
       sizeDecides: true,
@@ -158,7 +153,6 @@ const bottomLayer: LayerView = {
   title: "Rotate session keys",
   commit: "0123456789abcdef0123456789abcdef01234567",
   depth: "Critical",
-  timeBand: { lowMinutes: 20, highMinutes: 45 },
   hits: [
     { area: "auth", label: "Confirmed", path: "src/session.ts", line: 12, side: "new", ruleId: "a", reason: "session lifetime" },
     { area: "money", label: "Likely", path: "src/price.ts", line: 3, side: "old", ruleId: "b", reason: "price removed" },
@@ -195,7 +189,6 @@ const topLayer: LayerView = {
   title: "Use the new keys",
   commit: "fedcba9876543210fedcba9876543210fedcba98",
   depth: "Skim",
-  timeBand: { lowMinutes: 1, highMinutes: 3 },
   hits: [],
   logicLines: 4,
   sizeDecides: true,
@@ -215,7 +208,6 @@ export const stackView: UnitView = {
   depth: "Critical",
   ruleDepth: "Critical",
   override: null,
-  timeBand: { lowMinutes: 21, highMinutes: 48 },
   minutes: { shown: 30, units: 0 },
   layers: [bottomLayer, topLayer],
   openHunks: 3,
