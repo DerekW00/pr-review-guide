@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
-import { Effort, plainLine, type CommandState, type PrRef } from "@prg/core";
+import { Effort, githubPrUrl, linearReviewUrl, plainLine, type CommandState, type PrLinks, type PrRef } from "@prg/core";
 import { z } from "zod";
 import { isMissingFile, UserError } from "./errors.js";
 import { ModelRefusal } from "./model-failure.js";
@@ -31,6 +31,7 @@ const settingsShape = z.strictObject({
   ...teachingFields,
   modelRoute: z.record(repoName, z.enum(["off", "agent", ...LIVE_ROUTES])).default({}),
   contextCommand: z.record(repoName, contextEntry).default({}),
+  linearReview: z.array(repoName).default([]),
   model: z
     .strictObject({
       id: z
@@ -188,4 +189,12 @@ export function contextCommandFor({ contextCommand }: Settings, layers: readonly
     state: "set",
     program: { command: [expandHome(program), ...args], name: name ?? basename(program), timeoutMs },
   };
+}
+
+export function linksFor({ linearReview }: Settings, ref: PrRef, repository: string | null): PrLinks {
+  const listed = linearReview.some(
+    (name) => namesRepository(ref, name) || repository?.toLowerCase() === name.toLowerCase(),
+  );
+  const github = githubPrUrl(ref);
+  return listed ? { github, linear: linearReviewUrl(ref) } : { github };
 }

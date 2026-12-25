@@ -9,6 +9,8 @@ export const KEYS = [
   { key: "u", label: "Take back the last mark" },
   { key: "o", label: "Open or close the card" },
   { key: "a", label: "Ask about this hunk" },
+  { key: "g", label: "Open on GitHub" },
+  { key: "l", label: "Open the Linear review" },
   { key: "?", label: "Show keys" },
 ] as const;
 

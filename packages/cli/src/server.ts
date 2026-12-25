@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { timingSafeEqual } from "node:crypto";
 import { once } from "node:events";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import {
@@ -22,6 +22,7 @@ import { parseRef } from "./args.js";
 import { describeFailure, UserError } from "./errors.js";
 import { GhError } from "./gh.js";
 import { ModelFailure, ModelRefusal } from "./model-failure.js";
+import { newToken } from "./page-token.js";
 import type { StaticFiles } from "./static-files.js";
 import type { StudyDesk } from "./study-desk.js";
 import type { Workbench } from "./workbench.js";
@@ -363,8 +364,8 @@ export async function startServer(
   port = 0,
   model?: ModelDesk,
   writers?: WritersDesk,
+  token = newToken(),
 ): Promise<RunningServer> {
-  const token = randomBytes(32).toString("base64url");
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
     server.once("error", (error: NodeJS.ErrnoException) =>

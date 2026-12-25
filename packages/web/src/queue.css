@@ -265,6 +265,16 @@
   color: var(--ink-2);
 }
 
+.queue-wrap .pr-links {
+  display: inline-flex;
+  gap: var(--s-2);
+}
+
+.queue-wrap .pr-links a {
+  margin-block: -4px;
+  padding-block: 4px;
+}
+
 .queue-stack-note {
   display: inline-flex;
   align-items: center;

@@ -12,8 +12,14 @@ export interface PrSummary {
   readonly title: string;
 }
 
+export interface PrLinks {
+  readonly github: string;
+  readonly linear?: string;
+}
+
 export interface QueueUnit extends DayCandidate {
   readonly prs: readonly PrSummary[];
+  readonly links: PrLinks;
   readonly overridden: boolean;
 }
 
@@ -47,6 +53,7 @@ export interface StopView {
 
 export interface LayerView {
   readonly ref: PrRef;
+  readonly links: PrLinks;
   readonly title: string;
   readonly commit: string;
   readonly depth: Depth;

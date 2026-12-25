@@ -50,6 +50,8 @@ A unit is one pull request, or one stack of pull requests. With `queue`, `open`,
 | `queue` | Lists your open units, deepest first, and shows what fits your day. It counts the units that you hid. | `pnpm -s prg queue` |
 | `open [owner/repo#number]` | Starts the local page, at the queue or at one unit. | `pnpm -s prg open` |
 | `study` | Starts the local page at a study session. | `pnpm -s prg study` |
+| `serve` | Runs the page all the time, at an address that stays the same. See "Keeping the page on". | `pnpm -s prg serve` |
+| `url [owner/repo#number \| study]` | Prints the address of the page that `serve` runs. | `pnpm -s prg url` |
 | `today` | Prints one JSON line about what you did today. | `pnpm -s prg today` |
 | `tune [--limit 100] [--rules <file>]` | Shows how the rules spread your recent pull requests over the depths. | `pnpm -s prg tune --limit 100` |
 | `guide export <owner/repo#number>` | Prints the changes of one unit as JSON, for your coding agent. | `pnpm -s prg guide export 'better-auth/better-auth#13094' --fixtures fixtures --config-dir ../prg-try` |
@@ -58,6 +60,12 @@ A unit is one pull request, or one stack of pull requests. With `queue`, `open`,
 The two `guide` examples need `modelRoute` in `../prg-try/settings.json`. See "Settings".
 
 `today` reads only your local records. The other examples without `--fixtures` read your own GitHub account. `tune` has no sample data: we tested it with a replacement for `gh` only. We ran the other commands with sample data. We did not run `gh auth login`.
+
+## Keeping the page on
+
+`open` makes a new secret address at each start. `serve` keeps one, so a bookmark still works after a restart. Set `port` in the settings file first, then let your system start `prg serve` (a systemd user service, or a launchd agent on a Mac). `prg url` prints the full address.
+
+The secret is in `page-token` in the config folder, and only you can read that file. A person who has the address and can reach the port can use the page as you, so do not share it. To change it, stop `serve`, delete the file and start `serve` again. The page listens on this machine only.
 
 ## Hiding a unit
 
@@ -90,6 +98,8 @@ You can take a mark back with `u` or "Undo". The record is append-only: it keeps
 | `u` | Take back a mark |
 | `o` | Open or close the card |
 | `a` | Ask about this hunk (only with the route `cli` or `api`) |
+| `g` | Open the pull request of the current hunk on GitHub |
+| `l` | Open its Linear review (only for repositories in `linearReview`) |
 | `?` | Show the keys |
 
 The keys do nothing while you type in a text field. In a live question, Enter sends it and Shift+Enter starts a new line.
@@ -206,6 +216,7 @@ To allow live guides and questions for one repository, starting with your plan s
 
 - `preset` is `ship` (no teaching), `learn` (default) or `study` (more prompts).
 - Six cards are active from the start. `activeCards` adds others.
+- `linearReview` lists repositories as `"owner/repo"` names, and the page shows a link to the Linear review of their pull requests (the case of the name does not matter; the default is none).
 - `port` sets a fixed port for the local page. Use it when you reach the page through an SSH tunnel. Without it, the system picks a free port.
 - `contextCommand` names, for a repository, a program that adds sections to the page. See "Context command". The case of the name does not matter. If two entries name the same repository, none runs, also when they are equal. The tool refuses a settings file that has exactly the same key twice in `contextCommand`. If GitHub has renamed or moved the repository, or does not name it, the program does not run and the page says why. Update `prg` on every machine before you add this key: an older `prg` refuses a settings file that has it.
 - `modelRoute` has one value for each repository. The default is `off`.

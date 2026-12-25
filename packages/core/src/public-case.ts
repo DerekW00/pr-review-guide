@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { textLine } from "./card-file.js";
+import { githubPrUrl } from "./pr-links.js";
 import type { PrRef } from "./types.js";
 
 const relativePath = textLine.refine((path) => !path.startsWith("/") && !path.split("/").includes(".."), {
@@ -42,6 +43,6 @@ export function caseRef({ repo, pr }: Pick<PublicCase, "repo" | "pr">): PrRef {
   return { owner, repo: name, number: pr };
 }
 
-export function caseUrl({ repo, pr }: Pick<PublicCase, "repo" | "pr">): string {
-  return `https://github.com/${repo}/pull/${pr}`;
+export function caseUrl(publicCase: Pick<PublicCase, "repo" | "pr">): string {
+  return githubPrUrl(caseRef(publicCase));
 }

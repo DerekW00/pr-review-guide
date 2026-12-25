@@ -9,6 +9,7 @@ function item(number: number, fits: boolean, titles: readonly string[] = ["Add a
     timeBand: { lowMinutes: 29, highMinutes: 58 },
     createdAt: "2026-12-01T00:00:00Z",
     prs: titles.map((title, index) => ({ ref: { owner: "octo", repo: "widgets", number: number + index }, title })),
+    links: { github: `https://github.com/octo/widgets/pull/${number}` },
     fits,
     overridden: false,
   };

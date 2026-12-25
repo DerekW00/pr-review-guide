@@ -33,7 +33,9 @@ describe("QueueScreen", () => {
     expect(screen.getByText("3 units ended")).toBeDefined();
     expect(screen.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Rotate session keys", "#unit=octo%2Fwidgets%237"],
+      ["GitHub", "https://github.com/octo/widgets/pull/7"],
       ["Add retry to the sync job", "#unit=octo%2Fwidgets%239"],
+      ["GitHub", "https://github.com/octo/widgets/pull/9"],
     ]);
     const [first, second] = screen.getAllByRole("listitem");
     expect(first?.textContent).toContain("octo/widgets#7");

@@ -14,6 +14,7 @@ import { InlineError } from "./inline-error.js";
 import { LayerSection } from "./layer-section.js";
 import type { LiveApi } from "./live-stream.js";
 import { OverrideForm } from "./override-form.js";
+import { PrLinkList } from "./pr-link-list.js";
 import { NoRouteBox, whyNoGuide } from "./no-route-box.js";
 import { hunkId } from "./parts.js";
 import type { HunkSlots } from "./stop-section.js";
@@ -269,13 +270,20 @@ export function UnitStream({
               #{singleLayer.ref.number} · commit {singleLayer.commit.slice(0, 7)}
             </span>
           )}
+          {singleLayer && <PrLinkList number={singleLayer.ref.number} links={singleLayer.links} />}
         </div>
 
         {isStack && (
           <ul className="stack-prs" aria-label="Pull requests in this stack">
             {view.layers.map((layer) => (
               <li key={layer.ref.number} className="stack-pr-row mono">
-                #{layer.ref.number} · commit {layer.commit.slice(0, 7)}
+                #{layer.ref.number}
+                <span className="stack-commit">
+                  {" "}
+                  · <span className="stack-commit-word">commit </span>
+                  {layer.commit.slice(0, 7)}
+                </span>{" "}
+                <PrLinkList number={layer.ref.number} links={layer.links} />
               </li>
             ))}
           </ul>

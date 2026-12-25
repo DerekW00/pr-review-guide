@@ -1133,6 +1133,12 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     [onShowRecord],
   );
 
+  function openCurrent(site: "github" | "linear") {
+    const layer = view?.layers.find((each) => each.ref.number === activePlace?.hunk.part.pr) ?? view?.layers[0];
+    const url = layer?.links[site];
+    if (url !== undefined) window.open(url, "_blank", "noopener,noreferrer");
+  }
+
   useKeys(
     {
       j: jumpNext,
@@ -1148,6 +1154,8 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       u: undoLastMark,
       o: toggleCurrentCard,
       a: openAsk,
+      g: () => openCurrent("github"),
+      l: () => openCurrent("linear"),
     },
     view !== null && !drawerOpen,
     () => refuse(activeHunk === null ? "" : markPlace(activeHunk), KEYS_PAUSED),

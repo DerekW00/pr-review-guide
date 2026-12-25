@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { UserError } from "./errors.js";
 import {
   contextCommandFor,
+  linksFor,
   LiveRouteOff,
   modelRouteFor,
   modelRouteOff,
@@ -36,6 +37,7 @@ describe("readSettings", () => {
       recordDirs: {},
       modelRoute: {},
       contextCommand: {},
+      linearReview: [],
       model: {
         id: "claude-opus-5-6",
         askEffort: "low",
@@ -239,5 +241,31 @@ describe("model route", () => {
     expect(error.message).toBe(
       `live model calls are off for octo/widgets. To allow them, set "modelRoute": {"octo/widgets": "cli"} in ${join(configDir, "settings.json")} to start with your own Claude Code, or "api" to start with the Claude API. The page can then change the writer`,
     );
+  });
+});
+
+describe("linearReview", () => {
+  const github = "https://github.com/octo/widgets/pull/7";
+  const linear = "https://linear.review/octo/widgets/pull/7";
+
+  it("adds the Linear link for a listed repository in any letter case", async () => {
+    write('{"linearReview":["Octo/Widgets"]}');
+    const settings = await readSettings(configDir);
+    expect(linksFor(settings, ref, "octo/widgets")).toEqual({ github, linear });
+    expect(linksFor(settings, { ...ref, repo: "gears" }, "octo/gears")).toEqual({
+      github: "https://github.com/octo/gears/pull/7",
+    });
+  });
+
+  it("adds it when only the new name of a renamed repository is listed", async () => {
+    write('{"linearReview":["octo/gadgets"]}');
+    const settings = await readSettings(configDir);
+    expect(linksFor(settings, ref, "Octo/Gadgets")).toEqual({ github, linear });
+    expect(linksFor(settings, ref, null)).toEqual({ github });
+  });
+
+  it.each(['{"linearReview":["widgets"]}', '{"linearReview":"octo/widgets"}'])("refuses %s", async (source) => {
+    write(source);
+    await expect(readSettings(configDir)).rejects.toThrow(/is not valid: linearReview/);
   });
 });

@@ -7,7 +7,7 @@ import { describeFailure } from "./errors.js";
 import { fixturesRunner } from "./fixtures-runner.js";
 import { ghRunner, type Runner } from "./gh.js";
 import { exportGuide, importGuide } from "./guide-command.js";
-import { openServer } from "./open.js";
+import { openServer, servedUrl } from "./open.js";
 import { providerKits } from "./provider-kits.js";
 import { renderQueue } from "./queue.js";
 import { createStudyDesk } from "./study-desk.js";
@@ -56,6 +56,23 @@ async function execute(command: Command): Promise<Outcome> {
         ...(command.name === "open" ? { ref: command.ref } : { ref: null, screen: "study" }),
       });
       return { exitCode: 0, text: url, note: "Press Ctrl-C to stop." };
+    }
+    case "serve": {
+      const { fixtures, configDir } = command;
+      const options = { run: await runnerFor(fixtures), configDir, now: clockFrom(), kits: providerKits(configDir) };
+      const { server } = await openServer({
+        ...options,
+        workbench: createWorkbench(options),
+        study: createStudyDesk(options),
+        webDir,
+        ref: null,
+        keepToken: true,
+      });
+      return { exitCode: 0, text: `The page runs at ${server.origin}. Run "prg url" for its full address.` };
+    }
+    case "url": {
+      const { configDir, ref, screen } = command;
+      return { exitCode: 0, text: await servedUrl(configDir, ref, screen) };
     }
     case "guide": {
       const { fixtures, configDir } = command;
