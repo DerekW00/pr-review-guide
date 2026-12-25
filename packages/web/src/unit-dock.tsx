@@ -178,7 +178,7 @@ export function UnitDock({
             </button>
             {counts.unmarked > 0 && (
               <a href={unitHash(view.id)} className="btn btn-sm" onClick={onJumpNextOpen}>
-                Next with no mark
+                Next unmarked
               </a>
             )}
             {foldsMarks && !locked && (

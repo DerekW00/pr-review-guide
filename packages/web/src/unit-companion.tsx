@@ -201,7 +201,7 @@ export function UnitCompanion({
 
         {isDrawerMode && counts.unmarked > 0 && (
           <a href={unitHash(view.id)} className="btn btn-sm companion-next" onClick={onJumpNextOpen}>
-            Next with no mark <kbd aria-hidden="true">n</kbd>
+            Next unmarked <kbd aria-hidden="true">n</kbd>
           </a>
         )}
       </div>

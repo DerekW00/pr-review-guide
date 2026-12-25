@@ -24,7 +24,7 @@ const session = fixtureHunk("src/session.ts");
 const util = fixtureHunk("src/util.ts");
 const use = fixtureHunk("src/use.ts");
 const live: UnitView = { ...stackView, model: MODEL };
-const EXPLAIN = "I read and can explain this";
+const EXPLAIN = "I can explain this";
 
 afterEach(() => {
   vi.restoreAllMocks();

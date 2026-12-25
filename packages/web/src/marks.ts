@@ -12,23 +12,23 @@ export interface MarkOption {
 }
 
 export const MARKS: readonly MarkOption[] = [
-  { mark: "explained", status: "explained", label: "I read and can explain this", key: "1", sign: "✓" },
-  { mark: "gap", status: "gap", label: "I have a gap here", key: "2", sign: "!" },
+  { mark: "explained", status: "explained", label: "I can explain this", key: "1", sign: "✓" },
+  { mark: "gap", status: "gap", label: "I have a gap", key: "2", sign: "!" },
   { mark: "skip", status: "skipped", label: "skip", key: "3", sign: "–" },
   { mark: "not_applicable", status: "not_applicable", label: "not applicable", key: "4", sign: "·" },
 ];
 
 export const STATUS_WORDS: Readonly<Record<PartStatus, string>> = {
   open: "no mark",
-  explained: "I read and can explain this",
-  gap: "I have a gap here",
+  explained: "I can explain this",
+  gap: "I have a gap",
   skipped: "skip",
   not_applicable: "not applicable",
 };
 
 export const STATUS_ANNOUNCEMENT: Readonly<Record<PartStatus, string>> = {
   open: "no mark",
-  explained: "I read and can explain this",
+  explained: "I can explain this",
   gap: "gap",
   skipped: "skipped",
   not_applicable: "not applicable",

@@ -298,18 +298,18 @@ describe("folding marked hunks", () => {
     expect(screen.queryByLabelText("Diff of src/session.ts")).toBeNull();
     expect(hunk.textContent).toContain("src/session.ts");
     expect(hunk.textContent).toContain("lines 10–13");
-    expect(hunk.textContent).toContain("I read and can explain this");
+    expect(hunk.textContent).toContain("I can explain this");
 
     const actionsBefore = unitActions.length;
     await user.click(within(hunk).getByRole("button", { name: "Show code" }));
     expect(unitActions).toHaveLength(actionsBefore);
     expect(screen.getByLabelText("Diff of src/session.ts")).toBeDefined();
-    expect(screen.getByRole("button", { name: "I read and can explain this" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "I can explain this" }).getAttribute("aria-pressed")).toBe("true");
 
-    await user.click(screen.getByRole("button", { name: "I have a gap here" }));
+    await user.click(screen.getByRole("button", { name: "I have a gap" }));
     await idle();
     expect(screen.queryByLabelText("Diff of src/session.ts")).toBeNull();
-    expect(hunk.textContent).toContain("I have a gap here");
+    expect(hunk.textContent).toContain("I have a gap");
   });
 
   it("keeps an open area question and card visible under a folded hunk", async () => {

@@ -268,8 +268,8 @@ describe("the last mark", () => {
 
   it("names the file and the number after a file mark and goes back to the first of its hunks", async () => {
     const { user } = await open(twoInFile);
-    await user.click(button("Mark the whole file (2 with no mark)"));
-    await user.click(within(screen.getByRole("group", { name: "src/session.ts, whole file" })).getByRole("button", { name: "I have a gap here" }));
+    await user.click(button("Mark whole file"));
+    await user.click(within(screen.getByRole("group", { name: "src/session.ts, whole file" })).getByRole("button", { name: "I have a gap" }));
     await idle();
     expect(screen.getByText("Marked 2 hunks in session.ts")).toBeDefined();
     await user.click(button("Go back"));
@@ -360,7 +360,7 @@ describe("the drawer", () => {
   it("is not needed for the counts and the way to the next hunk with no mark", async () => {
     const { user } = await open(marked(stackView, [useHunk.part], "gap"), { width: DRAWER });
     expect(within(companion()).getByText(/2 with no mark, 1 gap/)).toBeDefined();
-    await user.click(within(companion()).getByRole("link", { name: "Next with no mark" }));
+    await user.click(within(companion()).getByRole("link", { name: "Next unmarked" }));
     expect(isCurrent(utilHunk)).toBe(true);
   });
 });

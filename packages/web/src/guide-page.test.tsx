@@ -246,7 +246,7 @@ describe("the outline and the panel of an open guide", () => {
     if (!opened) throw new Error("the marks are closed");
     expect(opened.id).toBe(toggle.getAttribute("aria-controls"));
     expect(opened.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    await app.user.click(within(opened).getByRole("button", { name: /I have a gap here/ }));
+    await app.user.click(within(opened).getByRole("button", { name: /I have a gap/ }));
     expect(app.marks()).toEqual([{ action: "mark", part: use.part, mark: "gap" }]);
     await idle();
     expect(marks()).not.toBeNull();

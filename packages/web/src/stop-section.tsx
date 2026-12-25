@@ -175,7 +175,7 @@ function FileMarks({
         aria-controls={panelId}
         onClick={() => setOpen((prev) => !prev)}
       >
-        Mark the whole file ({unmarked.length} with no mark)
+        Mark whole file
       </button>
       <div id={panelId} className="file-mark-panel" hidden={!open}>
         {open && (

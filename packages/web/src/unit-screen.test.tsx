@@ -11,8 +11,8 @@ import { stackView, thread, unitView } from "./views.fixtures.js";
 
 const ID = "octo/widgets#7";
 const MARKS = [
-  ["I read and can explain this", "explained"],
-  ["I have a gap here", "gap"],
+  ["I can explain this", "explained"],
+  ["I have a gap", "gap"],
   ["skip", "skip"],
   ["not applicable", "not_applicable"],
 ] as const;
@@ -229,12 +229,12 @@ describe("UnitScreen", () => {
     const { user } = await open(unitView, async (action) =>
       action.action === "mark" ? markIn("src/session.ts", unitView) : unitView,
     );
-    expect(button("I have a gap here").getAttribute("aria-pressed")).toBe("false");
-    await user.click(button("I have a gap here"));
-    expect(screen.getByRole("group", { name: "src/session.ts, line 1, I have a gap here" })).toBeDefined();
+    expect(button("I have a gap").getAttribute("aria-pressed")).toBe("false");
+    await user.click(button("I have a gap"));
+    expect(screen.getByRole("group", { name: "src/session.ts, line 1, I have a gap" })).toBeDefined();
     expect(screen.getByText("Not explained yet: 0")).toBeDefined();
     await user.click(button("Show code"));
-    expect(button("I have a gap here").getAttribute("aria-pressed")).toBe("true");
+    expect(button("I have a gap").getAttribute("aria-pressed")).toBe("true");
     expect(button("skip").getAttribute("aria-pressed")).toBe("false");
   });
 
@@ -431,9 +431,9 @@ describe("the hunks of one file", () => {
       "src/session.ts",
       "src/other.ts",
     ]);
-    const toggles = screen.getAllByRole("button", { name: /^Mark the whole file/ });
+    const toggles = screen.getAllByRole("button", { name: /^Mark whole file/ });
     expect(toggles).toHaveLength(1);
-    expect(toggles[0]?.textContent).toBe("Mark the whole file (2 with no mark)");
+    expect(toggles[0]?.textContent).toBe("Mark whole file");
     expect(toggles[0]?.getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByRole("group", { name: "src/session.ts, whole file" })).toBeNull();
   });
@@ -441,7 +441,7 @@ describe("the hunks of one file", () => {
   it.each(MARKS)("take %s together, without the hunks that have a mark", async (name, mark) => {
     const hunks = [hunkAt(0, "open"), hunkAt(1, "gap"), hunkAt(2, "skipped"), hunkAt(3, "explained"), hunkAt(4, "open")];
     const { actions, user } = await open(withStops(hunks));
-    await user.click(screen.getByRole("button", { name: "Mark the whole file (2 with no mark)" }));
+    await user.click(screen.getByRole("button", { name: "Mark whole file" }));
     const note = screen.getByText("Marks 2 hunks with no mark yet. 3 hunks with a mark: not included.");
     const group = screen.getByRole("group", { name: "src/session.ts, whole file" });
     expect(note.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
@@ -451,14 +451,14 @@ describe("the hunks of one file", () => {
 
   it("have no whole-file mark left to give when each has one", async () => {
     const { user } = await open(withStops([hunkAt(0, "gap"), hunkAt(1, "explained")]));
-    await user.click(screen.getByRole("button", { name: "Mark the whole file (0 with no mark)" }));
+    await user.click(screen.getByRole("button", { name: "Mark whole file" }));
     expect(screen.getByText("Every hunk here has a mark.")).toBeDefined();
     for (const each of fileRow().getAllByRole<HTMLButtonElement>("button")) expect(each.disabled).toBe(true);
   });
 
   it("say how many hunks of the file are at another stop", async () => {
     const { actions, user } = await open(withStops([hunkAt(0, "open"), hunkAt(1, "open")], [hunkAt(2, "open")]));
-    await user.click(screen.getByRole("button", { name: "Mark the whole file (2 with no mark)" }));
+    await user.click(screen.getByRole("button", { name: "Mark whole file" }));
     expect(
       screen.getByText("Marks 2 hunks with no mark yet. 1 hunk of this file at another stop: not included."),
     ).toBeDefined();
@@ -470,7 +470,7 @@ describe("the hunks of one file", () => {
 });
 
 describe("progress", () => {
-  const link = () => screen.getByRole("link", { name: "Next with no mark" });
+  const link = () => screen.getByRole("link", { name: "Next unmarked" });
   const focused = (path: string) => document.activeElement?.contains(screen.getByLabelText(`Diff of ${path}`));
 
   it("counts the open hunks in three parts and goes from one to the next, opening closed stops", async () => {
@@ -505,7 +505,7 @@ describe("progress", () => {
     const hunks = stop!.hunks.map((hunk) => ({ ...hunk, status: "explained" as const }));
     await open({ ...unitView, openHunks: 0, layers: [{ ...layer!, stops: [{ ...stop!, hunks }] }] });
     expect(screen.getByText("0 with no mark")).toBeDefined();
-    expect(screen.queryByRole("link", { name: "Next with no mark" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Next unmarked" })).toBeNull();
   });
 });
 

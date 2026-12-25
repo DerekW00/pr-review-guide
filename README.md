@@ -83,8 +83,8 @@ Fixed rules give each unit a depth: Skim, Standard, Deep or Critical. The rules 
 
 The page shows the changed parts (hunks) in a reading order. The marks always go to the current hunk, which has a coloured edge. Give each hunk one of four marks:
 
-- **I read and can explain this**: you can say what it does and why.
-- **I have a gap here**: you read it, and something is still not clear.
+- **I can explain this**: you can say what it does and why.
+- **I have a gap**: you read it, and something is still not clear.
 - **skip**: you did not read it. The record says so.
 - **not applicable**: it needs no reading, for example generated code.
 

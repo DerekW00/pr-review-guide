@@ -154,7 +154,7 @@ describe("read, mark, advance and off-screen rules", () => {
     await user.keyboard("1");
     await idle();
     expect(screen.getByText("1 gap, 1 skipped")).toBeDefined();
-    expect(screen.queryByRole("link", { name: "Next with no mark" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Next unmarked" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("form", { name: "End this unit" }));
   });
 
@@ -207,7 +207,7 @@ describe("read, mark, advance and off-screen rules", () => {
     expect(document.activeElement).toBe(sessionEl);
     expect(screen.getByLabelText("Diff of src/session.ts")).toBeDefined();
 
-    await user.click(screen.getByRole("button", { name: "I have a gap here" }));
+    await user.click(screen.getByRole("button", { name: "I have a gap" }));
     await idle();
     expect(unitActions.filter((a) => a.action === "mark").at(-1)).toEqual({
       action: "mark",
@@ -326,7 +326,7 @@ describe("three columns, rail, companion and wide opened card", () => {
     expect(right?.textContent).toContain("Sources");
 
     const companion = within(screen.getByRole("complementary", { name: "Current hunk companion" }));
-    expect(companion.getByRole("button", { name: "I read and can explain this" })).toBeDefined();
+    expect(companion.getByRole("button", { name: "I can explain this" })).toBeDefined();
     expect(companion.getByText("Card open below the hunk.")).toBeDefined();
   });
 
@@ -337,7 +337,7 @@ describe("three columns, rail, companion and wide opened card", () => {
     const panel = screen.getByRole("region", { name: compareCard.title });
     expect(codePane?.contains(panel)).toBe(true);
     expect(companionEl.contains(panel)).toBe(false);
-    expect(within(companionEl).getByRole("button", { name: "I read and can explain this" })).toBeDefined();
+    expect(within(companionEl).getByRole("button", { name: "I can explain this" })).toBeDefined();
     expect(within(companionEl).getByText("Card below the hunk.")).toBeDefined();
     expect(panel.textContent).not.toContain(compareCard.glance);
 
@@ -432,8 +432,8 @@ describe("responsive widths: 1024 px drawer and 390 px bottom dock", () => {
     const dock = screen.getByRole("region", { name: "Current hunk actions" });
     expect(within(dock).getByText(/3 with no mark/)).toBeDefined();
     expect(within(dock).getByText("session.ts · L12")).toBeDefined();
-    expect(within(dock).getByRole("button", { name: "I read and can explain this" })).toBeDefined();
-    expect(screen.getAllByRole("button", { name: "I read and can explain this" })).toHaveLength(1);
+    expect(within(dock).getByRole("button", { name: "I can explain this" })).toBeDefined();
+    expect(screen.getAllByRole("button", { name: "I can explain this" })).toHaveLength(1);
     expect(dock.querySelector(".dock-after-marks")).toBeNull();
 
     const wrapSwitch = screen.getByRole("switch", { name: "Wrap lines" });
@@ -457,12 +457,12 @@ describe("remaining must.md behaviours", () => {
     expect(screen.getByText(`Ended as: ${END_STATE_LABELS.open_gaps}`)).toBeDefined();
     expect(screen.getByRole("link", { name: "Back to queue" }).getAttribute("href")).toBe("#");
     expect(screen.queryByRole("form", { name: "End this unit" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "I read and can explain this" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "I can explain this" })).toBeNull();
 
     const changeBtn = screen.getByRole("button", { name: "Change this record" });
     await user.click(changeBtn);
     expect(screen.getByRole("form", { name: "End this unit" })).toBeDefined();
-    expect(screen.getByRole("button", { name: "I read and can explain this" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "I can explain this" })).toBeDefined();
   });
 
   it("names a stopped server on failed load and retries with Try again", async () => {
@@ -560,9 +560,9 @@ describe("remaining must.md behaviours", () => {
     });
     const [restBtn] = screen.getAllByRole("button", { name: "Not placed by a rule (1 hunk, 1 with no mark)" });
     await user.click(restBtn!);
-    expect(screen.getByRole("button", { name: "I read and can explain this" }).getAttribute("aria-disabled")).toBeNull();
+    expect(screen.getByRole("button", { name: "I can explain this" }).getAttribute("aria-disabled")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "I have a gap here" }));
+    await user.click(screen.getByRole("button", { name: "I have a gap" }));
     await idle();
     expect(screen.getByText("2 with no mark, 1 gap")).toBeDefined();
 

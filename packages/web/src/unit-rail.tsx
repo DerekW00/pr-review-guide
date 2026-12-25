@@ -300,7 +300,7 @@ export function UnitRail({
       </div>
       {!isDrawerMode && counts.unmarked > 0 && (
         <a href={unitHash(view.id)} className="btn btn-sm rail-next-open" onClick={onJumpNextOpen}>
-          Next with no mark <kbd aria-hidden="true">n</kbd>
+          Next unmarked <kbd aria-hidden="true">n</kbd>
         </a>
       )}
     </div>

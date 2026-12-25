@@ -293,9 +293,9 @@ describe("guide on the unit page", () => {
     const { actions, user } = await open(guided);
     await user.click(radio("Order from the model"));
     await waitFor(() => expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g1" }));
-    await user.click(screen.getByRole("link", { name: "Next with no mark" }));
+    await user.click(screen.getByRole("link", { name: "Next unmarked" }));
     expect(document.activeElement?.contains(screen.getByLabelText("Diff of src/util.ts"))).toBe(true);
-    await user.click(screen.getByRole("link", { name: "Next with no mark" }));
+    await user.click(screen.getByRole("link", { name: "Next unmarked" }));
     expect(document.activeElement?.contains(screen.getByLabelText("Diff of src/session.ts"))).toBe(true);
     await waitFor(() => expect(actions.at(-1)).toEqual({ action: "guide_shown", stopId: "g2" }));
   });
@@ -353,12 +353,12 @@ describe("guide on the unit page", () => {
     const groups = () => screen.getAllByRole("group", { name: /^src\/session\.ts, line 12,/ });
     expect(groups()).toHaveLength(2);
     await user.click(groups()[1]!);
-    await user.click(screen.getByRole("button", { name: "I have a gap here" }));
+    await user.click(screen.getByRole("button", { name: "I have a gap" }));
     expect(actions.at(-1)).toEqual({ action: "mark", part: second.part, mark: "gap" });
     await idle();
     expect(groups().map((each) => each.getAttribute("aria-label"))).toEqual([
       "src/session.ts, line 12, no mark",
-      "src/session.ts, line 12, I have a gap here",
+      "src/session.ts, line 12, I have a gap",
     ]);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
