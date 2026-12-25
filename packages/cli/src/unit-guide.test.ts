@@ -143,6 +143,15 @@ describe("guide in the unit view", () => {
     expect(opened(view.guide).stops).toHaveLength(2);
   });
 
+  it("opens a stored guide with texts longer than a model may write now", async () => {
+    await bringIn();
+    const path = join(configDir, "guides", STORED);
+    const summary = "s".repeat(600);
+    writeFileSync(path, JSON.stringify({ ...(JSON.parse(readFileSync(path, "utf8")) as object), summary }));
+
+    expect(opened((await workbench().unit(TOP)).guide).summary).toBe(summary);
+  });
+
   it("is open on a Deep unit before any mark and moves nothing", async () => {
     const plain = await workbench().unit(TOP);
     const queued = await workbench().queue();

@@ -4,13 +4,38 @@ import { DEPTHS } from "./types.js";
 import { ACCESSES, PROVIDERS } from "./writer.js";
 
 export const GUIDE_LIMITS = {
+  title: 50,
+  reason: 150,
+  look: 140,
+  summary: 280,
+  stops: 30,
+  context: 3,
+  contextText: 170,
+  hereText: 170,
+  closingQuestion: 130,
+  raiseReason: 120,
+  concepts: 3,
+  conceptName: 50,
+  explains: 380,
+  conceptQuestion: 130,
+  fewestPoints: 2,
+  points: 3,
+  point: 110,
+} as const;
+
+export type GuideLimits = Readonly<Record<keyof typeof GUIDE_LIMITS, number>>;
+
+export const GUIDE_OUTER_LIMITS: GuideLimits = {
   title: 80,
-  text: 300,
   reason: 500,
   look: 240,
   summary: 600,
   stops: 30,
   context: 6,
+  contextText: 300,
+  hereText: 300,
+  closingQuestion: 300,
+  raiseReason: 300,
   concepts: 3,
   conceptName: 60,
   explains: 700,
@@ -18,7 +43,7 @@ export const GUIDE_LIMITS = {
   fewestPoints: 2,
   points: 4,
   point: 160,
-} as const;
+};
 
 const text = z.string().regex(/\S/);
 const positive = z.int().positive();

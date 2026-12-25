@@ -50,12 +50,12 @@ describe("the route cli", () => {
   });
 
   it("gives a guide that fails the check one more try, with the problems", async () => {
-    cli.answer(cliObject(wireOf({ ...written, summary: "s".repeat(601) })), cliObject(wireOf(written)));
+    cli.answer(cliObject(wireOf({ ...written, summary: "s".repeat(281) })), cliObject(wireOf(written)));
     const { frames } = await world.guide();
     expect(frames.at(-1)).toMatchObject({ type: "done", usage: { input: 240, output: 100 }, today: { tokens: 0 } });
     const again = cli.calls()[1]?.input ?? "";
     expect(again).toContain("<earlier_answer>");
-    expect(again).toContain("- summary: longer than 600 characters");
+    expect(again).toContain("- summary: longer than 280 characters");
   });
 
   it("answers a question and a follow-up", async () => {
