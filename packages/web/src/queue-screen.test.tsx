@@ -2,13 +2,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { moveUnit, type HideRequest, type QueueView } from "@prg/core";
+import { moveUnit, type HideRequest, type QueueUnit, type QueueView } from "@prg/core";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Api } from "./api.js";
 import { App } from "./app.js";
 import { areaQuestion, withCards } from "./cards.fixtures.js";
 import { QueueScreen } from "./queue-screen.js";
-import { queueView, unitView } from "./views.fixtures.js";
+import { queueView, rankedView, unitView } from "./views.fixtures.js";
 
 const api: Api = {
   queue: async () => queueView,
@@ -25,10 +25,10 @@ beforeEach(() => {
 });
 
 describe("QueueScreen", () => {
-  it("shows the ended count, and each unit with its link, title, depth and band", () => {
+  it("shows the ended count, and each unit with its link, title, depth and minutes", () => {
     render(<QueueScreen view={{ ...queueView, closedUnits: 3 }} />);
     expect(screen.getByRole("heading", { name: "Queue" })).toBeDefined();
-    expect(screen.getByText("3 units ended")).toBeDefined();
+    expect(screen.getByText("3 ended")).toBeDefined();
     expect(screen.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Rotate session keys", "#unit=octo%2Fwidgets%237"],
       ["GitHub", "https://github.com/octo/widgets/pull/7"],
@@ -38,7 +38,7 @@ describe("QueueScreen", () => {
     const [first, second] = screen.getAllByRole("listitem");
     expect(first?.textContent).toContain("octo/widgets#7");
     expect(first?.textContent).toContain("Deep");
-    expect(first?.textContent).toContain("20 to 40 min");
+    expect(first?.textContent).toContain("about 15 min");
     expect(second?.textContent).toContain("octo/widgets#9");
   });
 
@@ -59,25 +59,63 @@ describe("QueueScreen", () => {
     expect(screen.getAllByText("a\\u2066b")).toHaveLength(2);
   });
 
-  it("shows the titles of every PR in a stack", () => {
-    const stackItem = {
-      ...queueView.items[0]!,
-      prs: [
-        { ref: { owner: "octo", repo: "widgets", number: 7 }, title: "Rotate session keys" },
-        { ref: { owner: "octo", repo: "widgets", number: 8 }, title: "Use the new keys" },
-        { ref: { owner: "octo", repo: "widgets", number: 10 }, title: "Clean up old key path" },
-      ],
-    };
-    render(<QueueScreen view={{ ...queueView, items: [stackItem] }} />);
-    const [row] = screen.getAllByRole("listitem");
-    expect(row?.textContent).toContain("Rotate session keys");
-    expect(row?.textContent).toContain("#8 Use the new keys");
-    expect(row?.textContent).toContain("#10 Clean up old key path");
-    expect(row?.textContent).toContain("stack of 3");
+  it("shows the place, the bottom title only, one reason and the minutes in each row", () => {
+    render(<QueueScreen view={rankedView} />);
+    const rows = screen.getAllByRole("listitem");
+    const parts = [".queue-place", ".queue-item-title", ".queue-reason", ".queue-time"];
+    expect(rows.map((row) => parts.map((part) => row.querySelector(part)?.textContent))).toEqual([
+      ["1", "Fix the date in the export file name", "due tomorrow (W-9)", "about 10 min"],
+      ["2", "Rotate the sign-in keys", "1 PR waits for this", "more than 90 min"],
+      ["3", "Change the upload table", "open for 7 days · conflict", "about 60 min"],
+    ]);
+    expect(rows[1]?.textContent).not.toMatch(/Use the new keys|stack of/);
+  });
+
+  it("names the size of a stack beside the depth when the reason does not", () => {
+    const [due, stack] = rankedView.items;
+    if (!due || !stack) throw new Error("two units are expected");
+    render(<QueueScreen view={{ ...rankedView, items: [{ ...stack, reason: due.reason }] }} />);
+    expect(screen.getByRole("listitem").querySelector(".queue-item-meta")?.textContent).toContain("stack of 2");
+  });
+
+  it("shows controls in a ticket label as text", () => {
+    const [due] = rankedView.items;
+    if (!due) throw new Error("a unit is expected");
+    const reason = { kind: "due", label: "W\u2066\u0007", due: null, inDays: 0 } as const;
+    render(<QueueScreen view={{ ...rankedView, items: [{ ...due, reason }] }} />);
+    expect(screen.getByText("urgent (W\\u2066\uFFFD)")).toBeDefined();
+  });
+
+  it("says above the list where the times come from", () => {
+    const { rerender } = render(<QueueScreen view={rankedView} />);
+    const guess = screen.getByText("Times are rough: a guess from size.");
+    const list = screen.getByRole("list", { name: "Open units" });
+    expect(guess.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+
+    const items = rankedView.items.map((item, index) =>
+      index === 0 ? { ...item, minutes: { shown: 5, units: 5 } as const } : item,
+    );
+    rerender(<QueueScreen view={{ ...rankedView, items }} />);
+    expect(screen.getByText("Times are rough: from size and your own reading.")).toBeDefined();
+    expect(screen.queryByText("Times are rough: a guess from size.")).toBeNull();
+
+    rerender(<QueueScreen view={{ ...rankedView, items: [] }} />);
+    expect(screen.queryByText(/Times are rough/)).toBeNull();
+  });
+
+  it("says above the list when direct requests or ticket dates were not used", () => {
+    const old = "Ticket dates not used: the file is from 21 Dec";
+    const { rerender } = render(<QueueScreen view={{ ...rankedView, askedUnread: true, ticketNotices: [old] }} />);
+    const list = screen.getByRole("list", { name: "Open units" });
+    for (const text of ["Direct review requests not read", old]) {
+      expect(screen.getByText(text).compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    }
+    rerender(<QueueScreen view={rankedView} />);
+    expect(screen.queryByText(/not read|not used/)).toBeNull();
   });
 
   it("shows every open unit in one list, in the given order, and never says what fits the day", () => {
-    const long = { ...queueView.items[1]!, id: "octo/widgets#11", timeBand: { lowMinutes: 200, highMinutes: 450 } };
+    const long = { ...queueView.items[1]!, id: "octo/widgets#11", minutes: { shown: "over_90", units: 0 } as const };
     const { container } = render(<QueueScreen view={{ ...queueView, items: [long, ...queueView.items] }} />);
     const list = screen.getByRole("list", { name: "Open units" });
     const shown = [...list.querySelectorAll(".queue-item-id")].map((each) => each.textContent);
@@ -273,6 +311,136 @@ describe("hiding a unit", () => {
   });
 });
 
+describe("the order of the rows", () => {
+  const [due, stack, old] = rankedView.items;
+  if (!due || !stack || !old) throw new Error("three units are expected");
+  const fresh: QueueUnit = { ...stack, id: "octo/widgets#70", waiting: 5 };
+  const moved: QueueView = { ...rankedView, items: [due, fresh, { ...old, depth: "Critical", waiting: 3 }, stack] };
+
+  function servedApi(...views: readonly QueueView[]) {
+    const calls = { queue: 0 };
+    const served: Api = {
+      ...api,
+      queue: async () => {
+        calls.queue += 1;
+        return views[Math.min(calls.queue, views.length) - 1] ?? rankedView;
+      },
+    };
+    return { served, calls };
+  }
+
+  const shownIds = () =>
+    [...screen.getByRole("list", { name: "Open units" }).querySelectorAll(".queue-item-id")].map((each) => each.textContent);
+
+  async function comeBack() {
+    await screen.findByRole("list", { name: "Open units" });
+    window.location.hash = "#unit=octo%2Fwidgets%237";
+    await screen.findByRole("heading", { level: 1, name: "Rotate session keys" });
+    window.location.hash = "";
+    await screen.findByRole("list", { name: "Open units" });
+  }
+
+  it("keeps each row in place on a return, puts a new unit last, and sorts on the button without a new load", async () => {
+    const { served, calls } = servedApi(rankedView, moved);
+    const user = userEvent.setup();
+    render(<App api={served} />);
+    await comeBack();
+    const show = await screen.findByRole("button", { name: "Show new order" });
+    expect(shownIds()).toEqual([due.id, stack.id, old.id, fresh.id]);
+    expect(screen.getByText("The order changed.", { selector: ".queue-order" })).toBeDefined();
+
+    await user.click(show);
+    expect(shownIds()).toEqual([due.id, fresh.id, old.id, stack.id]);
+    expect(screen.queryByRole("button", { name: "Show new order" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("list", { name: "Open units" }));
+    expect(calls.queue).toBe(2);
+  });
+
+  it("says nothing about the order when a return changes only what a row says", async () => {
+    const said: QueueView = { ...rankedView, closedUnits: 4, items: [due, { ...stack, conflict: true }, old] };
+    render(<App api={servedApi(rankedView, said).served} />);
+    await comeBack();
+    expect(await screen.findByText("4 ended")).toBeDefined();
+    expect(screen.getByText("1 PR waits for this · conflict")).toBeDefined();
+    expect(screen.queryByText("The order changed.")).toBeNull();
+  });
+
+  it("shows the ranked order on Refresh", async () => {
+    const user = userEvent.setup();
+    render(<App api={servedApi(rankedView, moved).served} />);
+    await user.click(await screen.findByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(shownIds()).toEqual([due.id, fresh.id, old.id, stack.id]));
+    expect(screen.queryByText("The order changed.")).toBeNull();
+  });
+
+  it("shows the ranked order when Hide starts a load over a running Refresh", async () => {
+    const waiting: ((view: QueueView) => void)[] = [];
+    let loads = 0;
+    const slow: Api = {
+      ...api,
+      queue: () => (loads++ === 0 ? Promise.resolve(rankedView) : new Promise((resolve) => waiting.push(resolve))),
+    };
+    const user = userEvent.setup();
+    render(<App api={slow} />);
+    await user.click(await screen.findByRole("button", { name: "Refresh" }));
+    await user.click(screen.getByRole("button", { name: `Hide ${due.id}` }));
+    await waitFor(() => expect(waiting).toHaveLength(2));
+    waiting[1]?.(moveUnit(moved, due.id, true));
+    await waitFor(() => expect(shownIds()).toEqual([fresh.id, old.id, stack.id]));
+  });
+
+  it("does not sort when a row is hidden", async () => {
+    const user = userEvent.setup();
+    render(<App api={servedApi(rankedView, moved).served} />);
+    await comeBack();
+    await screen.findByRole("button", { name: "Show new order" });
+    await user.click(screen.getByRole("button", { name: `Hide ${due.id}` }));
+    await screen.findByRole("button", { name: "Undo" });
+    expect(shownIds()).toEqual([stack.id, old.id, fresh.id]);
+    expect(screen.getByRole("button", { name: "Show new order" })).toBeDefined();
+  });
+
+  it("keeps the focus on its row when rows move, and on the next row when its own row leaves", () => {
+    const { rerender } = render(<QueueScreen view={rankedView} onHide={() => {}} />);
+    const link = screen.getByRole("link", { name: "Rotate the sign-in keys" });
+    link.focus();
+    rerender(<QueueScreen view={{ ...rankedView, items: [old, stack, due] }} onHide={() => {}} />);
+    expect(document.activeElement).toBe(link);
+
+    rerender(<QueueScreen view={{ ...rankedView, items: [old, due] }} onHide={() => {}} />);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Fix the date in the export file name" }));
+    rerender(<QueueScreen view={{ ...rankedView, items: [old] }} onHide={() => {}} />);
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: "Change the upload table" }));
+    rerender(<QueueScreen view={{ ...rankedView, items: [] }} onHide={() => {}} />);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Queue" }));
+  });
+
+  it("does not take a focus that is not in the list", () => {
+    const { rerender } = render(<QueueScreen view={rankedView} />);
+    rerender(<QueueScreen view={{ ...rankedView, items: [old] }} />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("gives the focus back to the row after Undo, and to the next hidden row after Show again", async () => {
+    const user = userEvent.setup();
+    render(<App api={servedApi(rankedView).served} />);
+    const hide = (unit: QueueUnit) => screen.getByRole("button", { name: `Hide ${unit.id}` });
+    await screen.findByRole("list", { name: "Open units" });
+    await user.click(hide(stack));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(document.activeElement).toBe(hide(stack)));
+
+    await user.click(hide(due));
+    await screen.findByText("Hidden by you · 1 unit");
+    await user.click(hide(old));
+    await user.click(await screen.findByText("Hidden by you · 2 units"));
+    await user.click(screen.getByRole("button", { name: `Show ${due.id} again` }));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: `Show ${old.id} again` })),
+    );
+  });
+});
+
 describe("App", () => {
   it("says how to start the page when there is no token", () => {
     render(<App api={null} />);
@@ -342,7 +510,7 @@ describe("App", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     finishRefresh({ ...queueView, closedUnits: 2 });
-    expect(await screen.findByText("2 units ended")).toBeDefined();
+    expect(await screen.findByText("2 ended")).toBeDefined();
   });
 
   it("shows the queue, updates document.title, and follows a change of the address", async () => {

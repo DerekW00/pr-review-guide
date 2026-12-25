@@ -1,4 +1,4 @@
-import { moveUnit, showBidi, type QueueUnit, type QueueView } from "@prg/core";
+import { keepOrder, moveUnit, rankUnits, showBidi, type QueueUnit, type QueueView } from "@prg/core";
 import {
   createContext,
   useCallback,
@@ -104,6 +104,10 @@ interface QueueState {
   readonly lastHidden: QueueUnit | null;
 }
 
+function isRanked(items: readonly QueueUnit[]): boolean {
+  return rankUnits(items).every(({ id }, index) => id === items[index]?.id);
+}
+
 function QueueLoading({
   error,
   loading,
@@ -186,6 +190,7 @@ export function App({
   const queueSeq = useRef(0);
   const queueLoads = useRef(0);
   const queueLoaded = useRef(0);
+  const rankNext = useRef(false);
   const studySeq = useRef(0);
   const mountedRef = useRef(true);
   const [studyLabel, setStudyLabel] = useState<string | null>(null);
@@ -205,15 +210,24 @@ export function App({
     async (explicit = false) => {
       if (!api) return;
       const seq = ++queueSeq.current;
+      if (explicit) rankNext.current = true;
       queueLoads.current += 1;
       setQueueState((before) => ({ ...before, loading: true, error: null }));
       try {
         const loaded = await api.queue();
         if (queueSeq.current !== seq) return;
-        setQueueState((before) => ({ ...before, view: loaded, loading: false, tried: true }));
-        if (explicit) announce("Queue updated.");
+        const ranked = rankNext.current;
+        rankNext.current = false;
+        setQueueState((before) => ({
+          ...before,
+          view: ranked || !before.view ? loaded : { ...loaded, items: keepOrder(before.view.items, loaded.items) },
+          loading: false,
+          tried: true,
+        }));
+        if (ranked) announce("Queue updated.");
       } catch (error) {
         if (queueSeq.current !== seq) return;
+        rankNext.current = false;
         setQueueState((before) => ({ ...before, loading: false, tried: true, error: messageOf(error) }));
       } finally {
         queueLoads.current -= 1;
@@ -249,6 +263,21 @@ export function App({
     setQueueState((before) => ({ ...before, lastHidden: null }));
     void loadQueue();
   }, [api, onQueue, loadQueue]);
+
+  const queueItems = queueState.view?.items;
+  const orderChanged = useMemo(() => queueItems !== undefined && !isRanked(queueItems), [queueItems]);
+
+  const showNewOrder = useCallback(() => {
+    setQueueState((before) => ({
+      ...before,
+      view: before.view && { ...before.view, items: rankUnits(before.view.items) },
+    }));
+    announce("New order shown.");
+  }, [announce]);
+
+  useEffect(() => {
+    if (onQueue && orderChanged) announce("The order changed.");
+  }, [onQueue, orderChanged, announce]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -438,6 +467,8 @@ export function App({
                   error={queueState.error}
                   lastHidden={queueState.lastHidden}
                   onHide={(unit, hidden) => void hideUnit(unit, hidden)}
+                  orderChanged={orderChanged}
+                  onShowOrder={showNewOrder}
                   onRefresh={() => void loadQueue(true)}
                   onDismissError={() => setQueueState((before) => ({ ...before, error: null }))}
                 />

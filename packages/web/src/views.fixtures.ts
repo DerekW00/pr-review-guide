@@ -1,4 +1,4 @@
-import type { AboutView, ContentHash, HunkView, LayerView, QueueView, ReviewThread, UnitView, WriterView } from "@prg/core";
+import type { AboutView, ContentHash, HunkView, LayerView, QueueUnit, QueueView, ReviewThread, UnitView, WriterView } from "@prg/core";
 
 export const WRITER: WriterView = {
   choice: { provider: "claude", access: "key", model: null },
@@ -41,6 +41,52 @@ export const queueView: QueueView = {
   unread: 0,
   searchIncomplete: false,
   askedUnread: false,
+};
+
+function rankedUnit(number: number, title: string, fields: Partial<QueueUnit>): QueueUnit {
+  return {
+    id: `octo/widgets#${number}`,
+    depth: "Standard",
+    timeBand: { lowMinutes: 1, highMinutes: 3 },
+    minutes: { shown: 30, units: 0 },
+    createdAt: "2026-12-23T10:00:00Z",
+    prs: [{ ref: { owner: "octo", repo: "widgets", number }, title }],
+    links: { github: `https://github.com/octo/widgets/pull/${number}` },
+    overridden: false,
+    conflict: false,
+    reason: { kind: "age", days: 2 },
+    waiting: 0,
+    ...fields,
+  };
+}
+
+export const rankedView: QueueView = {
+  ...queueView,
+  closedUnits: 3,
+  items: [
+    rankedUnit(55, "Fix the date in the export file name", {
+      depth: "Skim",
+      minutes: { shown: 10, units: 0 },
+      reason: { kind: "due", label: "W-9", due: "2026-12-26", inDays: 1 },
+    }),
+    rankedUnit(50, "Rotate the sign-in keys", {
+      depth: "Critical",
+      minutes: { shown: "over_90", units: 0 },
+      prs: [
+        { ref: { owner: "octo", repo: "widgets", number: 50 }, title: "Rotate the sign-in keys" },
+        { ref: { owner: "octo", repo: "widgets", number: 51 }, title: "Use the new keys" },
+      ],
+      reason: { kind: "waiting", prs: 1 },
+      waiting: 1,
+    }),
+    rankedUnit(29, "Change the upload table", {
+      depth: "Deep",
+      minutes: { shown: 60, units: 0 },
+      createdAt: "2026-12-18T10:00:00Z",
+      reason: { kind: "age", days: 7 },
+      conflict: true,
+    }),
+  ],
 };
 
 export const unitView: UnitView = {

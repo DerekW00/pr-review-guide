@@ -1,5 +1,13 @@
-import { showBidi, type Depth, type QueueUnit, type QueueView } from "@prg/core";
-import { useEffect, useId, useRef, type MouseEvent } from "react";
+import {
+  minutesText,
+  plainLine,
+  queueReasonText,
+  showBidi,
+  type Depth,
+  type QueueUnit,
+  type QueueView,
+} from "@prg/core";
+import { useEffect, useLayoutEffect, useRef, type FocusEvent, type MouseEvent } from "react";
 import { unitHash } from "./location.js";
 import { PrLinkList } from "./pr-link-list.js";
 
@@ -14,6 +22,67 @@ const BAR_INDEXES: readonly number[] = [1, 2, 3, 4];
 
 function unitCount(count: number): string {
   return `${count} ${count === 1 ? "unit" : "units"}`;
+}
+
+interface HeldFocus {
+  readonly element: Element;
+  readonly unit: string | null;
+  readonly inHidden: boolean;
+}
+
+function idsOf(units: readonly QueueUnit[]): readonly string[] {
+  return units.map(({ id }) => id);
+}
+
+function nearestLeft(before: readonly string[], after: readonly string[], gone: string): string | undefined {
+  const at = before.indexOf(gone);
+  return (
+    before.slice(at + 1).find((id) => after.includes(id)) ??
+    before.slice(0, Math.max(at, 0)).findLast((id) => after.includes(id))
+  );
+}
+
+function useKeptFocus({ items, hidden }: QueueView, lastHidden: QueueUnit | null) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const held = useRef<HeldFocus | null>(null);
+  const before = useRef({ open: idsOf(items), hidden: idsOf(hidden), lastHidden });
+
+  useLayoutEffect(() => {
+    const was = before.current;
+    const now = { open: idsOf(items), hidden: idsOf(hidden), lastHidden };
+    before.current = now;
+    const lost = held.current;
+    const wrap = wrapRef.current;
+    if (!lost || !wrap || lost.element.isConnected || document.activeElement !== document.body) return;
+    if (lost.unit !== null && lost.unit === lastHidden?.id) return;
+
+    const inRow = (id: string | undefined, control: string) =>
+      [...wrap.querySelectorAll<HTMLElement>("[data-unit]")]
+        .find((row) => row.dataset.unit === id)
+        ?.querySelector<HTMLElement>(control);
+
+    const next =
+      lost.unit === null
+        ? !lastHidden && inRow(was.lastHidden?.id, "button")
+        : lost.inHidden
+          ? (inRow(nearestLeft(was.hidden, now.hidden, lost.unit), "button") ?? inRow(lost.unit, "button"))
+          : inRow(nearestLeft(was.open, now.open, lost.unit), ".queue-item-link");
+    (next || (wrap.querySelector("ol") ?? wrap.querySelector("h1")))?.focus({ preventScroll: true });
+  });
+
+  return {
+    ref: wrapRef,
+    onFocus: ({ target }: FocusEvent) => {
+      held.current = {
+        element: target,
+        unit: target.closest<HTMLElement>("[data-unit]")?.dataset.unit ?? null,
+        inHidden: target.closest(".queue-hidden") !== null,
+      };
+    },
+    onBlur: () => {
+      held.current = null;
+    },
+  };
 }
 
 function DepthTag({ depth, overridden }: { readonly depth: Depth; readonly overridden: boolean }) {
@@ -75,7 +144,7 @@ function HiddenUnits({ units, onHide }: { readonly units: readonly QueueUnit[]; 
       <summary>Hidden by you · {unitCount(units.length)}</summary>
       <ul className="queue-list">
         {units.map((unit) => (
-          <li key={unit.id} className="queue-hidden-row">
+          <li key={unit.id} className="queue-hidden-row" data-unit={unit.id}>
             <div className="queue-item-left">
               <a className="queue-item-link" href={unitHash(unit.id)}>
                 {showBidi(unit.prs[0]?.title || unit.id)}
@@ -104,9 +173,17 @@ function HiddenUnits({ units, onHide }: { readonly units: readonly QueueUnit[]; 
   );
 }
 
-function UnitEntry({ item, onHide }: { readonly item: QueueUnit; readonly onHide: OnHide | undefined }) {
-  const { id, depth, timeBand, prs, overridden } = item;
-  const [first, ...rest] = prs;
+function UnitEntry({
+  item,
+  place,
+  onHide,
+}: {
+  readonly item: QueueUnit;
+  readonly place: number;
+  readonly onHide: OnHide | undefined;
+}) {
+  const { id, depth, minutes, prs, overridden, reason } = item;
+  const [first] = prs;
   const linkRef = useRef<HTMLAnchorElement>(null);
   const title = first?.title ?? "";
 
@@ -123,8 +200,9 @@ function UnitEntry({ item, onHide }: { readonly item: QueueUnit; readonly onHide
   }
 
   return (
-    <li className="queue-row" onClick={onRowClick}>
+    <li className="queue-row" data-unit={id} onClick={onRowClick}>
       <div className="queue-row-inner">
+        <span className="queue-place nums">{place}</span>
         <div className="queue-item-left">
           <p className="queue-item-title">
             <a
@@ -137,31 +215,27 @@ function UnitEntry({ item, onHide }: { readonly item: QueueUnit; readonly onHide
               {showBidi(title || id)}
             </a>
           </p>
-          {rest.length > 0 && (
-            <div className="queue-stack-titles">
-              {rest.map((pr) => (
-                <p key={pr.ref.number} className="queue-stack-item">
-                  <span className="mono">#{pr.ref.number}</span> {showBidi(pr.title)}
-                </p>
-              ))}
-            </div>
-          )}
+          <p className="queue-reason">{plainLine(queueReasonText(item))}</p>
           <div className="queue-item-meta">
             <DepthTag depth={depth} overridden={overridden} />
             <span className="queue-item-id">{showBidi(id)}</span>
-            {prs.length > 1 && <span className="queue-stack-note">stack of {prs.length}</span>}
+            {prs.length > 1 && reason.kind !== "waiting" && <span className="queue-stack-note">stack of {prs.length}</span>}
             {first && <PrLinkList number={first.ref.number} links={item.links} />}
           </div>
         </div>
         <div className="queue-item-right">
-          <span className="queue-time nums">
-            {timeBand.lowMinutes} to {timeBand.highMinutes} min
-          </span>
+          <span className="queue-time nums">{minutesText(minutes)}</span>
           {onHide && <HideButton unit={item} onHide={onHide} />}
         </div>
       </div>
     </li>
   );
+}
+
+function timesText(items: readonly QueueUnit[]): string {
+  return items.some(({ minutes }) => minutes.units > 0)
+    ? "Times are rough: from size and your own reading."
+    : "Times are rough: a guess from size.";
 }
 
 interface QueueScreenProps {
@@ -172,27 +246,33 @@ interface QueueScreenProps {
   readonly onDismissError?: () => void;
   readonly lastHidden?: QueueUnit | null;
   readonly onHide?: OnHide;
+  readonly orderChanged?: boolean;
+  readonly onShowOrder?: () => void;
 }
 
 export function QueueScreen({
-  view: { items, hidden, closedUnits, unread, searchIncomplete },
+  view,
   refreshing = false,
   error = null,
   onRefresh,
   onDismissError,
   lastHidden = null,
   onHide,
+  orderChanged = false,
+  onShowOrder,
 }: QueueScreenProps) {
-  const hasNotices = error !== null || unread > 0 || searchIncomplete;
+  const { items, hidden, closedUnits, unread, searchIncomplete, askedUnread, ticketNotices = [] } = view;
+  const hasNotices = error !== null || unread > 0 || searchIncomplete || askedUnread || ticketNotices.length > 0;
+  const keptFocus = useKeptFocus(view, lastHidden);
 
   return (
-    <div className="queue-wrap">
+    <div className="queue-wrap" {...keptFocus}>
       <header className="queue-head">
         <div className="queue-head-main">
-          <h1>Queue</h1>
+          <h1 tabIndex={-1}>Queue</h1>
           <div className="queue-sub-row">
             <p className="queue-sub">
-              <span className="nums">{unitCount(closedUnits)} ended</span>
+              <span className="nums">{closedUnits} ended</span>
             </p>
             {onRefresh && (
               <button
@@ -239,6 +319,12 @@ export function QueueScreen({
               </div>
             </div>
           )}
+          {askedUnread && <p className="queue-notice">Direct review requests not read</p>}
+          {ticketNotices.map((notice) => (
+            <p key={notice} className="queue-notice">
+              {plainLine(notice)}
+            </p>
+          ))}
           {unread > 0 && <p className="queue-notice">Could not read: {unread}</p>}
           {searchIncomplete && (
             <p className="queue-notice">Search incomplete: GitHub returned only part of the list</p>
@@ -251,11 +337,24 @@ export function QueueScreen({
           <p className="queue-empty">{hidden.length > 0 ? "You hid every open unit." : "No open units."}</p>
         )
       ) : (
-        <ol className="queue-list" aria-label="Open units">
-          {items.map((item) => (
-            <UnitEntry key={item.id} item={item} onHide={onHide} />
-          ))}
-        </ol>
+        <>
+          <div className="queue-above">
+            <p>{timesText(items)}</p>
+            {orderChanged && onShowOrder && (
+              <p className="queue-order">
+                The order changed.
+                <button type="button" className="btn btn-sm" onClick={onShowOrder}>
+                  Show new order
+                </button>
+              </p>
+            )}
+          </div>
+          <ol className="queue-list" aria-label="Open units" tabIndex={-1}>
+            {items.map((item, index) => (
+              <UnitEntry key={item.id} item={item} place={index + 1} onHide={onHide} />
+            ))}
+          </ol>
+        </>
       )}
       {hidden.length > 0 && onHide && <HiddenUnits units={hidden} onHide={onHide} />}
     </div>
