@@ -13,6 +13,7 @@ import "./queue.css";
 import "./study.css";
 import "./card.css";
 import "./unit.css";
+import "./section-flow.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("the page has no root element");

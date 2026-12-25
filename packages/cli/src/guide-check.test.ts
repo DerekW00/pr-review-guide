@@ -137,15 +137,15 @@ describe("checkGuide", () => {
     [
       "too much context",
       (guide) => guide.context.push(...Array.from({ length: 5 }, () => guide.context[0]!)),
-      ["context: more than 6"],
+      ["context: more than 3"],
     ],
     [
       "long texts",
       (guide) => {
-        guide.stops[0]!.title = "t".repeat(81);
-        guide.question = "q".repeat(301);
+        guide.stops[0]!.title = "t".repeat(51);
+        guide.question = "q".repeat(131);
       },
-      ["stops.0.title: longer than 80 characters", "question: longer than 300 characters"],
+      ["stops.0.title: longer than 50 characters", "question: longer than 130 characters"],
     ],
     ["a verdict word", (guide) => (guide.stops[0]!.title = "Approved"), ["stops.0.title: holds a verdict word"]],
     ["a percentage", (guide) => (guide.question = "Is it 5% slower?"), ["question: holds a percentage"]],
@@ -171,11 +171,11 @@ describe("checkGuide", () => {
       (guide) => {
         guide.raiseDepth!.cite.quote = "+nothing";
         guide.question = "LGTM?";
-        guide.stops[0]!.title = "t".repeat(81);
+        guide.stops[0]!.title = "t".repeat(51);
       },
       [
         "raiseDepth.cite: the quote is not line 4 of h19",
-        "stops.0.title: longer than 80 characters",
+        "stops.0.title: longer than 50 characters",
         "question: holds a verdict word",
       ],
     ],

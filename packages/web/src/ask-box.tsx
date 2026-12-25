@@ -14,7 +14,7 @@ import {
   formatCount,
   formatLines,
   formatListedOnlyLine,
-  formatPreAskPrefix,
+  formatPreAsk,
   formatRemovedReason,
   formatSentLine,
   splitBackticks,
@@ -199,7 +199,7 @@ function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onS
           {isHint && (
             <div className="live-hint-actions">
               <SkipQuestion
-                label="Skip the tool's question and ask again"
+                label="Skip question and ask again"
                 words={pendingWords}
                 busy={streaming || !canSkipPending}
                 skipping={skipping}
@@ -391,6 +391,7 @@ function AskBoxContent({
   const emptyQuestion = question.trim() === "";
   const canAsk = !streaming && !skipping && !emptyQuestion;
   const targetLabel = showBidi(`${path}, ${formatLines(lines)}`);
+  const disclosure = formatPreAsk(model, scope, pendingQuestion);
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -436,15 +437,6 @@ function AskBoxContent({
         </span>
       </div>
 
-      <p className="live-meta">
-        {continuesThread && (
-          <>
-            <span>Follow-ups send earlier questions and full answers again.</span> ·{" "}
-          </>
-        )}
-        <span>{`${showBidi(model.model)} (${model.askEffort})`}</span>
-      </p>
-
       <WriterLine model={model} />
 
       {threads.length > 0 && (
@@ -484,7 +476,14 @@ function AskBoxContent({
           ))}
         </fieldset>
 
-        <p className="live-meta">{formatPreAskPrefix(model, scope, pendingQuestion)}</p>
+        <p className="live-meta">{disclosure.line}</p>
+        <details className="live-meta">
+          <summary>What else is sent</summary>
+          {continuesThread && <p>Follow-ups send earlier questions and full answers again.</p>}
+          {disclosure.more.map((text) => (
+            <p key={text}>{text}</p>
+          ))}
+        </details>
 
         <label htmlFor={fieldId} className="live-sr-only">
           Your question
@@ -495,7 +494,7 @@ function AskBoxContent({
           className="live-input"
           rows={2}
           maxLength={ASK_LIMITS.question}
-          placeholder="Ask a question about this change…"
+          placeholder="Ask about this change…"
           value={question}
           onChange={(event) => setQuestion(event.target.value)}
           onKeyDown={handleKeyDown}
@@ -528,15 +527,11 @@ function AskBoxContent({
 
       {pendingQuestion && (
         <p className="live-pending-note">
-          The tool has an open question for you. If your question overlaps, the model will give a hint instead of the
-          conclusion.
+          The tool asked you about this code. You may get a hint, not the answer.
         </p>
       )}
 
-      <p className="live-quiet">
-        This page shows it until you close or reload. prg forgets it after 30 minutes without a question, or when it
-        stops.
-      </p>
+      <p className="live-quiet">Answers disappear when you reload.</p>
 
       {!announceExternally && (
         <p className="live-sr-only" role="status" aria-live="polite" aria-atomic="true">

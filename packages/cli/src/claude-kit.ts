@@ -7,7 +7,7 @@ const KEPT_MS = 60_000;
 const PLAN_ALIASES = ["opus", "sonnet", "haiku"] as const;
 
 const PLAN: Destination = {
-  goesTo: "Anthropic, through your Claude Code sign-in",
+  goesTo: "Anthropic",
   paidBy: "your Claude Code sign-in",
 };
 
@@ -19,12 +19,12 @@ const PAID_BY: Readonly<Record<KeyPayer, string>> = {
 };
 const NO_PAYER = "a Claude API key or an Anthropic profile";
 const NO_KEY =
-  "prg found no Claude API key. Start prg with ANTHROPIC_API_KEY set, or run `ant auth login`. Do it on the machine where prg runs.";
+  "prg found no Claude API key. Where prg runs, set ANTHROPIC_API_KEY or run `ant auth login`.";
 const NOT_USABLE: Readonly<Record<KeyPayer, string>> = {
   ANTHROPIC_API_KEY: "prg cannot send the value of ANTHROPIC_API_KEY as a key. Set it again, then start prg again.",
   ANTHROPIC_AUTH_TOKEN: "prg cannot send the value of ANTHROPIC_AUTH_TOKEN. Set it again, then start prg again.",
   ANTHROPIC_FEDERATION_RULE_ID: "prg cannot sign in with ANTHROPIC_FEDERATION_RULE_ID. Check the variables of the federation.",
-  profile: "The sign-in of your Anthropic profile is missing or has expired. Run `ant auth login` on the machine where prg runs.",
+  profile: "Your Anthropic profile sign-in is missing or expired. Run `ant auth login` where prg runs.",
 };
 
 interface KeptCheck {

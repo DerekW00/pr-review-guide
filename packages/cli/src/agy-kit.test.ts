@@ -68,7 +68,7 @@ describe("an access", () => {
   it("is ready with the models of that access, and says where the code goes and what pays", async () => {
     expect(await view("plan")).toEqual({
       access: "plan",
-      goesTo: "Google, through your Antigravity sign-in",
+      goesTo: "Google",
       paidBy: "your Antigravity sign-in",
       ready: true,
       models: [{ id: "gemini-test", label: "Gemini Test", efforts: ["low", "high"] }],

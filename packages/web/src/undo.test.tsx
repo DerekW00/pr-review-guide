@@ -65,8 +65,8 @@ describe("undo of the last mark", () => {
 
   it("takes back every hunk of a file mark and goes to the first one", async () => {
     const page = await openApp(twoInFile);
-    await page.user.click(screen.getByRole("button", { name: "Mark the whole file (2 with no mark)" }));
-    await page.user.click(screen.getAllByRole("button", { name: "I have a gap here" }).find((each) => each.closest(".file-marks"))!);
+    await page.user.click(screen.getByRole("button", { name: "Mark whole file" }));
+    await page.user.click(screen.getAllByRole("button", { name: "I have a gap" }).find((each) => each.closest(".file-marks"))!);
     await idle();
     await page.user.click(button("Undo"));
     await idle();

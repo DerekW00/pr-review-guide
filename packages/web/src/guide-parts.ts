@@ -1,5 +1,5 @@
-import type { GuideConceptView, GuideStopView, GuideView, HunkView, LayerView, UnitView } from "@prg/core";
-import { samePart } from "./parts.js";
+import { showBidi, type GuideConceptView, type GuideStopView, type GuideView, type HunkView, type LayerView, type UnitView } from "@prg/core";
+import { hunkId, samePart } from "./parts.js";
 
 export type ReadingOrder = "rules" | "model";
 
@@ -40,9 +40,45 @@ export function sameGuide(a: OpenGuide | null, b: OpenGuide | null): boolean {
   return JSON.stringify(a?.stops) === JSON.stringify(b?.stops);
 }
 
-export function sectionsAtFirst({ stops }: OpenGuide): OpenSections {
-  const core = stops.filter(({ kind }) => kind === "core").map(({ id }) => id);
-  return core.length === 0 ? withGroup(NO_SECTIONS, stops, true) : { stops: new Set(core), supporting: false };
+export function onlySectionOf({ stops }: OpenGuide, hunk: string | null): OpenSections {
+  const stop = stops.find(({ hunks }) => hunks.some((part) => hunkId(part) === hunk));
+  return stop ? withStop(NO_SECTIONS, stop) : NO_SECTIONS;
+}
+
+export function countUnmarked(hunks: readonly HunkView[]): number {
+  return hunks.filter(({ status }) => status === "open").length;
+}
+
+export function isMarked({ stop }: GuidePart, layers: readonly LayerView[]): boolean {
+  const hunks = guideHunks(stop, layers);
+  return hunks.length > 0 && countUnmarked(hunks) === 0;
+}
+
+export function nextPart(
+  parts: readonly GuidePart[],
+  { number }: GuidePart,
+  layers: readonly LayerView[],
+): GuidePart | null {
+  const inTurn = [...parts.slice(number), ...parts.slice(0, number)];
+  return inTurn.find(({ stop }) => countUnmarked(guideHunks(stop, layers)) > 0) ?? null;
+}
+
+export function endText({ number }: GuidePart, total: number): string {
+  return `Section ${number} of ${total} is marked. Your marks are saved.`;
+}
+
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
+export function backText(parts: readonly GuidePart[], layers: readonly LayerView[], hunk: string): string | null {
+  const hunks = parts.flatMap(({ stop }) => guideHunks(stop, layers));
+  const unmarked = countUnmarked(hunks);
+  const at = parts.find(({ stop }) => stop.hunks.some((part) => hunkId(part) === hunk));
+  if (!at || unmarked === hunks.length) return null;
+  if (unmarked === 0) return "You are back. Every section is marked.";
+  const done = parts.filter((part) => isMarked(part, layers)).map(({ number }) => String(number));
+  const back = `You are back at section ${at.number}, ${showBidi(at.stop.title)}.`;
+  if (done.length === 0) return back;
+  return `${back} ${done.length === 1 ? "Section" : "Sections"} ${LIST.format(done)} ${done.length === 1 ? "is" : "are"} marked.`;
 }
 
 export function isShown({ stops, supporting }: OpenSections, { id, kind }: GuideStopView): boolean {
@@ -57,9 +93,8 @@ export function withoutStop(sections: OpenSections, { id }: GuideStopView): Open
   return { ...sections, stops: new Set([...sections.stops].filter((each) => each !== id)) };
 }
 
-export function withGroup(sections: OpenSections, stops: readonly GuideStopView[], open: boolean): OpenSections {
-  const inGroup = stops.filter(({ kind }) => kind === "supporting").map(({ id }) => id);
-  return { stops: open ? new Set([...sections.stops, ...inGroup]) : sections.stops, supporting: open };
+export function withGroup(sections: OpenSections, open: boolean): OpenSections {
+  return { ...sections, supporting: open };
 }
 
 export function sectionId(stopId: string): string {
@@ -70,6 +105,8 @@ export function sectionTextId(stopId: string): string {
   return `section-text-${stopId}`;
 }
 
-export function conceptDomId(conceptId: string): string {
-  return `concept-${conceptId}`;
+export function sectionEndId(stopId: string): string {
+  return `section-end-${stopId}`;
 }
+
+export const BACK_ID = "back-at";

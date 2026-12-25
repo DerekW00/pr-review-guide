@@ -1,7 +1,6 @@
 import { CONCEPT_LABEL, MODEL_LABEL, showBidi, type GuideConceptView } from "@prg/core";
 import { useId, useState } from "react";
 import { CiteChip, type CiteTarget } from "./cite-chip.js";
-import { conceptDomId } from "./guide-parts.js";
 
 interface ConceptBlockProps {
   readonly concept: GuideConceptView;
@@ -9,42 +8,47 @@ interface ConceptBlockProps {
 }
 
 export function ConceptBlock({ concept, onShowLine }: ConceptBlockProps) {
-  const { id, name, explains, here, question, points } = concept;
-  const [compared, setCompared] = useState(false);
+  const { name, explains, here, question, points } = concept;
+  const [shown, setShown] = useState(false);
   const heading = useId();
-  const answers = useId();
+  const answer = useId();
   return (
-    <section
-      id={conceptDomId(id)}
-      className="concept"
-      aria-labelledby={heading}
-      tabIndex={-1}
-      data-model-text="concept"
-    >
-      <h4 id={heading}>{showBidi(name)}</h4>
-      <p className="concept-kind">
-        <span className="model-label">{MODEL_LABEL}</span> <span>{CONCEPT_LABEL}</span>
-      </p>
-      <p>{showBidi(explains)}</p>
-      <p className="concept-here">
-        <strong className="guide-word">In this change</strong> <span>{showBidi(here.text)}</span>{" "}
-        <CiteChip cite={here.cite} onShowLine={onShowLine} />
-      </p>
-      <p className="concept-question">
-        <strong className="guide-word">Ask yourself</strong> <span>{showBidi(question)}</span>
-      </p>
-      <button
-        type="button"
-        className="btn btn-sm btn-quiet"
-        aria-expanded={compared}
-        aria-controls={answers}
-        onClick={() => setCompared((open) => !open)}
-      >
-        Compare with the points
-      </button>
-      <ul id={answers} className="concept-points" hidden={!compared}>
-        {compared && points.map((point, index) => <li key={index}>{showBidi(point)}</li>)}
-      </ul>
+    <section className="concept" aria-labelledby={heading} data-model-text="concept">
+      <div className="concept-head">
+        <h4 id={heading}>{showBidi(name)}</h4>
+        <span className="model-label">{MODEL_LABEL}</span>
+      </div>
+      <p className="concept-question">{showBidi(question)}</p>
+      <div className="concept-ask">
+        <span className="meta">Answer in your head first.</span>
+        <button
+          type="button"
+          className="btn btn-sm btn-quiet"
+          aria-expanded={shown}
+          aria-controls={answer}
+          onClick={() => setShown((open) => !open)}
+        >
+          Show the answer
+        </button>
+      </div>
+      <div id={answer} className="concept-answer" hidden={!shown}>
+        {shown && (
+          <>
+            <ul className="concept-points">
+              {points.map((point, index) => (
+                <li key={index}>{showBidi(point)}</li>
+              ))}
+            </ul>
+            <p>
+              <span className="concept-kind">{CONCEPT_LABEL}</span> <span>{showBidi(explains)}</span>
+            </p>
+            <p className="concept-here">
+              <strong className="guide-word">In this change</strong> <span>{showBidi(here.text)}</span>{" "}
+              <CiteChip cite={here.cite} onShowLine={onShowLine} />
+            </p>
+          </>
+        )}
+      </div>
     </section>
   );
 }

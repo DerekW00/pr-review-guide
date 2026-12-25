@@ -51,7 +51,7 @@ describe("plan access", () => {
     const shown = await view("plan");
     expect(shown).toMatchObject({
       ready: true,
-      goesTo: "Anthropic, through your Claude Code sign-in",
+      goesTo: "Anthropic",
       paidBy: "your Claude Code sign-in",
       models: [{ id: null, label: "claude-opus-5-5" }, {}, {}, {}],
     });

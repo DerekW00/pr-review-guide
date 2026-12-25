@@ -4,7 +4,9 @@ import type { Api } from "./api.js";
 import type { ContextApi } from "./context-api.js";
 import { useAnnounce, useInShell, useWrapLines } from "./app.js";
 import { useGuideWriter } from "./generate-guide.js";
+import { openGuideOf, partsOf } from "./guide-parts.js";
 import type { LiveApi } from "./live-stream.js";
+import { counterText } from "./marks.js";
 import { UnitCompanion } from "./unit-companion.js";
 import { UnitDock } from "./unit-dock.js";
 import { UnitRail } from "./unit-rail.js";
@@ -58,6 +60,8 @@ export function UnitScreen({ id, api, live = null, context = null, writers = nul
   }, [isDrawerMode, setDrawerOpen]);
 
   const locked = view !== null && view.endState !== null && !state.editingEnded;
+  const guide = state.readPart === null ? null : openGuideOf(view);
+  const counter = counterText(state.places, state.activeIndex, guide ? partsOf(guide) : []);
 
   return (
     <WriterContext value={writerControls}>
@@ -127,9 +131,11 @@ export function UnitScreen({ id, api, live = null, context = null, writers = nul
                 live={live}
                 asks={state.asks}
                 counts={state.counts}
+                counter={counter}
                 placesCount={state.places.length}
                 activeIndex={state.activeIndex}
                 activePlace={state.activePlace}
+                atEnd={state.atEnd}
                 notePart={state.notePart}
                 isDrawerMode={isDrawerMode}
                 locked={locked}
@@ -167,9 +173,11 @@ export function UnitScreen({ id, api, live = null, context = null, writers = nul
             <UnitDock
               view={view}
               counts={state.counts}
+              counter={counter}
               placesCount={state.places.length}
               activeIndex={state.activeIndex}
               activePlace={state.activePlace}
+              atEnd={state.atEnd}
               notePart={state.notePart}
               foldsMarks={state.readPart !== null}
               locked={locked}

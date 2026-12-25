@@ -1,4 +1,4 @@
-import { END_STATE_LABELS, END_STATES, NO_PATCH_NOTE, type EndState, type LayerView } from "@prg/core";
+import { END_STATE_LABELS, END_STATES, MODEL_LABEL, NO_PATCH_NOTE, showBidi, type EndState, type LayerView } from "@prg/core";
 import { useId, useState, type FormEvent, type Ref } from "react";
 import { InlineError } from "./inline-error.js";
 
@@ -10,6 +10,7 @@ interface CloseProps {
   readonly openHunks: number;
   readonly layers: readonly LayerView[];
   readonly endState: EndState | null;
+  readonly question?: string | null;
   readonly onClose: (endState: EndState) => Promise<boolean>;
   readonly onFirstUnexplained?: () => void;
   readonly formRef?: Ref<HTMLFormElement> | undefined;
@@ -23,6 +24,7 @@ export function CloseForm({
   openHunks,
   layers,
   endState,
+  question = null,
   onClose,
   onFirstUnexplained,
   formRef,
@@ -49,6 +51,12 @@ export function CloseForm({
           {others > 0 && <p>Other things not checked: {others}</p>}
         </div>
       </div>
+      {question !== null && (
+        <p className="end-question" data-model-text="question">
+          <strong className="guide-word">Can you answer this?</strong> <span>{showBidi(question)}</span>{" "}
+          <span className="model-label">{MODEL_LABEL}</span>
+        </p>
+      )}
       {endState !== null && <p role="status">Ended as: {END_STATE_LABELS[endState]}</p>}
       <fieldset className="radio-group close-radio-group">
         <legend>End state</legend>

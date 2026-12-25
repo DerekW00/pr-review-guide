@@ -4,6 +4,8 @@ import {
   checkWrittenGuide,
   fromWire,
   Guide,
+  GUIDE_LIMITS,
+  GUIDE_OUTER_LIMITS,
   GUIDE_SYSTEM,
   modelSourceChars,
   plainLine,
@@ -11,6 +13,7 @@ import {
   renderModelSource,
   WireGuide,
   type GuideFrame,
+  type GuideLimits,
   type GuideSource,
   type LiveGuideRequest,
   type PrRef,
@@ -52,7 +55,7 @@ function fieldProblems({ issues }: z.ZodError): string[] {
   });
 }
 
-function readGuide({ stop, text }: Ended, source: GuideSource): Read {
+function readGuide({ stop, text }: Ended, source: GuideSource, limits: GuideLimits): Read {
   if (stop === "max_tokens") return { problems: [CUT_OFF] };
   let wire: unknown;
   try {
@@ -64,7 +67,7 @@ function readGuide({ stop, text }: Ended, source: GuideSource): Read {
   if (!guide.success) return { problems: fieldProblems(guide.error) };
   const written = WireGuide.safeParse(wire);
   if (!written.success) return { problems: fieldProblems(written.error) };
-  const checked = checkWrittenGuide(guide.data, source);
+  const checked = checkWrittenGuide(guide.data, source, limits);
   return checked.ok ? { stored: checked.stored } : { problems: checked.problems };
 }
 
@@ -170,7 +173,7 @@ export function createLiveGuide({
         if (ended.stop === "other") throw new ModelFailure("api_error");
 
         yield { type: "progress", phase: "checking", chars: written };
-        const read = readGuide(ended, unit.source);
+        const read = readGuide(ended, unit.source, tried === TRIES ? GUIDE_OUTER_LIMITS : GUIDE_LIMITS);
         if ("stored" in read) {
           const { provider, access } = writer.choice;
           const origin = { route: routeOf(access), model: ended.model, at: localIso(now()), provider, access };

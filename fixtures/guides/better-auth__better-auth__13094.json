@@ -10,13 +10,13 @@
       "commit": "636b99b4e0f47ad1683e40148faa00e87b9a06a0"
     }
   ],
-  "summary": "The JWT plugin now works out the algorithm of a stored key from the key itself when its row has none, instead of from the current configuration. Signing, verification and the key set output all depend on that one lookup. The upper pull request also stops adding the configured curve to entries of the key set, so RSA keys no longer carry one.",
+  "summary": "A stored key with no algorithm now gets one from its own public key, not the configuration. Signing, verification and the key set all use that one rule.",
   "stops": [
     {
       "title": "Signing",
       "kind": "core",
       "reason": "Signing now takes the algorithm from the stored key when the row has none.",
-      "look": "Which algorithm a stored key without one gets, and that the check of a pinned key and the import use the same value.",
+      "look": "Which algorithm does a key with none get, and do check and import agree?",
       "cite": {
         "hunk": "h15",
         "line": 5,
@@ -34,7 +34,7 @@
       "title": "Verification",
       "kind": "core",
       "reason": "Key lookup and token verification take the algorithm from the key, not from the configured default.",
-      "look": "That the algorithm comes from the stored key and never from the header of the token.",
+      "look": "Does the algorithm come from the stored key, or from the token header?",
       "cite": {
         "hunk": "h17",
         "line": 5,
@@ -54,7 +54,7 @@
       "title": "Key set output",
       "kind": "core",
       "reason": "The key set response labels each key with its own algorithm and stops adding the configured curve.",
-      "look": "What an entry holds when the public key has no curve of its own.",
+      "look": "What does an entry hold when the public key has no curve?",
       "cite": {
         "hunk": "h19",
         "line": 14,
@@ -70,7 +70,7 @@
       "title": "Tests and notes",
       "kind": "supporting",
       "reason": "Changesets and tests cover old keys after a configuration change and the RSA fields of the key set.",
-      "look": "Which kinds of old keys the new cases cover, and which they leave out.",
+      "look": "Which kinds of old keys do the new tests cover, and which not?",
       "cite": {
         "hunk": "h21",
         "line": 5,
@@ -89,9 +89,9 @@
   "concepts": [
     {
       "name": "A fallback for rows older than a column",
-      "explains": "A new column is empty in every row that was written before it, so readers need a rule for the gap. A fallback that reads the current configuration holds only while the configuration stays as it was when the row was written. After a change, old rows silently take on the new value. A fallback that derives the value from the row itself does not move, but it works only when the row holds enough to decide.",
+      "explains": "A new column is empty in older rows, so readers need a fallback. A fallback from the current configuration changes old rows when the configuration changes. A fallback from the row itself stays put, but only if the row holds enough to decide.",
       "here": {
-        "text": "A key row without an algorithm now gets one from the curve in its own public key. Only a key without a known curve still uses the configured default.",
+        "text": "A row without an algorithm uses its key's curve, and the configured default if none is known.",
         "cite": {
           "hunk": "h2",
           "line": 37,
@@ -100,16 +100,16 @@
       },
       "question": "Which old rows can still change their algorithm when the configuration changes?",
       "points": [
-        "RSA rows without a stored algorithm: the key fits two algorithms, so the configured one decides.",
+        "An RSA key fits two algorithms, so the configured one decides.",
         "Rows whose curve is not in the table use the configured one too.",
         "Rows with a stored algorithm or a known curve do not change."
       ]
     },
     {
       "name": "One rule for a derived value",
-      "explains": "When several parts of a system derive the same value, each copy of the rule can change alone. The parts then disagree, and the fault shows up far from the edit: one part writes what another cannot read. One function that all of them call removes that kind of fault. It fails when a new caller does not know the function and writes the rule again.",
+      "explains": "Copies of one rule in several places can change alone, and then the parts disagree. One shared function removes that fault. It fails when a new caller does not know the function and writes the rule again.",
       "here": {
-        "text": "Signing, verification and the key set output now ask the same function for the algorithm of a key.",
+        "text": "Signing, verification and the key set now ask one function for a key's algorithm.",
         "cite": {
           "hunk": "h15",
           "line": 5,

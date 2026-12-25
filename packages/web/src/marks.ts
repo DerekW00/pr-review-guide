@@ -12,23 +12,23 @@ export interface MarkOption {
 }
 
 export const MARKS: readonly MarkOption[] = [
-  { mark: "explained", status: "explained", label: "I read and can explain this", key: "1", sign: "✓" },
-  { mark: "gap", status: "gap", label: "I have a gap here", key: "2", sign: "!" },
+  { mark: "explained", status: "explained", label: "I can explain this", key: "1", sign: "✓" },
+  { mark: "gap", status: "gap", label: "I have a gap", key: "2", sign: "!" },
   { mark: "skip", status: "skipped", label: "skip", key: "3", sign: "–" },
   { mark: "not_applicable", status: "not_applicable", label: "not applicable", key: "4", sign: "·" },
 ];
 
 export const STATUS_WORDS: Readonly<Record<PartStatus, string>> = {
   open: "no mark",
-  explained: "I read and can explain this",
-  gap: "I have a gap here",
+  explained: "I can explain this",
+  gap: "I have a gap",
   skipped: "skip",
   not_applicable: "not applicable",
 };
 
 export const STATUS_ANNOUNCEMENT: Readonly<Record<PartStatus, string>> = {
   open: "no mark",
-  explained: "I read and can explain this",
+  explained: "I can explain this",
   gap: "gap",
   skipped: "skipped",
   not_applicable: "not applicable",
@@ -103,6 +103,18 @@ export function formatProgressCounts(counts: UnitCounts): string {
   if (counts.gaps > 0) parts.push(`${counts.gaps} ${counts.gaps === 1 ? "gap" : "gaps"}`);
   if (counts.skipped > 0) parts.push(`${counts.skipped} skipped`);
   return parts.length === 0 ? "0 with no mark" : parts.join(", ");
+}
+
+export function counterText(
+  places: readonly { readonly stopId: string }[],
+  activeIndex: number,
+  sections: readonly { readonly number: number; readonly stop: { readonly id: string } }[],
+): string {
+  const active = places[activeIndex];
+  const section = sections.find(({ stop }) => stop.id === active?.stopId);
+  if (!active || !section) return `Hunk ${activeIndex + 1} of ${places.length}`;
+  const own = places.filter(({ stopId }) => stopId === section.stop.id);
+  return `Section ${section.number} of ${sections.length} · hunk ${own.indexOf(active) + 1} of ${own.length}`;
 }
 
 export function splitPath(path: string): { readonly dir: string; readonly name: string } {

@@ -5,7 +5,7 @@ export const CLAUDE_PLAN: Writer = {
   model: "claude-opus-5-6",
   askEffort: "low",
   guideEffort: "medium",
-  goesTo: "Anthropic, through your Claude Code sign-in",
+  goesTo: "Anthropic",
   paidBy: "your Claude Code sign-in",
 };
 

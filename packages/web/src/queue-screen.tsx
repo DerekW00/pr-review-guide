@@ -192,7 +192,6 @@ export function QueueScreen({
           <h1>Queue</h1>
           <div className="queue-sub-row">
             <p className="queue-sub">
-              <span>Deepest first, then oldest</span>
               <span className="nums">{unitCount(closedUnits)} ended</span>
             </p>
             {onRefresh && (

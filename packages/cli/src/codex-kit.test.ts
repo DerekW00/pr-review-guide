@@ -34,7 +34,7 @@ describe("an access", () => {
   it("by plan is ready with the listed models and the efforts that prg knows", async () => {
     expect(await look()).toEqual({
       access: "plan",
-      goesTo: "OpenAI, through your Codex sign-in",
+      goesTo: "OpenAI",
       paidBy: "your Codex sign-in",
       ready: true,
       models: [
@@ -71,7 +71,7 @@ describe("an access", () => {
   it("has a destination that needs no command", async () => {
     vi.stubEnv("CODEX_API_KEY", SENTINEL);
     expect(await desk.kit.destination("plan")).toEqual({
-      goesTo: "OpenAI, through your Codex sign-in",
+      goesTo: "OpenAI",
       paidBy: "your Codex sign-in",
     });
     expect(await desk.kit.destination("key")).toEqual({ goesTo: "OpenAI", paidBy: "the key in CODEX_API_KEY" });

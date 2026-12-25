@@ -203,7 +203,7 @@ describe("guide import", () => {
       [
         "Guide refused, 2 problems:",
         "- raiseDepth: Deep is not higher than Deep, the depth from the rules",
-        "- stops.0.title: longer than 80 characters",
+        "- stops.0.title: longer than 50 characters",
       ].join("\n"),
     );
     expect(await readGuide(configDir, UNIT)).toEqual(before);

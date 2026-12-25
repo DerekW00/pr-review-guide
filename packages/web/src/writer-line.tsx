@@ -316,7 +316,7 @@ function ChangePanel({
               ? `${capitalized(showBidi(access.paidBy))} is billed for each call.`
               : `prg uses ${showBidi(access.paidBy)} on the machine where it runs.`}
           </p>
-          <p>prg also sends code by itself. It does so when you open a unit without a guide.</p>
+          <p>After this, opening a unit without a guide sends code.</p>
           <p>Check your employer's rules.</p>
           <div className="live-actions">
             <button
@@ -372,7 +372,6 @@ export function WriterLine({ model }: { readonly model: ModelView }) {
   const [open, setOpen] = useState(false);
   const [routeOff, setRouteOff] = useState(false);
   const changeRef = useRef<HTMLButtonElement>(null);
-  if (!controls) return null;
   const { choice } = model.writer;
 
   function close() {
@@ -385,7 +384,7 @@ export function WriterLine({ model }: { readonly model: ModelView }) {
       <div className="live-writer-line">
         <span>{`Writer: ${PROVIDER_NAMES[choice.provider]} · ${ACCESS_NAMES[choice.access]} · ${showBidi(model.model)}`}</span>
         {!model.writer.chosen && <span className="live-meta">{`Paid by ${showBidi(model.writer.paidBy)}.`}</span>}
-        {!routeOff && (
+        {controls && !routeOff && (
           <button
             ref={changeRef}
             type="button"
@@ -398,16 +397,17 @@ export function WriterLine({ model }: { readonly model: ModelView }) {
           </button>
         )}
       </div>
-      {controls.notice !== null && (
+      {controls && controls.notice !== null && (
         <p className="live-meta" role="status">
           {controls.notice}
         </p>
       )}
-      {routeOff ? (
-        <RouteOffLine repository={controls.repository} settingsFile={undefined} />
-      ) : (
-        open && <ChangePanel id={panelId} controls={controls} onRouteOff={() => setRouteOff(true)} onClose={close} />
-      )}
+      {controls &&
+        (routeOff ? (
+          <RouteOffLine repository={controls.repository} settingsFile={undefined} />
+        ) : (
+          open && <ChangePanel id={panelId} controls={controls} onRouteOff={() => setRouteOff(true)} onClose={close} />
+        ))}
     </div>
   );
 }

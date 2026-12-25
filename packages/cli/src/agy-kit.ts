@@ -40,10 +40,10 @@ const VERSION = /^\d[\w.+-]{0,39}$/;
 const MODEL_LINE = /^(\S+)-(low|medium|high|xhigh)(?:\t(.*))?$/;
 
 const DESTINATIONS: Readonly<Record<Access, Destination>> = {
-  plan: { goesTo: "Google, through your Antigravity sign-in", paidBy: "your Antigravity sign-in" },
+  plan: { goesTo: "Google", paidBy: "your Antigravity sign-in" },
   key: { goesTo: "Google", paidBy: `the key in ${KEY_VARIABLE}` },
 };
-const KEPT_TOOL = "Antigravity keeps one tool that prg cannot remove, for background tasks. It has none to work on.";
+const KEPT_TOOL = "One Antigravity tool stays, for background tasks; it has none here.";
 const NO_KEY = `Start prg with ${KEY_VARIABLE} set on the machine where it runs.`;
 const NO_MODELS = "agy lists no model that prg can use for this access.";
 

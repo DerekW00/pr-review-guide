@@ -41,23 +41,30 @@ export function formatDestination(host: string | undefined): string {
   return host === undefined ? "the Claude API" : showBidi(host);
 }
 
-export function formatPreAskPrefix(
+export interface PreAskDisclosure {
+  readonly line: string;
+  readonly more: readonly string[];
+}
+
+export function formatPreAsk(
   model: ModelView,
   scope: AskScope = "hunk",
   pendingQuestion = false,
-): string {
-  const where = formatDestination(model.host);
-  const scopeCode =
-    scope === "unit"
-      ? "the code of the whole unit (and paths and line ranges of the unit's other hunks if narrowed)"
-      : `the code of ${SENT_SCOPE_LABEL[scope]}, the paths and line ranges of the unit's other hunks`;
+): PreAskDisclosure {
+  const code = scope === "unit" ? "the whole unit's" : `${SENT_SCOPE_LABEL[scope]}'s`;
+  const others = `${scope === "unit" ? "If narrowed, the" : "The"} paths and line ranges of the unit's other hunks`;
   const openQuestion = pendingQuestion ? ", the tool's open question" : "";
-  return `Goes to ${where}: ${scopeCode}, the files that were not checked, rule hits${openQuestion} and your question. The record keeps only that you asked.`;
+  return {
+    line: `Sends ${code} code and your question to ${formatDestination(model.host)}.`,
+    more: [
+      `${others}, the files that were not checked, rule hits${openQuestion}.`,
+      "The record keeps only that you asked.",
+    ],
+  };
 }
 
 export function formatPreGuidePrefix(model: ModelView): string {
-  const where = formatDestination(model.host);
-  return `Goes to ${where}: ${formatHunks(model.hunks)} · ${showBidi(model.model)} (${model.guideEffort})`;
+  return `Sends ${formatHunks(model.hunks)} to ${formatDestination(model.host)}.`;
 }
 
 export function formatSentLine(

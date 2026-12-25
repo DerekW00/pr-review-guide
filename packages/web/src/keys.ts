@@ -1,9 +1,9 @@
 export const KEYS = [
   { key: "j", label: "Next hunk" },
   { key: "k", label: "Previous hunk" },
-  { key: "n", label: "Next with no mark" },
-  { key: "1", label: "Mark: I read and can explain this" },
-  { key: "2", label: "Mark: I have a gap here" },
+  { key: "n", label: "Next unmarked" },
+  { key: "1", label: "Mark: I can explain this" },
+  { key: "2", label: "Mark: I have a gap" },
   { key: "3", label: "Mark: skip" },
   { key: "4", label: "Mark: not applicable" },
   { key: "u", label: "Take back the last mark" },

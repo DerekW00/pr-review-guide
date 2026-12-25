@@ -7,7 +7,6 @@ import { isFirstClick, MarkButtons, SkipNote } from "./mark-buttons.js";
 import { FailedElsewhere, LastMarkedBar, MarkState, TakeBack } from "./mark-notes.js";
 import {
   fileNameOf,
-  formatProgressCounts,
   shortRangeLabel,
   type LastMarked,
   type Mark,
@@ -20,9 +19,11 @@ import { markPlace, type FailedMark, type Place, type PlaceErrors } from "./use-
 interface UnitDockProps {
   readonly view: UnitView;
   readonly counts: UnitCounts;
+  readonly counter: string;
   readonly placesCount: number;
   readonly activeIndex: number;
   readonly activePlace: Place | undefined;
+  readonly atEnd: boolean;
   readonly notePart: GuidePart | null;
   readonly foldsMarks: boolean;
   readonly locked: boolean;
@@ -49,9 +50,11 @@ interface UnitDockProps {
 export function UnitDock({
   view,
   counts,
+  counter,
   placesCount,
   activeIndex,
   activePlace,
+  atEnd,
   notePart,
   foldsMarks,
   locked,
@@ -90,8 +93,7 @@ export function UnitDock({
   const place = markPlace(hunkId(hunk.part));
   const fullPath = showBidi(hunk.part.path);
   const fileName = showBidi(fileNameOf(hunk.part.path));
-  const showEndOffer = counts.unmarked === 0 && counts.total > 0 && view.endState === null;
-  const progressText = `${formatProgressCounts(counts)} · ${activeIndex + 1}/${placesCount}`;
+  const showEndOffer = !atEnd && counts.unmarked === 0 && counts.total > 0 && view.endState === null;
 
   const marks = !locked && (!foldsMarks || marksOpen) && (
     <MarkButtons
@@ -107,7 +109,7 @@ export function UnitDock({
   return (
     <div ref={dockRef} className="unit-dock" role="region" aria-label="Current hunk actions">
       <div className="dock-inner">
-        {notePart && <SectionNote part={notePart} className="dock-guide" short />}
+        {notePart && !atEnd && <SectionNote part={notePart} className="dock-guide" />}
         {unsavedCount > 0 && (
           <div className="back-bar">
             <span>{unsavedCount === 1 ? "1 text is not saved" : `${unsavedCount} texts are not saved`}</span>
@@ -135,8 +137,8 @@ export function UnitDock({
                 )}
               </div>
             )}
-            <TakeBack hunk={hunk} saving={savingMark !== null} onTakeBack={onTakeBack} />
-            <SkipNote id={skipNoteId} hunk={hunk} />
+            {!atEnd && <TakeBack hunk={hunk} saving={savingMark !== null} onTakeBack={onTakeBack} />}
+            {(!atEnd || marksOpen) && <SkipNote id={skipNoteId} hunk={hunk} />}
             <MarkState
               saving={savingMark === place}
               error={markErrors.get(place)}
@@ -153,8 +155,8 @@ export function UnitDock({
             <span className="dock-file" title={fullPath} aria-label={fullPath}>
               {fileName} · {shortRangeLabel(hunk.oldRange, hunk.newRange)}
             </span>
-            <span className="dock-progress nums" title={progressText}>
-              {progressText}
+            <span className="dock-progress nums" title={counter}>
+              {counter}
             </span>
           </div>
           <div className="dock-nav">
@@ -178,7 +180,7 @@ export function UnitDock({
             </button>
             {counts.unmarked > 0 && (
               <a href={unitHash(view.id)} className="btn btn-sm" onClick={onJumpNextOpen}>
-                Next with no mark
+                Next unmarked
               </a>
             )}
             {foldsMarks && !locked && (

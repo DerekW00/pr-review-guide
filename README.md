@@ -122,12 +122,12 @@ Fixed rules give each unit a depth: Skim, Standard, Deep or Critical. The rules 
 
 The page shows the changed parts (hunks) in a reading order. The marks always go to the current hunk, which has a coloured edge. Give each hunk one of four marks:
 
-- **I read and can explain this**: you can say what it does and why.
-- **I have a gap here**: you read it, and something is still not clear.
+- **I can explain this**: you can say what it does and why.
+- **I have a gap**: you read it, and something is still not clear.
 - **skip**: you did not read it. The record says so.
 - **not applicable**: it needs no reading, for example generated code.
 
-After a mark, the page goes to the next hunk with no mark. For half a second it takes no new mark, so a double click cannot mark two hunks. If the current hunk is not in view, a mark key only brings it into view.
+After a mark, the page goes to the next hunk with no mark. With a guide, it stays in the section and stops at its end, where the mark keys do nothing. For half a second it takes no new mark, so a double click cannot mark two hunks. If the current hunk is not in view, a mark key only brings it into view.
 
 You can take a mark back with `u` or "Undo". The record is append-only: it keeps the mark and adds that you took it back.
 
@@ -168,9 +168,11 @@ The page shows a short section about the change, then the guide. The guide is op
 A guide has these parts:
 
 - A summary: what the whole change does and which part depends on which.
-- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section says what the code does and names one thing to look for.
-- Up to 3 concepts: general engineering knowledge that this change is an example of. Each one says what the idea is, when it fails and where this change shows it. Then it asks you a question and gives 2 to 4 points to compare your answer with. The explanation is general. It is not a fact about the repository.
-- Context, and one question about the whole change.
+- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section names one thing to find out, then says what the code does. One section is open at a time. After its last mark, the page stops at the end of the section, and a button opens the next one.
+- Up to 3 concepts: general engineering knowledge that this change is an example of. Each one stands at the end of a section and asks you a question first. "Show the answer" gives a few points to compare your answer with, then what the idea is, when it fails and where this change shows it. The explanation is general. It is not a fact about the repository.
+- Context, and one question about the whole change. The page asks it at the top, and again where you end the unit.
+
+When you come back, the page opens the section with the first hunk that has no mark, and one line says where you are.
 
 You choose with `modelRoute` how a repository gets its guides:
 
@@ -189,7 +191,7 @@ An older guide, without a summary and concepts, still opens.
 
 With the route `cli` or `api`, you can let a model write the guide on the page. You can also ask a question about a hunk, its file or the whole unit. Both routes are off until you set one.
 
-The first time, nothing is sent until you press "Write the guide with …", save a writer or ask a question. After you press that button or save a writer, **opening a unit of that repository that has no guide, or an outdated one, sends its changed code to the model.** A unit that you have ended starts nothing by itself.
+The first time, nothing is sent until you press "Write guide with …", save a writer or ask a question. After you press that button or save a writer, **opening a unit of that repository that has no guide, or an outdated one, sends its changed code to the model.** A unit that you have ended starts nothing by itself.
 
 The guide goes on when you close or reload the page, and it is stored when it is ready. "Stop" ends it, and so do the end of `prg` and a route that you turn off. A second page of the same unit follows the same guide. The guide of another unit waits for its turn. For one set of commits, the page starts at most one guide by itself. A reload, a second tab or a restart of `prg` does not ask again, also when the first guide was stopped or failed. `guide-starts.jsonl` in the config folder keeps this. A call that the model did not accept does not count. The page asks again when you press the button, or when the pull request gets new commits.
 
@@ -227,7 +229,7 @@ For every writer:
 - What is sent: the changed code of the hunk, the file or the unit that you ask about, the file paths, commit ids and line numbers, the rule hits, and your question. The paths and line ranges of the other hunks go too. So do the earlier turns of the same thread, and the text of a question that the tool has asked you and that is still open. A guide sends the whole unit. The first line of an answer says how much was sent.
 - The model gives no verdict. The page hides a sentence that holds a verdict word, and it marks a cited line that was not sent. A follow-up question sends the earlier answers in full, hidden sentences too.
 - What is kept: the record gets one event for each question, with the place, the scope and the turn. It holds no question and no answer. A thread is only in the memory of `prg`. It ends after 8 answers, after 30 minutes without a question, when the pull request changes, or when you stop `prg`. A guide that passes the check is stored in the config folder, like an imported one.
-- A guide that fails the check gets one more try. If that fails too, nothing is stored and the page says why.
+- A guide has length limits for each text. A guide that fails the check gets one more try. On that second try, a guide that is only too long is accepted, up to a wider limit, for example 600 characters for the summary instead of 280. If it fails, nothing is stored and the page says why. `guide import` uses the shorter limits only.
 - Daily limit: `model.dailyTokens` counts the tokens of calls with an API key. If the provider reports none, the tool counts an estimate. For a plan sign-in, the limit of the provider applies. `prg` cannot see paid extra usage or credits on a plan. `0` blocks every call, with a plan too. One question and one guide can run at the same time. The tool does not cut a running call, so one call can pass the limit. If a question and a guide start together, they can pass it by one more call.
 
 ## Settings

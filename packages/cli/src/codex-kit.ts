@@ -26,7 +26,7 @@ import type { Destination, ProviderKit } from "./writer.js";
 import { changeChecks, readChecks } from "./writer-checks.js";
 import { createRun, type AddedVariables, type WriterRun } from "./writer-run.js";
 
-const KEPT_TOOL = "Codex keeps one tool that prg cannot remove, a question to you. It fails here.";
+const KEPT_TOOL = "One Codex tool stays: a question to you, which fails here.";
 const OFFERED = ["request_user_input"] as const;
 const READY_MS = 60_000;
 const MODELS_MS = 10 * 60_000;
@@ -171,7 +171,7 @@ function notConfirmed(version: string): ModelRefusal {
 }
 
 function destinationOf(access: Access): Destination {
-  if (access === "plan") return { goesTo: "OpenAI, through your Codex sign-in", paidBy: "your Codex sign-in" };
+  if (access === "plan") return { goesTo: "OpenAI", paidBy: "your Codex sign-in" };
   const name = keyInUse()?.name;
   return { goesTo: "OpenAI", paidBy: `the key in ${name ?? "CODEX_API_KEY or OPENAI_API_KEY"}` };
 }

@@ -6,7 +6,7 @@ import type { HunkView, UnitView } from "./views.js";
 
 export const MODEL_LABEL = "Written by a model";
 export const RAISED_LABEL = "raised by a model";
-export const CONCEPT_LABEL = "General, not a fact about this repository";
+export const CONCEPT_LABEL = "General idea, not about this repo";
 
 export interface CiteView {
   readonly pr: number;

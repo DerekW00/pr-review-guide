@@ -8,7 +8,6 @@ import { MarkButtons, SkipNote } from "./mark-buttons.js";
 import { FailedElsewhere, LastMarkedBar, MarkState, TakeBack } from "./mark-notes.js";
 import {
   fileNameOf,
-  formatProgressCounts,
   lineLabel,
   type LastMarked,
   type Mark,
@@ -26,9 +25,11 @@ interface UnitCompanionProps {
   readonly live: LiveApi | null;
   readonly asks: UnitAsks;
   readonly counts: UnitCounts;
+  readonly counter: string;
   readonly placesCount: number;
   readonly activeIndex: number;
   readonly activePlace: Place | undefined;
+  readonly atEnd: boolean;
   readonly notePart: GuidePart | null;
   readonly isDrawerMode: boolean;
   readonly locked: boolean;
@@ -66,9 +67,11 @@ export function UnitCompanion({
   live,
   asks,
   counts,
+  counter,
   placesCount,
   activeIndex,
   activePlace,
+  atEnd,
   notePart,
   isDrawerMode,
   locked,
@@ -108,7 +111,7 @@ export function UnitCompanion({
       <aside className="companion" aria-label="Current hunk companion">
         <div className="companion-body">
           <UnsavedWords texts={unsaved} />
-          <p className="note">No hunks in this unit.</p>
+          <p className="note">{placesCount > 0 ? "No section is open." : "No hunks in this unit."}</p>
         </div>
       </aside>
     );
@@ -120,8 +123,7 @@ export function UnitCompanion({
   const fileName = showBidi(fileNameOf(hunk.part.path));
   const showAsk = view.model !== undefined && live !== null && shown;
   const place = markPlace(hunkId(hunk.part));
-  const progressText = `${activeIndex + 1} of ${placesCount} · ${formatProgressCounts(counts)}`;
-  const showEndOffer = counts.unmarked === 0 && counts.total > 0 && view.endState === null;
+  const showEndOffer = !atEnd && counts.unmarked === 0 && counts.total > 0 && view.endState === null;
 
   return (
     <aside className="companion" aria-label="Current hunk companion">
@@ -153,8 +155,8 @@ export function UnitCompanion({
               Next <kbd aria-hidden="true">j</kbd>
             </button>
           </div>
-          <div className="companion-pos companion-progress nums" title={progressText}>
-            {progressText}
+          <div className="companion-pos companion-progress nums" title={counter}>
+            {counter}
           </div>
         </div>
 
@@ -201,7 +203,7 @@ export function UnitCompanion({
 
         {isDrawerMode && counts.unmarked > 0 && (
           <a href={unitHash(view.id)} className="btn btn-sm companion-next" onClick={onJumpNextOpen}>
-            Next with no mark <kbd aria-hidden="true">n</kbd>
+            Next unmarked <kbd aria-hidden="true">n</kbd>
           </a>
         )}
       </div>

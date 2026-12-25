@@ -75,7 +75,7 @@ describe("the line about how long a thread lives", () => {
     await page.user.keyboard("a");
     expect(
       screen.getByText(
-        "This page shows it until you close or reload. prg forgets it after 30 minutes without a question, or when it stops.",
+        "Answers disappear when you reload.",
       ),
     ).toBeDefined();
   });
