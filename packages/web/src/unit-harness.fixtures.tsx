@@ -159,7 +159,6 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
 
   const api: Api = {
     queue: async () => ({
-      dailyMinutes: 60,
       items: [],
       hidden: [],
       closedUnits: 0,

@@ -13,11 +13,11 @@ import {
   modelSourceChars,
   offerEvents,
   plainLine,
-  planDay,
   END_STATE_LABELS,
   groupUnits,
   guideSource,
   hasStandingMark,
+  rankUnits,
   refKey,
   renderRecordPage,
   stepEvents,
@@ -690,8 +690,7 @@ export function createWorkbench({
         else (isHidden(refsOf(unit), hiddenKeys) ? hidden : open).push(candidate(unit, events, settings));
       }
       return {
-        dailyMinutes: settings.dailyMinutes,
-        items: planDay(open, settings.dailyMinutes),
+        items: rankUnits(open),
         hidden,
         closedUnits,
         unread,

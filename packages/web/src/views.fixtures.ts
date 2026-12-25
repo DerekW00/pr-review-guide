@@ -8,7 +8,6 @@ export const WRITER: WriterView = {
 };
 
 export const queueView: QueueView = {
-  dailyMinutes: 60,
   items: [
     {
       id: "octo/widgets#7",
@@ -17,7 +16,6 @@ export const queueView: QueueView = {
       createdAt: "2026-12-20T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 7 }, title: "Rotate session keys" }],
       links: { github: "https://github.com/octo/widgets/pull/7" },
-      fits: true,
       overridden: false,
     },
     {
@@ -27,7 +25,6 @@ export const queueView: QueueView = {
       createdAt: "2026-12-21T10:00:00Z",
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 9 }, title: "Add retry to the sync job" }],
       links: { github: "https://github.com/octo/widgets/pull/9" },
-      fits: false,
       overridden: false,
     },
   ],

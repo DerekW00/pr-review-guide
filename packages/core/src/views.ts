@@ -23,13 +23,8 @@ export interface QueueUnit extends DayCandidate {
   readonly overridden: boolean;
 }
 
-export interface QueueItem extends QueueUnit {
-  readonly fits: boolean;
-}
-
 export interface QueueView {
-  readonly dailyMinutes: number;
-  readonly items: readonly QueueItem[];
+  readonly items: readonly QueueUnit[];
   readonly hidden: readonly QueueUnit[];
   readonly closedUnits: number;
   readonly unread: number;

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { planDay } from "./day.js";
+import { rankUnits } from "./day.js";
 import type { PrRef } from "./types.js";
 import { refKey } from "./units.js";
 import type { QueueUnit, QueueView } from "./views.js";
@@ -39,10 +39,7 @@ export function moveUnit(view: QueueView, id: string, hide: boolean): QueueView 
   else hiddenIds.delete(id);
   return {
     ...view,
-    items: planDay(
-      units.filter((unit) => !hiddenIds.has(unit.id)),
-      view.dailyMinutes,
-    ),
+    items: rankUnits(units.filter((unit) => !hiddenIds.has(unit.id))),
     hidden: units.filter((unit) => hiddenIds.has(unit.id)),
   };
 }

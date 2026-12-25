@@ -25,11 +25,9 @@ beforeEach(() => {
 });
 
 describe("QueueScreen", () => {
-  it("shows the budget, range against budget, ended count, and each unit with its link, title, depth and band", () => {
+  it("shows the ended count, and each unit with its link, title, depth and band", () => {
     render(<QueueScreen view={{ ...queueView, closedUnits: 3 }} />);
     expect(screen.getByRole("heading", { name: "Queue" })).toBeDefined();
-    expect(screen.getByText("60 minutes")).toBeDefined();
-    expect(screen.getByText("20 to 40 min of 60 min")).toBeDefined();
     expect(screen.getByText("3 units ended")).toBeDefined();
     expect(screen.getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
       ["Rotate session keys", "#unit=octo%2Fwidgets%237"],
@@ -78,10 +76,13 @@ describe("QueueScreen", () => {
     expect(row?.textContent).toContain("stack of 3");
   });
 
-  it("adds no fixed line about the order or the ways out", () => {
-    render(<QueueScreen view={queueView} />);
-    expect(screen.getByRole("region", { name: /Does not fit today/ })).toBeDefined();
-    expect(screen.queryByText(/deepest first|Ways out/)).toBeNull();
+  it("shows every open unit in one list, in the given order, and never says what fits the day", () => {
+    const long = { ...queueView.items[1]!, id: "octo/widgets#11", timeBand: { lowMinutes: 200, highMinutes: 450 } };
+    const { container } = render(<QueueScreen view={{ ...queueView, items: [long, ...queueView.items] }} />);
+    const list = screen.getByRole("list", { name: "Open units" });
+    const shown = [...list.querySelectorAll(".queue-item-id")].map((each) => each.textContent);
+    expect(shown).toEqual(["octo/widgets#11", "octo/widgets#7", "octo/widgets#9"]);
+    expect(container.textContent).not.toMatch(/fit|budget|ways out|later/i);
   });
 
   it("places unread and incomplete notices above the list", () => {
@@ -116,12 +117,11 @@ describe("QueueScreen", () => {
     expect(screen.getAllByText(title, { exact: false }).length).toBeGreaterThan(0);
     expect(document.querySelector("img")).toBeNull();
   });
-  it("aligns the budget block with the title, places Refresh beside the subtitle, and keeps row title weight consistent", () => {
+  it("places Refresh beside the subtitle, and keeps row title weight consistent", () => {
     render(<QueueScreen view={queueView} onRefresh={() => {}} />);
     const refresh = screen.getByRole("button", { name: "Refresh" });
     const subRow = document.querySelector(".queue-sub-row");
     expect(subRow?.contains(refresh)).toBe(true);
-    expect(document.querySelector(".queue-head-right")?.contains(refresh)).toBe(false);
 
     const css = readFileSync(resolve(import.meta.dirname, "queue.css"), "utf8");
     const headRule = /\.queue-head \{([^}]*)\}/.exec(css)?.[1];

@@ -47,7 +47,7 @@ A unit is one pull request, or one stack of pull requests. With `queue`, `open`,
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `queue` | Lists your open units, deepest first, and shows what fits your day. It counts the units that you hid. | `pnpm -s prg queue` |
+| `queue` | Lists your open units, deepest first, then oldest. It counts the units that you hid. | `pnpm -s prg queue` |
 | `open [owner/repo#number]` | Starts the local page, at the queue or at one unit. | `pnpm -s prg open` |
 | `study` | Starts the local page at a study session. | `pnpm -s prg study` |
 | `serve` | Runs the page all the time, at an address that stays the same. See "Keeping the page on". | `pnpm -s prg serve` |
@@ -71,7 +71,7 @@ If you signed in to Antigravity over SSH, its sign-in is in a file, and `agy` re
 
 ## Hiding a unit
 
-In the queue of the page, "Hide" takes a unit out of the list and out of the minutes of the day. "Undo" brings it back at once. Hidden units stay in a folded list at the end of the queue, with "Show again". You can still open a hidden unit from that list.
+In the queue of the page, "Hide" takes a unit out of the list. "Undo" brings it back at once. Hidden units stay in a folded list at the end of the queue, with "Show again". You can still open a hidden unit from that list.
 
 Hiding is only about your queue. It writes nothing to the record of the unit and it is not an end state. The choice is kept in `hidden.jsonl` in the config folder, with the names of the pull requests and no code. New commits do not bring a hidden unit back. A stack comes back when a pull request joins it that you did not hide.
 
@@ -199,7 +199,6 @@ The settings file is `~/.config/prg/settings.json`. It is optional, but the tool
 
 ```json
 {
-  "dailyMinutes": 45,
   "preset": "learn",
   "recordDirs": { "better-auth/better-auth": "~/pr-records/better-auth" },
   "activeCards": ["race-check-then-write"],
