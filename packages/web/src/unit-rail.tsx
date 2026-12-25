@@ -185,11 +185,9 @@ function GuideTree({ parts, readPart, groups, activeHunk, cards, onSelectPlace, 
         <span className="model-label">{MODEL_LABEL}</span>
       </p>
       {parts.map(({ number, stop }, index) => {
-        const files = groups.find(({ id }) => id === stop.id)?.files ?? [];
         const here = readPart.stop.id === stop.id;
-        const activeFile = here
-          ? files.find(({ places }) => places.some(({ hunk }) => hunkId(hunk.part) === activeHunk))
-          : undefined;
+        const files = here ? (groups.find(({ id }) => id === stop.id)?.files ?? []) : [];
+        const activeFile = files.find(({ places }) => places.some(({ hunk }) => hunkId(hunk.part) === activeHunk));
         const startsGroup = stop.kind === "supporting" && parts[index - 1]?.stop.kind !== "supporting";
         return (
           <div key={stop.id} className="outline-stop">
@@ -268,8 +266,6 @@ export function UnitRail({
     to?.focus();
   }
 
-  const marked = counts.total - counts.unmarked;
-  const fillWidth = counts.total === 0 ? 0 : (marked / counts.total) * 100;
   const isStack = view.layers.length > 1;
   const guide = readPart === null ? null : openGuideOf(view);
   const prTitles = new Map(view.layers.map((layer) => [layer.ref.number, layer.title]));
@@ -292,13 +288,11 @@ export function UnitRail({
     }
   }, [activeHunk, drawerOpen, readPart?.stop.id]);
 
-  const meta = !isNarrow && (
+  const offersNext = !isDrawerMode && counts.unmarked > 0;
+  const meta = !isNarrow && (!guide || offersNext) && (
     <div className={guide ? "rail-unit-meta is-after" : "rail-unit-meta"}>
-      <p className="rail-count-text nums">{formatProgressCounts(counts)}</p>
-      <div className="rail-track" aria-hidden="true">
-        <div className="rail-track-fill" style={{ width: `${fillWidth}%` }} />
-      </div>
-      {!isDrawerMode && counts.unmarked > 0 && (
+      {!guide && <p className="rail-count-text nums">{formatProgressCounts(counts)}</p>}
+      {offersNext && (
         <a href={unitHash(view.id)} className="btn btn-sm rail-next-open" onClick={onJumpNextOpen}>
           Next unmarked <kbd aria-hidden="true">n</kbd>
         </a>

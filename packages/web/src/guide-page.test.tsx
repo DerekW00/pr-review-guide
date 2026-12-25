@@ -174,14 +174,12 @@ describe("the outline and the panel of an open guide", () => {
       "1. Start at the callers",
       "use.ts○ <",
       "2. Then the lifetime",
-      "session.ts○thread",
       "3. Rename in the helper",
-      "util.ts○",
     ]);
     await user.click(rail().getByRole("button", { name: "2. Then the lifetime" }));
     expect(currentPath()).toBe("src/session.ts");
     expect(document.activeElement).toBe(sectionOf("2. Then the lifetime"));
-    expect(rows()[3]).toBe("session.ts○thread <");
+    expect(rows()[2]).toBe("session.ts○thread <");
   });
 
   it("tells two files with one name in a section apart, by pull request or by folder", async () => {
@@ -232,12 +230,11 @@ describe("the outline and the panel of an open guide", () => {
     }
   });
 
-  it("puts the outline before the count of the marks", async () => {
+  it("shows no count of the unit in the outline", async () => {
     media(1440);
     await openApp(guidedView);
-    const outline = rail().getByRole("navigation", { name: "Sections and files" });
-    const count = rail().getByText(/^\d+ with no mark/);
-    expect(outline.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(rail().getByRole("navigation", { name: "Sections and files" })).toBeDefined();
+    expect(rail().queryByText(/with no mark/)).toBeNull();
   });
 
   it("holds the marks of the dock behind one button, above the row that the button stands in", async () => {

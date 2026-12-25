@@ -8,7 +8,6 @@ import { MarkButtons, SkipNote } from "./mark-buttons.js";
 import { FailedElsewhere, LastMarkedBar, MarkState, TakeBack } from "./mark-notes.js";
 import {
   fileNameOf,
-  formatProgressCounts,
   lineLabel,
   type LastMarked,
   type Mark,
@@ -26,6 +25,7 @@ interface UnitCompanionProps {
   readonly live: LiveApi | null;
   readonly asks: UnitAsks;
   readonly counts: UnitCounts;
+  readonly counter: string;
   readonly placesCount: number;
   readonly activeIndex: number;
   readonly activePlace: Place | undefined;
@@ -66,6 +66,7 @@ export function UnitCompanion({
   live,
   asks,
   counts,
+  counter,
   placesCount,
   activeIndex,
   activePlace,
@@ -120,7 +121,6 @@ export function UnitCompanion({
   const fileName = showBidi(fileNameOf(hunk.part.path));
   const showAsk = view.model !== undefined && live !== null && shown;
   const place = markPlace(hunkId(hunk.part));
-  const progressText = `${activeIndex + 1} of ${placesCount} · ${formatProgressCounts(counts)}`;
   const showEndOffer = counts.unmarked === 0 && counts.total > 0 && view.endState === null;
 
   return (
@@ -153,8 +153,8 @@ export function UnitCompanion({
               Next <kbd aria-hidden="true">j</kbd>
             </button>
           </div>
-          <div className="companion-pos companion-progress nums" title={progressText}>
-            {progressText}
+          <div className="companion-pos companion-progress nums" title={counter}>
+            {counter}
           </div>
         </div>
 
