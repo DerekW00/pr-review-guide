@@ -108,7 +108,7 @@ export function UnitCompanion({
       <aside className="companion" aria-label="Current hunk companion">
         <div className="companion-body">
           <UnsavedWords texts={unsaved} />
-          <p className="note">No hunks in this unit.</p>
+          <p className="note">{placesCount > 0 ? "No section is open." : "No hunks in this unit."}</p>
         </div>
       </aside>
     );

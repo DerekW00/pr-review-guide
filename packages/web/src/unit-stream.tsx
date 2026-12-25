@@ -8,15 +8,16 @@ import { ContextBlock } from "./context-block.js";
 import { useDraft, type DraftName } from "./drafts.js";
 import { GuideWriterPanel, type GuideWriter } from "./generate-guide.js";
 import { GuideSection } from "./guide-section.js";
+import { BACK_ID } from "./guide-parts.js";
 import { HunkCards } from "./hunk-cards.js";
-import { hasNotes, HunkNotes, notesOf } from "./hunk-notes.js";
+import { hasNotes, HunkNotes, notesOf, type NotesOfHunk } from "./hunk-notes.js";
 import { InlineError } from "./inline-error.js";
 import { LayerSection } from "./layer-section.js";
 import type { LiveApi } from "./live-stream.js";
 import { OverrideForm } from "./override-form.js";
 import { PrLinkList } from "./pr-link-list.js";
 import { NoRouteBox, whyNoGuide } from "./no-route-box.js";
-import { hunkId } from "./parts.js";
+import { hunkId, sameFile } from "./parts.js";
 import type { HunkSlots } from "./stop-section.js";
 import { ThreadList } from "./thread-list.js";
 import { UnsavedWords } from "./unsaved-words.js";
@@ -32,6 +33,10 @@ function DepthBars({ depth }: { depth: Depth }) {
       ))}
     </span>
   );
+}
+
+function reasonOf({ hits }: NotesOfHunk): string {
+  return JSON.stringify(hits.map(({ label, area, reason }) => [label, area, reason]));
 }
 
 interface PendingQuestion {
@@ -155,9 +160,29 @@ export function UnitStream({
     );
   }
 
+  function renderBack(hunk: HunkView) {
+    if (state.back === null || state.back.hunk !== hunkId(hunk.part)) return null;
+    return (
+      <p id={BACK_ID} className="back-at">
+        {state.back.text}
+      </p>
+    );
+  }
+
+  function reasonIsAbove(hunk: HunkView): boolean {
+    const at = state.places.find((place) => hunkId(place.hunk.part) === hunkId(hunk.part));
+    if (!at) return false;
+    const reason = reasonOf(notesOf(view, hunk, true));
+    const inFile = state.places.filter(
+      (place) => place.stopKey === at.stopKey && sameFile(place.hunk.part, hunk.part),
+    );
+    return inFile.slice(0, inFile.indexOf(at)).some((place) => reasonOf(notesOf(view, place.hunk, true)) === reason);
+  }
+
   function renderNotes(hunk: HunkView) {
     if (!isNarrow) return null;
-    const notes = notesOf(view, hunk, true);
+    const all = notesOf(view, hunk, true);
+    const notes = reasonIsAbove(hunk) ? { ...all, hits: [] } : all;
     if (!hasNotes(notes)) return null;
     return (
       <div className="hunk-notes">
@@ -190,6 +215,7 @@ export function UnitStream({
     onSelect: state.selectHunk,
     onToggleFold: state.toggleFold,
     onMarkFile: state.onMarkFile,
+    beforeHunk: renderBack,
     afterHunk: (hunk) => (
       <>
         {renderNotes(hunk)}
@@ -309,8 +335,9 @@ export function UnitStream({
           onOrder={state.changeOrder}
           onToggle={state.toggleGuideStop}
           onToggleSupporting={state.toggleSupporting}
-          onGoToConcept={state.goToConcept}
           onMarkSection={state.onMarkSection}
+          onNextSection={state.goToNextSection}
+          onEndUnit={() => state.jumpToEnd()}
           onShowLine={state.showLine}
           footer={
             writerPanel ??
@@ -384,6 +411,7 @@ export function UnitStream({
               openHunks={view.openHunks}
               layers={view.layers}
               endState={view.endState}
+              question={guide?.question ?? null}
               onClose={state.onClose}
               onFirstUnexplained={state.jumpFirstUnexplained}
             />

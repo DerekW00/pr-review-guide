@@ -11,6 +11,10 @@ function spanOf(element: Element | null): Span | null {
   return hasRealRect(rect) ? { top: rect.top, bottom: rect.bottom } : null;
 }
 
+export function readSpan(id: string): Span | null {
+  return spanOf(document.getElementById(id));
+}
+
 export function readFreeSpan(): Span {
   const topbar = spanOf(document.querySelector(".topbar"));
   const dock = spanOf(document.querySelector(".unit-dock"));

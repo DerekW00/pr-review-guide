@@ -1,5 +1,5 @@
 import { CONCEPT_LABEL, MODEL_LABEL, type GuideFrame, type GuideView, type UnitView } from "@prg/core";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { guide, guidedView, session, use, util } from "./guide.fixtures.js";
@@ -19,7 +19,8 @@ import {
 import { stackView, WRITER } from "./views.fixtures.js";
 
 const live: UnitView = { ...stackView, model: MODEL };
-const MARK_SECTION = "Mark section read, I can explain it";
+const MARK_SECTION = "I can explain this section";
+const OPEN_LIFETIME = "2. Then the lifetime";
 const page = () => within(screen.getByRole("region", { name: "Guide" }));
 const sectionNames = () =>
   page()
@@ -48,37 +49,39 @@ const withGuideOn = (take: UnitView["guide"]) => ({
 });
 
 describe("the unit page with an open guide", () => {
-  it("opens as the guide: the summary, then the core sections, then one closed group", async () => {
+  it("opens as the guide: the summary, the first section open, the others as one line, then one closed group", async () => {
     await openApp(guidedView);
     const summary = page().getByText(guide.summary ?? "");
     const first = sectionOf("1. Start at the callers");
     expect(summary.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     expect(sectionNames()).toEqual(["1. Start at the callers", "2. Then the lifetime"]);
     expect(screen.getByLabelText("Diff of src/use.ts")).toBeDefined();
-    expect(screen.getByLabelText("Diff of src/session.ts")).toBeDefined();
+    expect(screen.queryByLabelText("Diff of src/session.ts")).toBeNull();
     expect(screen.queryByLabelText("Diff of src/util.ts")).toBeNull();
     expect(page().getByRole("button", { name: /^Supporting changes/ }).getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("opens the supporting group with its section on one press and closes it again", async () => {
+  it("opens the supporting group, then its section by hand, and closes both with the group", async () => {
     const { user } = await openApp(guidedView);
     const group = page().getByRole("button", { name: /^Supporting changes/ });
     await user.click(group);
     expect(sectionNames()).toEqual(["1. Start at the callers", "2. Then the lifetime", "3. Rename in the helper"]);
+    await user.click(page().getByRole("button", { name: "3. Rename in the helper" }));
     expect(screen.getByLabelText("Diff of src/util.ts")).toBeDefined();
     await user.click(group);
     expect(screen.queryByLabelText("Diff of src/util.ts")).toBeNull();
   });
 
-  it("puts what the code does and the line to look for before the diff of a section, and the concept after it", async () => {
-    await openApp(guidedView);
+  it("puts what to find out first, then the reason, then the diff of a section, and the concept after it", async () => {
+    const { user } = await openApp(guidedView);
     const callers = within(sectionOf("1. Start at the callers"));
     const does = callers.getByText("They show what the keys are for");
     const look = callers.getByText("Each caller passes the key");
     const diff = callers.getByLabelText("Diff of src/use.ts");
-    expect(does.compareDocumentPosition(look) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(look.compareDocumentPosition(diff) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(look.closest(".guide-look")?.textContent).toBe("Look forEach caller passes the key");
+    expect(look.compareDocumentPosition(does) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(does.compareDocumentPosition(diff) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(look.closest("p")?.textContent).toBe("Find out: Each caller passes the key");
+    await user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
     const lifetime = within(sectionOf("2. Then the lifetime"));
     const concept = lifetime.getByRole("region", { name: "Absolute expiry" });
     expect(
@@ -87,29 +90,33 @@ describe("the unit page with an open guide", () => {
     ).not.toBe(0);
   });
 
-  it("goes from the summary straight to the first section, with the order and the rules at the end", async () => {
-    await openApp(guidedView);
+  it("goes from the summary straight to the first section, with the rules and the order in one closed line at the end", async () => {
+    const { user } = await openApp(guidedView);
     const last = page().getByRole("button", { name: /^Supporting changes/ });
-    for (const later of [
-      page().getByRole("radiogroup", { name: "Reading order" }),
-      page().getByText("What the rules found, and what they did not check"),
-    ]) {
-      expect(last.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    }
+    const rest = page().getByText("Rules, files not checked, reading order");
+    expect(last.compareDocumentPosition(rest) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(rest.closest("details")?.open).toBe(false);
+    await user.click(rest);
+    expect(rest.closest("details")?.open).toBe(true);
+    const all = within(rest.closest("details")!);
+    expect(all.getByRole("radiogroup", { name: "Reading order" })).toBeDefined();
+    expect(all.getByRole("list", { name: "Not checked" })).toBeDefined();
   });
 
   it("shows no empty line to look for when an older guide has none", async () => {
     const stops = guide.stops.map((stop) => ({ ...stop, kind: "core" as const, look: null }));
     await openApp({ ...stackView, guide: { ...guide, summary: null, stops, concepts: [] } });
     expect(sectionNames()).toHaveLength(3);
-    expect(document.querySelector(".guide-look")).toBeNull();
+    expect(page().queryByText(/^Find out/)).toBeNull();
     expect(page().queryByRole("button", { name: /^Supporting changes/ })).toBeNull();
-    expect(page().queryByRole("list", { name: "Concepts in this change" })).toBeNull();
   });
 
   it("labels the summary, each section and each concept as written by a model", async () => {
-    await openApp(guidedView);
-    for (const text of [guide.summary ?? "", "They show what the keys are for", "The constant sets that end."]) {
+    const { user } = await openApp(guidedView);
+    await user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
+    await user.click(page().getByRole("button", { name: "1. Start at the callers" }));
+    await user.click(page().getByRole("button", { name: "1. Start at the callers" }));
+    for (const text of [guide.summary ?? "", "They show what the keys are for", "Who notices when the end moves?"]) {
       const block = page().getByText(text).closest("[data-model-text]");
       expect(block?.textContent).toContain(MODEL_LABEL);
     }
@@ -265,7 +272,9 @@ describe("the outline and the panel of an open guide", () => {
   });
 
   it("names the section on the reading line while the current hunk is out of view", async () => {
-    await openApp(guidedView);
+    const { user } = await openApp(guidedView);
+    await user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
+    await user.click(hunkEl(use));
     setRect(regionOf(use), -900, -200);
     setRect(sectionOf("1. Start at the callers"), -1200, -150);
     setRect(regionOf(session), 700, 1000);
@@ -275,7 +284,7 @@ describe("the outline and the panel of an open guide", () => {
   });
 });
 
-describe("Mark section read", () => {
+describe("the mark of a whole section", () => {
   it("marks only the hunks of the section with no mark and can be undone", async () => {
     const both: GuideView = {
       ...guide,
@@ -297,13 +306,15 @@ describe("Mark section read", () => {
   it("sends nothing while another mark is saved, and nothing right after the page moved by itself", async () => {
     let at = 0;
     const app = await openApp(guidedView, { slow: ["mark"], now: () => at });
+    await app.user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
+    await app.user.click(hunkEl(use));
     await app.user.keyboard("1");
     await app.user.click(within(sectionOf("2. Then the lifetime")).getByRole("button", { name: MARK_SECTION }));
     expect(app.marks()).toHaveLength(1);
     await app.next();
     await app.user.click(within(sectionOf("2. Then the lifetime")).getByRole("button", { name: MARK_SECTION }));
     expect(app.marks()).toHaveLength(1);
-    expect(panel().getByText("Moved to the next hunk")).toBeDefined();
+    expect(panel().getByText(/^This section is marked\./)).toBeDefined();
     at = 2000;
     await app.user.click(within(sectionOf("2. Then the lifetime")).getByRole("button", { name: MARK_SECTION }));
     expect(app.marks()).toHaveLength(2);
@@ -311,6 +322,8 @@ describe("Mark section read", () => {
 
   it("is not offered for a closed section or a unit that has ended", async () => {
     const app = await openApp(guidedView);
+    expect(page().getAllByRole("button", { name: MARK_SECTION })).toHaveLength(1);
+    await app.user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
     expect(page().getAllByRole("button", { name: MARK_SECTION })).toHaveLength(2);
     await app.user.click(page().getByRole("button", { name: "1. Start at the callers" }));
     expect(page().getAllByRole("button", { name: MARK_SECTION })).toHaveLength(1);
@@ -321,38 +334,41 @@ describe("Mark section read", () => {
 });
 
 describe("a concept", () => {
-  it("is listed under the summary and leads to its block", async () => {
-    const { user } = await openApp(guidedView);
-    const list = within(page().getByRole("list", { name: "Concepts in this change" }));
-    await user.click(page().getByRole("button", { name: "2. Then the lifetime" }));
-    expect(page().queryByRole("region", { name: "Absolute expiry" })).toBeNull();
-    await user.click(list.getByRole("button", { name: "Absolute expiry" }));
-    expect(document.activeElement).toBe(page().getByRole("region", { name: "Absolute expiry" }));
-  });
-
-  it("says that it is general, asks its question and shows the points only on request", async () => {
+  it("asks its question first and shows the answer only on request, with the points before the explanation", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const { user } = await openApp(guidedView);
-    const concept = within(page().getByRole("region", { name: "Absolute expiry" }));
-    for (const text of [CONCEPT_LABEL, "Who notices when the end moves?", "In this change"]) {
-      expect(concept.getByText(text)).toBeDefined();
-    }
-    expect(concept.queryByText("Open sessions keep their old end")).toBeNull();
-    const compare = concept.getByRole("button", { name: "Compare with the points" });
-    expect(compare.getAttribute("aria-expanded")).toBe("false");
-    await user.click(compare);
+    expect(page().queryByRole("list", { name: "Concepts in this change" })).toBeNull();
+    await user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
+    const block = page().getByRole("region", { name: "Absolute expiry" });
+    const concept = within(block);
+    const explains = "A session has a fixed end. It fails when a clock is wrong.";
+    const answer = ["Open sessions keep their old end", CONCEPT_LABEL, explains, "In this change"];
+    expect(concept.getByText("Who notices when the end moves?")).toBeDefined();
+    expect(concept.getByText("Answer in your head first.")).toBeDefined();
+    expect(concept.getByText(MODEL_LABEL)).toBeDefined();
+    for (const text of answer) expect(concept.queryByText(text)).toBeNull();
+    const show = concept.getByRole("button", { name: "Show the answer" });
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    await user.click(show);
+    expect(show.getAttribute("aria-expanded")).toBe("true");
     expect(concept.getAllByRole("listitem").map((each) => each.textContent)).toEqual([
       "Open sessions keep their old end",
       "New sessions get the short one",
     ]);
+    const places = answer.map((text) => (block.textContent ?? "").indexOf(text));
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(places[0]).toBeGreaterThan(0);
     expect(concept.queryByRole("textbox")).toBeNull();
     expect(setItem).not.toHaveBeenCalled();
   });
 
   it("has a chip that goes to the cited line and points it out", async () => {
     const { user } = await openApp(guidedView);
-    expect(currentPath()).toBe("src/use.ts");
+    await user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
     const concept = within(page().getByRole("region", { name: "Absolute expiry" }));
+    await user.click(concept.getByRole("button", { name: "Show the answer" }));
+    await user.click(hunkEl(use));
+    expect(currentPath()).toBe("src/use.ts");
     await user.click(concept.getByRole("button", { name: "session.ts:12" }));
     expect(currentPath()).toBe("src/session.ts");
     const cited = hunkEl(session).querySelectorAll(".is-cited");
@@ -418,6 +434,7 @@ describe("a unit with no valid guide", () => {
     await idle();
     await app.user.keyboard("1");
     expect(app.marks()).toEqual([]);
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
     at = 6000;
     await app.user.keyboard("1");
     expect(app.marks()).toHaveLength(1);
