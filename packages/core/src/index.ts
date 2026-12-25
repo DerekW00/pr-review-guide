@@ -45,3 +45,5 @@ export * from "./ask-context.js";
 export * from "./cite-filter.js";
 export * from "./live-guide.js";
 export * from "./token-usage.js";
+export * from "./estimate.js";
+export * from "./reading-time.js";
