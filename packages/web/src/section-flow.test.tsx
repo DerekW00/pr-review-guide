@@ -159,7 +159,7 @@ describe("one section at a time", () => {
       const app = await openApp(go === "n" ? marked([util.part]) : flow);
       if (go === "outline") {
         const rail = within(screen.getByRole("complementary", { name: "Unit outline" }));
-        await app.user.click(rail.getByRole("button", { name: /^session\.ts/ }));
+        await app.user.click(rail.getByRole("button", { name: LIFETIME }));
       } else await app.user.keyboard(go);
       expect(currentPath()).toBe("src/session.ts");
       expect(isOpen(LIFETIME)).toBe(true);
@@ -224,6 +224,15 @@ describe("the end of a section", () => {
     expect(within(endOf(2)).getByRole("button", { name: "Show the answer" }).getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("says how many hunks of the section have no mark after a mark", async () => {
+    const app = await openApp(flow);
+    await app.user.keyboard("2");
+    await idle();
+    expect(
+      screen.getAllByRole("status").some((each) => each.textContent === "Marked: gap. 1 with no mark in section 1."),
+    ).toBe(true);
+  });
+
   it("closes the section and opens the next one only on its button", async () => {
     const app = await openApp(marked([use.part]));
     await app.user.keyboard("1");
@@ -253,6 +262,9 @@ describe("the end of a section", () => {
     await app.user.keyboard("1");
     await idle();
     expect(document.activeElement).toBe(endOf(2));
+    expect(panel().queryByRole("button", { name: "End this unit" })).toBeNull();
+    await app.user.keyboard("k");
+    expect(panel().getByRole("button", { name: "End this unit" })).toBeDefined();
     await app.user.click(within(endOf(2)).getByRole("button", { name: "End this unit" }));
     expect(document.activeElement).toBe(screen.getByRole("form", { name: "End this unit" }));
     expect(app.server.view.endState).toBeNull();
@@ -265,6 +277,18 @@ describe("the end of a section", () => {
     app.unmount();
     await openApp(stackView);
     expect(form().queryByText("Can you answer this?")).toBeNull();
+  });
+
+  it("leaves only Undo and the way back in the phone dock", async () => {
+    media(390);
+    const app = await openApp(marked([use.part]));
+    await app.user.keyboard("1");
+    await idle();
+    expect(panel().queryByRole("button", { name: "Take back this mark" })).toBeNull();
+    expect(panel().queryByText(/^Skip is only available/)).toBeNull();
+    expect(panel().getByRole("button", { name: "Undo" })).toBeDefined();
+    await app.user.keyboard("k");
+    expect(panel().getByRole("button", { name: "Take back this mark" })).toBeDefined();
   });
 
   it("shows no end in a unit that has ended or in a section with a hunk to mark", async () => {

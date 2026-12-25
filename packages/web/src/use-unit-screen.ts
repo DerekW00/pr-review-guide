@@ -20,6 +20,7 @@ import { useHeldWords } from "./drafts.js";
 import {
   BACK_ID,
   backText,
+  countUnmarked,
   endText,
   guideHunks,
   isMarked,
@@ -767,7 +768,6 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
         setLastMarked(remembered);
         setBack(null);
       });
-      const nextCounts = countUnitHunks(next.layers);
       const statusWord = STATUS_ANNOUNCEMENT[markToStatus(action.mark)];
       const count = markedIds.length;
       const what = action.action === "mark" ? "Marked" : `Marked ${count} ${count === 1 ? "hunk" : "hunks"}`;
@@ -782,7 +782,10 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
         goToSectionEnd(part.stop);
         return;
       }
-      announce(`${what}: ${statusWord}. ${nextCounts.unmarked} with no mark.`);
+      const left = part
+        ? `${countUnmarked(guideHunks(part.stop, next.layers))} with no mark in section ${part.number}`
+        : `${countUnitHunks(next.layers).unmarked} with no mark`;
+      announce(`${what}: ${statusWord}. ${left}.`);
       if (!goOn) return;
 
       const inSection = part ? nextPlaces.filter((place) => place.stopId === part.stop.id) : nextPlaces;
@@ -1307,6 +1310,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     activeHunk,
     activeIndex,
     activePlace,
+    atEnd,
     openStops,
     sections,
     guide,

@@ -135,6 +135,7 @@ export function UnitScreen({ id, api, live = null, context = null, writers = nul
                 placesCount={state.places.length}
                 activeIndex={state.activeIndex}
                 activePlace={state.activePlace}
+                atEnd={state.atEnd}
                 notePart={state.notePart}
                 isDrawerMode={isDrawerMode}
                 locked={locked}
@@ -176,6 +177,7 @@ export function UnitScreen({ id, api, live = null, context = null, writers = nul
               placesCount={state.places.length}
               activeIndex={state.activeIndex}
               activePlace={state.activePlace}
+              atEnd={state.atEnd}
               notePart={state.notePart}
               foldsMarks={state.readPart !== null}
               locked={locked}

@@ -29,6 +29,7 @@ interface UnitCompanionProps {
   readonly placesCount: number;
   readonly activeIndex: number;
   readonly activePlace: Place | undefined;
+  readonly atEnd: boolean;
   readonly notePart: GuidePart | null;
   readonly isDrawerMode: boolean;
   readonly locked: boolean;
@@ -70,6 +71,7 @@ export function UnitCompanion({
   placesCount,
   activeIndex,
   activePlace,
+  atEnd,
   notePart,
   isDrawerMode,
   locked,
@@ -121,7 +123,7 @@ export function UnitCompanion({
   const fileName = showBidi(fileNameOf(hunk.part.path));
   const showAsk = view.model !== undefined && live !== null && shown;
   const place = markPlace(hunkId(hunk.part));
-  const showEndOffer = counts.unmarked === 0 && counts.total > 0 && view.endState === null;
+  const showEndOffer = !atEnd && counts.unmarked === 0 && counts.total > 0 && view.endState === null;
 
   return (
     <aside className="companion" aria-label="Current hunk companion">

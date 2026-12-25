@@ -72,6 +72,26 @@ function GuideTop({
       <div className="guide-head">
         <h2 id={heading}>Guide</h2>
         <span className="model-label">{MODEL_LABEL}</span>
+        {raised && (
+          <details className="guide-more guide-raised">
+            <summary>{showBidi(`${raised.depth}, ${RAISED_LABEL}`)}</summary>
+            <p>
+              <span>{showBidi(raised.reason)}</span> <Cite cite={raised.cite} onShowLine={onShowLine} />
+            </p>
+          </details>
+        )}
+        {context.length > 0 && (
+          <details className="guide-more">
+            <summary>Context ({context.length})</summary>
+            <ul className="context">
+              {context.map(({ text, cite }, index) => (
+                <li key={index}>
+                  <span>{showBidi(text)}</span> <Cite cite={cite} onShowLine={onShowLine} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </div>
       {origin?.provider !== undefined && (
         <p className="meta">
@@ -86,30 +106,6 @@ function GuideTop({
       <p className="guide-question">
         <strong className="guide-word">Read to answer</strong> <span>{showBidi(question)}</span>
       </p>
-      {(raised !== null || context.length > 0) && (
-        <div className="guide-notes">
-          {raised && (
-            <details className="guide-more guide-raised">
-              <summary>{showBidi(`${raised.depth}, ${RAISED_LABEL}`)}</summary>
-              <p>
-                <span>{showBidi(raised.reason)}</span> <Cite cite={raised.cite} onShowLine={onShowLine} />
-              </p>
-            </details>
-          )}
-          {context.length > 0 && (
-            <details className="guide-more">
-              <summary>Context ({context.length})</summary>
-              <ul className="context">
-                {context.map(({ text, cite }, index) => (
-                  <li key={index}>
-                    <span>{showBidi(text)}</span> <Cite cite={cite} onShowLine={onShowLine} />
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </div>
-      )}
     </div>
   );
 }

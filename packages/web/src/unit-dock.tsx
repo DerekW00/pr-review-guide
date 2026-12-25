@@ -23,6 +23,7 @@ interface UnitDockProps {
   readonly placesCount: number;
   readonly activeIndex: number;
   readonly activePlace: Place | undefined;
+  readonly atEnd: boolean;
   readonly notePart: GuidePart | null;
   readonly foldsMarks: boolean;
   readonly locked: boolean;
@@ -53,6 +54,7 @@ export function UnitDock({
   placesCount,
   activeIndex,
   activePlace,
+  atEnd,
   notePart,
   foldsMarks,
   locked,
@@ -91,7 +93,7 @@ export function UnitDock({
   const place = markPlace(hunkId(hunk.part));
   const fullPath = showBidi(hunk.part.path);
   const fileName = showBidi(fileNameOf(hunk.part.path));
-  const showEndOffer = counts.unmarked === 0 && counts.total > 0 && view.endState === null;
+  const showEndOffer = !atEnd && counts.unmarked === 0 && counts.total > 0 && view.endState === null;
 
   const marks = !locked && (!foldsMarks || marksOpen) && (
     <MarkButtons
@@ -107,7 +109,7 @@ export function UnitDock({
   return (
     <div ref={dockRef} className="unit-dock" role="region" aria-label="Current hunk actions">
       <div className="dock-inner">
-        {notePart && <SectionNote part={notePart} className="dock-guide" />}
+        {notePart && !atEnd && <SectionNote part={notePart} className="dock-guide" />}
         {unsavedCount > 0 && (
           <div className="back-bar">
             <span>{unsavedCount === 1 ? "1 text is not saved" : `${unsavedCount} texts are not saved`}</span>
@@ -135,8 +137,8 @@ export function UnitDock({
                 )}
               </div>
             )}
-            <TakeBack hunk={hunk} saving={savingMark !== null} onTakeBack={onTakeBack} />
-            <SkipNote id={skipNoteId} hunk={hunk} />
+            {!atEnd && <TakeBack hunk={hunk} saving={savingMark !== null} onTakeBack={onTakeBack} />}
+            {(!atEnd || marksOpen) && <SkipNote id={skipNoteId} hunk={hunk} />}
             <MarkState
               saving={savingMark === place}
               error={markErrors.get(place)}

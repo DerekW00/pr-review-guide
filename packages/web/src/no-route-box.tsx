@@ -23,7 +23,7 @@ export function NoRouteBox({ missing, repository: { owner, repo }, settingsFile 
   const heading = useId();
   return (
     <section className="no-route" aria-labelledby={heading}>
-      <h2 id={heading}>No guide</h2>
+      <h2 id={heading} className="sr-only">No guide</h2>
       {settingsFile === undefined ? (
         <p>
           {whyNoGuide(missing)} prg cannot use a model for this unit now.

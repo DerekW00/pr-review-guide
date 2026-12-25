@@ -88,7 +88,7 @@ The page shows the changed parts (hunks) in a reading order. The marks always go
 - **skip**: you did not read it. The record says so.
 - **not applicable**: it needs no reading, for example generated code.
 
-After a mark, the page goes to the next hunk with no mark. For half a second it takes no new mark, so a double click cannot mark two hunks. If the current hunk is not in view, a mark key only brings it into view.
+After a mark, the page goes to the next hunk with no mark. With a guide, it stays in the section and stops at its end, where the mark keys do nothing. For half a second it takes no new mark, so a double click cannot mark two hunks. If the current hunk is not in view, a mark key only brings it into view.
 
 You can take a mark back with `u` or "Undo". The record is append-only: it keeps the mark and adds that you took it back.
 
@@ -130,8 +130,10 @@ A guide has these parts:
 
 - A summary: what the whole change does and which part depends on which.
 - Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section names one thing to find out, then says what the code does. One section is open at a time. After its last mark, the page stops at the end of the section, and a button opens the next one.
-- Up to 3 concepts: general engineering knowledge that this change is an example of. Each one says what the idea is, when it fails and where this change shows it. Then it asks you a question and gives 2 to 4 points to compare your answer with. The explanation is general. It is not a fact about the repository.
-- Context, and one question about the whole change.
+- Up to 3 concepts: general engineering knowledge that this change is an example of. Each one stands at the end of a section and asks you a question first. "Show the answer" gives a few points to compare your answer with, then what the idea is, when it fails and where this change shows it. The explanation is general. It is not a fact about the repository.
+- Context, and one question about the whole change. The page asks it at the top, and again where you end the unit.
+
+When you come back, the page opens the section with the first hunk that has no mark, and one line says where you are.
 
 You choose with `modelRoute` how a repository gets its guides:
 
