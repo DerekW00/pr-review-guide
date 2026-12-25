@@ -2,10 +2,20 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { END_STATES, parseFile, RecordEvent, type EndState, type PrInfo, type QueueView } from "@prg/core";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { fixturesRunner } from "./fixtures-runner.js";
+import {
+  END_STATES,
+  parseFile,
+  queueReasonText,
+  RecordEvent,
+  type EndState,
+  type PrInfo,
+  type QueueView,
+  type TicketDue,
+} from "@prg/core";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { fixturesRunner, servePrs, type FixturePr } from "./fixtures-runner.js";
 import type { Runner } from "./gh.js";
+import { appendHidden } from "./hidden-store.js";
 import { appendEvents, recordPath } from "./record-store.js";
 import { createWorkbench } from "./workbench.js";
 
@@ -201,5 +211,147 @@ describe("queue", () => {
       return { ...answer, stdout: JSON.stringify({ ...JSON.parse(answer.stdout), incomplete_results: true }) };
     });
     expect(view.searchIncomplete).toBe(true);
+  });
+});
+
+describe("the reason of each row", () => {
+  const at = (number: number) => ({ owner: "octo", repo: "widgets", number });
+  const opened = (number: number, more: Partial<FixturePr> = {}): FixturePr => ({
+    ref: at(number),
+    title: `Change ${number}`,
+    author: "mona",
+    body: null,
+    headOwner: "octo",
+    headBranch: `change-${number}`,
+    baseBranch: "main",
+    headSha: "a".repeat(40),
+    state: "open",
+    createdAt: new Date(2026, 11, 20, 12).toISOString(),
+    mergedAt: null,
+    files: [],
+    comments: [],
+    ...more,
+  });
+  const noon = new Date(2026, 11, 25, 12);
+
+  function load(prs: readonly FixturePr[] | Runner, now = noon, due: Readonly<Record<number, TicketDue>> = {}) {
+    const runner = typeof prs === "function" ? prs : servePrs(prs);
+    const dueOf = async ({ number }: { readonly number: number }) => due[number] ?? null;
+    return createWorkbench({ run: runner, configDir, now: () => now, dueOf }).queue();
+  }
+
+  function rows({ items }: QueueView) {
+    return items.map((item) => [item.prs[0]?.ref.number, queueReasonText(item)]);
+  }
+
+  const asking = [
+    opened(1),
+    opened(2, { asks: "team" }),
+    opened(3, { asks: "you" }),
+    opened(4, { asks: "you", author: "update-bot[bot]", authorType: "Bot" }),
+  ];
+
+  it("names the person who asked the reader directly, and not a team request or a bot", async () => {
+    const view = await load(asking);
+    expect(rows(view)).toEqual([
+      [3, "mona asks for your review"],
+      [1, "open for 5 days"],
+      [2, "open for 5 days"],
+      [4, "open for 5 days"],
+    ]);
+    expect(view.askedUnread).toBe(false);
+  });
+
+  it("uses the requests to the reader or a team when the direct ones cannot be read", async () => {
+    const served = servePrs(asking);
+    const view = await load(async (args) =>
+      args[3]?.includes("user-review-requested")
+        ? { code: 1, stdout: "", stderr: "gh: Validation Failed (HTTP 422)" }
+        : served(args),
+    );
+    expect(rows(view)).toEqual([
+      [2, "asks you or your team"],
+      [3, "asks you or your team"],
+      [1, "open for 5 days"],
+      [4, "open for 5 days"],
+    ]);
+    expect(view.askedUnread).toBe(true);
+  });
+
+  it("searches for direct requests for the queue only", async () => {
+    const queries: string[] = [];
+    const served = servePrs(asking);
+    const recording: Runner = (args) => {
+      if (args[3]?.includes("user-review-requested")) queries.push(args[3]);
+      return served(args);
+    };
+    writeFileSync(join(configDir, "settings.json"), JSON.stringify({ recordDirs: { "octo/widgets": join(configDir, "records") } }));
+    const bench = createWorkbench({ run: recording, configDir, now: () => noon });
+    await bench.unit(at(1));
+    expect(queries).toHaveLength(0);
+    await bench.queue();
+    expect(queries).toHaveLength(1);
+  });
+
+  it("counts the PRs that wait, and shows only a conflict of the bottom one", async () => {
+    const stack = (bottom: number, conflicting: number) => [
+      opened(bottom, { mergeable: bottom !== conflicting }),
+      opened(bottom + 1, { baseBranch: `change-${bottom}`, mergeable: bottom + 1 !== conflicting }),
+    ];
+    const view = await load([opened(1), ...stack(10, 11), ...stack(20, 20)]);
+    expect(rows(view)).toEqual([
+      [10, "1 PR waits for this"],
+      [20, "1 PR waits for this · conflict"],
+      [1, "open for 5 days"],
+    ]);
+  });
+
+  it("puts a unit with a due ticket first, and none is due without ticket dates", async () => {
+    const prs = [opened(1), opened(2), opened(3, { baseBranch: "change-2" }), opened(4, { asks: "you" })];
+    const due = { 3: { label: "W-9", due: "2026-12-26", urgent: false } };
+    expect(rows(await load(prs, noon, due))[0]).toEqual([2, "due tomorrow (W-9)"]);
+    const view = await createWorkbench({ run: servePrs(prs), configDir, now: () => noon }).queue();
+    expect(view.items.map(({ reason }) => reason.kind)).toEqual(["asked", "waiting", "age"]);
+  });
+
+  it("gives a hidden unit its reason too", async () => {
+    await appendHidden(configDir, noon, [at(3)], true);
+    const view = await load(asking);
+    expect(view.hidden.map(queueReasonText)).toEqual(["mona asks for your review"]);
+  });
+
+  describe("on the local day of the reader", () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    const prs = [opened(1, { createdAt: "2026-12-20T20:00:00Z" })];
+    const due = { 1: { label: "W-9", due: "2026-12-26", urgent: false } };
+
+    it.each([
+      ["2026-12-25T04:59:00Z", "open for 4 days", undefined],
+      ["2026-12-25T05:00:00Z", "open for 5 days", "due tomorrow (W-9)"],
+      ["2026-12-26T04:59:00Z", "open for 5 days", "due tomorrow (W-9)"],
+      ["2026-12-26T05:00:00Z", "open for 6 days", "due today (W-9)"],
+      ["2026-12-27T05:00:00Z", "open for 7 days", "overdue since 26 Dec (W-9)"],
+    ])("in New York at %s it says %s", async (now, age, dueText = age) => {
+      vi.stubEnv("TZ", "America/New_York");
+      expect(rows(await load(prs, new Date(now)))).toEqual([[1, age]]);
+      expect(rows(await load(prs, new Date(now), due))).toEqual([[1, dueText]]);
+    });
+
+    it("follows the reader to another time zone at the same moment", async () => {
+      const now = new Date("2026-12-25T16:00:00Z");
+      vi.stubEnv("TZ", "America/New_York");
+      expect(rows(await load(prs, now, due))).toEqual([[1, "due tomorrow (W-9)"]]);
+      vi.stubEnv("TZ", "Asia/Tokyo");
+      expect(rows(await load(prs, now, due))).toEqual([[1, "due today (W-9)"]]);
+    });
+
+    it("counts whole days over a change to summer time", async () => {
+      vi.stubEnv("TZ", "America/New_York");
+      const beforeChange = [opened(1, { createdAt: "2026-03-08T04:30:00Z" })];
+      expect(rows(await load(beforeChange, new Date("2026-03-09T04:30:00Z")))).toEqual([[1, "open for 2 days"]]);
+    });
   });
 });

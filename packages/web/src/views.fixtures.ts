@@ -17,6 +17,9 @@ export const queueView: QueueView = {
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 7 }, title: "Rotate session keys" }],
       links: { github: "https://github.com/octo/widgets/pull/7" },
       overridden: false,
+      conflict: false,
+      reason: { kind: "age", days: 5 },
+      waiting: 0,
     },
     {
       id: "octo/widgets#9",
@@ -26,12 +29,16 @@ export const queueView: QueueView = {
       prs: [{ ref: { owner: "octo", repo: "widgets", number: 9 }, title: "Add retry to the sync job" }],
       links: { github: "https://github.com/octo/widgets/pull/9" },
       overridden: false,
+      conflict: false,
+      reason: { kind: "age", days: 4 },
+      waiting: 0,
     },
   ],
   hidden: [],
   closedUnits: 0,
   unread: 0,
   searchIncomplete: false,
+  askedUnread: false,
 };
 
 export const unitView: UnitView = {

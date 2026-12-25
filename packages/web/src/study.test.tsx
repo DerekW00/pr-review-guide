@@ -37,7 +37,7 @@ beforeEach(() => {
   window.history.replaceState(null, "", "/");
 });
 
-const queueView: QueueView = { items: [], hidden: [], unread: 0, searchIncomplete: false, closedUnits: 0 };
+const queueView: QueueView = { items: [], hidden: [], unread: 0, searchIncomplete: false, askedUnread: false, closedUnits: 0 };
 
 const api: Api = {
   queue: async () => queueView,

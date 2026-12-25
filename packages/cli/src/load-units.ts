@@ -24,6 +24,8 @@ export interface TriagedLayer {
   readonly triage: Triage;
   readonly pack: RulePack;
   readonly repository: string | null;
+  readonly conflict: boolean;
+  readonly byPerson: boolean;
 }
 
 export interface TriagedUnit {
@@ -71,8 +73,8 @@ export async function triageUnits(
     const layers: TriagedLayer[] = [];
     for (const pr of layersOf(unit)) {
       const pack = await packFor(pr.ref);
-      const { partial = false, repository = null } = byPr.get(pr) ?? {};
-      layers.push({ pr, triage: triagePr(pr, partial, pack), pack, repository });
+      const { partial = false, repository = null, conflict = false, byPerson = false } = byPr.get(pr) ?? {};
+      layers.push({ pr, triage: triagePr(pr, partial, pack), pack, repository, conflict, byPerson });
     }
     const depth = unitDepth(layers.map((layer) => layer.triage));
     units.push({ id: unitId(unit), unit, layers, depth });

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { PrInfo } from "@prg/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { fixturesRunner, servePrs, type FixturePr } from "./fixtures-runner.js";
-import { listMyPrs, loadPr, loadThreads, type Runner } from "./gh.js";
+import { listDirectAsks, listMyPrs, loadPr, loadThreads, type Runner } from "./gh.js";
 
 const dir = new URL("../../../fixtures/", import.meta.url);
 const fixtures = readdirSync(new URL("prs/", dir)).map(
@@ -55,6 +55,8 @@ describe("fixturesRunner", () => {
         pr: { ...pr, author: null, body: null, state: "open", mergedAt: null },
         partial: false,
         repository: `${pr.ref.owner}/${pr.ref.repo}`,
+        conflict: false,
+        byPerson: false,
       });
     }
   });
@@ -84,6 +86,24 @@ describe("servePrs", () => {
     const gh = servePrs([served({ state: "merged" })]);
     await expect(listMyPrs(gh, 100, "open")).resolves.toMatchObject({ refs: [] });
     await expect(listMyPrs(gh, 100, "all")).resolves.toMatchObject({ refs: [fixtures[0]!.ref] });
+  });
+});
+
+describe("servePrs and review requests", () => {
+  it("tells a direct request from a request to a team and from no request", async () => {
+    const at = (number: number) => ({ owner: "octo", repo: "widgets", number });
+    const [direct, team, none] = [at(1), at(2), at(3)];
+    const gh = servePrs([
+      served({ ref: direct, state: "open", asks: "you" }),
+      served({ ref: team, state: "open", asks: "team" }),
+      served({ ref: none, state: "open" }),
+      served({ ref: at(4), state: "closed", asks: "you" }),
+    ]);
+    await expect(listDirectAsks(gh, 100)).resolves.toEqual([direct]);
+    await expect(listMyPrs(gh, 100, "open")).resolves.toMatchObject({
+      refs: [direct, team, none],
+      requested: [direct, team],
+    });
   });
 });
 

@@ -4,6 +4,7 @@ import {
   aboutOf,
   cardsView,
   checkClose,
+  dayOf,
   deriveState,
   effectiveOverride,
   isCardEvent,
@@ -13,6 +14,7 @@ import {
   modelSourceChars,
   offerEvents,
   plainLine,
+  queueReason,
   END_STATE_LABELS,
   groupUnits,
   guideSource,
@@ -38,11 +40,13 @@ import {
   type ModelView,
   type PartKey,
   type PrRef,
+  type PrSignals,
   type QueueUnit,
   type QueueView,
   type RecordEvent,
   type StoredGuide,
   type StoredGuideRead,
+  type TicketDue,
   type UnitAction,
   type UnitView,
 } from "@prg/core";
@@ -50,7 +54,16 @@ import { CARDS_DIR } from "./card-store.js";
 import { localIso } from "./clock.js";
 import { runContextCommand } from "./context-command.js";
 import { UserError } from "./errors.js";
-import { GhError, listMyPrs, loadPr, loadStanding, loadThreads, type PrStanding, type Runner } from "./gh.js";
+import {
+  GhError,
+  listDirectAsks,
+  listMyPrs,
+  loadPr,
+  loadStanding,
+  loadThreads,
+  type PrStanding,
+  type Runner,
+} from "./gh.js";
 import { readGuide, writeGuide } from "./guide-store.js";
 import { appendHidden, readHidden } from "./hidden-store.js";
 import { loadPrs, triageUnits, type TriagedLayer, type TriagedUnit } from "./load-units.js";
@@ -91,6 +104,7 @@ export interface WorkbenchOptions {
   readonly now: () => Date;
   readonly cardsDir?: string;
   readonly kits?: Kits;
+  readonly dueOf?: (ref: PrRef) => Promise<TicketDue | null>;
 }
 
 export interface AskMoment {
@@ -188,21 +202,31 @@ function recordOf(records: readonly RecordFile[], dir: string, triaged: TriagedU
   };
 }
 
+function localDay(at: Date): string {
+  return dayOf(localIso(at));
+}
+
 function candidate(
   { id, unit, layers, depth }: TriagedUnit,
   events: readonly RecordEvent[],
   settings: Settings,
+  signals: readonly PrSignals[],
+  today: string,
 ): QueueUnit {
   const prs = layersOf(unit);
   const [links] = layers.map(({ pr, repository }) => linksFor(settings, pr.ref, repository));
   if (links === undefined) throw new Error(`${id} has no pull request`);
   const override = effectiveOverride(events, depth);
+  const createdAt = prs.map((pr) => pr.createdAt).reduce((oldest, each) => (each < oldest ? each : oldest));
   return {
     id,
     depth: override?.depth ?? depth,
+    reason: queueReason(signals, localDay(new Date(createdAt)), today),
+    waiting: prs.length - 1,
+    conflict: layers[0]?.conflict ?? false,
     overridden: override !== undefined,
     timeBand: unitTimeBand(layers.map((layer) => layer.triage)),
-    createdAt: prs.map((pr) => pr.createdAt).reduce((oldest, each) => (each < oldest ? each : oldest)),
+    createdAt,
     prs: prs.map(({ ref, title }) => ({ ref, title })),
     links,
   };
@@ -420,6 +444,7 @@ export function createWorkbench({
   now,
   cardsDir = CARDS_DIR,
   kits = providerKits(configDir),
+  dueOf = async () => null,
 }: WorkbenchOptions): Workbench {
   const desk = createCardDesk({ run, configDir, cardsDir, now });
   const held = new Map<string, LoadedUnit>();
@@ -674,11 +699,18 @@ export function createWorkbench({
     async queue() {
       const settings = await readSettings(configDir);
       const packFor = packLoader(await readBasePack(), configDir);
-      const { refs, incomplete } = await listMyPrs(run, QUEUE_PRS, "open");
+      const { refs, requested, incomplete } = await listMyPrs(run, QUEUE_PRS, "open");
+      const direct = await listDirectAsks(run, QUEUE_PRS);
+      const asked = new Set((direct ?? requested).map(refKey));
+      const signalsOf = async ({ pr, byPerson }: TriagedLayer): Promise<PrSignals> => ({
+        due: await dueOf(pr.ref),
+        ask: byPerson && asked.has(refKey(pr.ref)) ? { by: direct === null ? null : pr.author } : null,
+      });
       for (const ref of refs) await packFor(ref);
       const { loaded, unread } = await loadPrs(run, refs);
       const read = recordReader();
       const hiddenKeys = await readHidden(configDir);
+      const today = localDay(now());
       const open: QueueUnit[] = [];
       const hidden: QueueUnit[] = [];
       let closedUnits = 0;
@@ -686,8 +718,13 @@ export function createWorkbench({
         const [bottom] = refsOf(unit);
         const dir = bottom ? recordDirFor(settings, bottom) : null;
         const events = dir === null ? [] : unitEvents(unit, recordOf(await read(dir), dir, unit).history);
-        if (deriveState(events, currentParts(unit)).endState !== null) closedUnits++;
-        else (isHidden(refsOf(unit), hiddenKeys) ? hidden : open).push(candidate(unit, events, settings));
+        if (deriveState(events, currentParts(unit)).endState !== null) {
+          closedUnits++;
+          continue;
+        }
+        const signals = await Promise.all(unit.layers.map(signalsOf));
+        const shown = candidate(unit, events, settings, signals, today);
+        (isHidden(refsOf(unit), hiddenKeys) ? hidden : open).push(shown);
       }
       return {
         items: rankUnits(open),
@@ -695,6 +732,7 @@ export function createWorkbench({
         closedUnits,
         unread,
         searchIncomplete: incomplete,
+        askedUnread: direct === null,
       };
     },
 
