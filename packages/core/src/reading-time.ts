@@ -129,10 +129,12 @@ export function addTime(file: TimeFile, added: readonly AddedTime[], day: string
     }
     const { first, lines } = item;
     const index = sections.findIndex((section) => keyText(section.first) === keyText(first));
-    const seconds = item.seconds + (sections[index]?.seconds ?? 0);
-    const endSeen = item.endSeen || (sections[index]?.endSeen ?? false);
+    const before = sections[index];
+    const seconds = item.seconds + (before?.seconds ?? 0);
+    const endSeen = item.endSeen || (before !== undefined && before.endSeen && lines <= before.lines);
     sections.splice(index < 0 ? sections.length : index, 1, { first, lines, seconds, endSeen, day });
-    if (first && seconds >= LAST_FROM_SECONDS) last = first;
+    const reached = seconds >= LAST_FROM_SECONDS && (before?.seconds ?? 0) < LAST_FROM_SECONDS;
+    if (first && (reached || item.seconds >= LAST_FROM_SECONDS)) last = first;
   }
   return bounded({ ...file, last, sections, concepts });
 }
@@ -150,21 +152,24 @@ function logicLines({ part, text }: HunkView): number {
   return text.split("\n").filter((line) => /^[+-]/.test(line)).length;
 }
 
+function linesIn(parts: readonly PartKey[], hunks: ReadonlyMap<string, HunkView>): number {
+  return parts.reduce((sum, part) => {
+    const hunk = hunks.get(keyText(part));
+    return hunk ? sum + logicLines(hunk) : sum;
+  }, 0);
+}
+
 export function knownTime(view: UnitView, { sections, concepts }: Omit<TimeRequest, "ref">): readonly AddedTime[] {
   const { guide } = view;
   if (guide?.state !== "open") return [];
   const hunks = hunksByPart(view);
-  const linesOf = (part: PartKey) => {
-    const hunk = hunks.get(keyText(part));
-    return hunk ? logicLines(hunk) : 0;
-  };
   return [
     ...sections.flatMap(({ first: sent, seconds, endSeen }): AddedTime[] => {
       if (sent === null) return [{ first: null, lines: 0, seconds, endSeen }];
       const parts = guide.stops.find(({ hunks: [first] }) => first && keyText(first) === keyText(sent))?.hunks;
       const first = parts?.[0];
       if (!first) return [];
-      return [{ first, lines: parts.reduce((sum, part) => sum + linesOf(part), 0), seconds, endSeen }];
+      return [{ first, lines: linesIn(parts, hunks), seconds, endSeen }];
     }),
     ...concepts.flatMap((wanted) => {
       const concept = guide.concepts.find(({ id }) => id === wanted);
@@ -196,10 +201,12 @@ function holds(hunk: HunkView, { pr, path, side, line }: Flagged): boolean {
 function readStopsOf(file: TimeFile | null, view: UnitView): readonly ReadStop[] {
   if (view.guide?.state !== "open") return [];
   const entries = new Map(file?.sections.map((section) => [keyText(section.first), section]));
+  const known = hunksByPart(view);
   return view.guide.stops.map(({ id, hunks }) => {
     const first = hunks[0] ? keyText(hunks[0]) : null;
     const entry = first === null ? undefined : entries.get(first);
-    return { id, first, parts: hunks, read: entry !== undefined && isReadToEnd(entry) };
+    const read = entry !== undefined && linesIn(hunks, known) <= entry.lines && isReadToEnd(entry);
+    return { id, first, parts: hunks, read };
   });
 }
 

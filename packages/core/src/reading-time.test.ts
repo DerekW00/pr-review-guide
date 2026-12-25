@@ -133,6 +133,19 @@ describe("addTime", () => {
     expect(addTime(first, [{ first: null, lines: 0, seconds: 60, endSeen: true }], "2026-12-24").last).toEqual(part(0));
   });
 
+  it("keeps the last section after a short look back at an earlier one", () => {
+    const file = read(read(empty, 0, 60), 1, 300, false);
+    expect(read(file, 0, 19).last).toEqual(part(1));
+    expect(read(file, 0, 20).last).toEqual(part(0));
+  });
+
+  it("asks for the end again when the section got more lines", () => {
+    const longer = { first: part(0), lines: 40, seconds: 1, endSeen: false };
+    expect(addTime(read(empty, 0, 600), [longer], "2026-12-24").sections).toEqual([
+      { first: part(0), lines: 40, seconds: 601, endSeen: false, day: "2026-12-24" },
+    ]);
+  });
+
   it("keeps one concept for a name, without case and punctuation", () => {
     const file = addTime(empty, [{ concept: "Partial index" }], "2026-12-20");
     expect(addTime(file, [{ concept: "partial-index." }], "2026-12-23").concepts).toEqual([
@@ -288,6 +301,42 @@ describe("flagged sections", () => {
 
   it("leaves out a section that was read to the end", () => {
     expect(shown(read(empty, 1, 30))).toMatchObject({ flagged: [], readStops: ["g2"] });
+  });
+});
+
+describe("a guide that groups the hunks in another way", () => {
+  const changed = hunks.map((each) => ({ ...each, text: "@@ -1,2 +1,2 @@\n-old\n+new" }));
+
+  function grouped(groups: readonly (readonly HunkView[])[]): UnitView {
+    const guide = view.guide?.state === "open" ? view.guide : undefined;
+    const stops = guide?.stops.flatMap((stop, index) => {
+      const group = groups[index];
+      return group ? [{ ...stop, hunks: group.map((each) => each.part) }] : [];
+    });
+    return {
+      ...view,
+      layers: view.layers.map((layer) => ({ ...layer, stops: [{ id: "s1", title: "All", hunks: changed }] })),
+      ...(guide && stops && { guide: { ...guide, stops } }),
+    };
+  }
+
+  it("does not count a section as read when only its first hunk was read", () => {
+    const file = read(empty, 0, 600);
+    expect(shown(file, grouped(changed.map((each) => [each])))).toMatchObject({ readStops: ["g1"] });
+    expect(shown(file, grouped([changed]))).toMatchObject({
+      flagged: [{ stopId: "g1", area: "auth" }],
+      readStops: [],
+      resume: { stopId: "g1" },
+    });
+  });
+
+  it("does not count it after one more second, but after its end was seen", () => {
+    const unit = grouped([changed]);
+    const more = (file: TimeFile, endSeen: boolean) =>
+      addTime(file, knownTime(unit, { sections: [{ first: part(0), seconds: 1, endSeen }], concepts: [] }), "2026-12-24");
+    const file = more(read(empty, 0, 600), false);
+    expect(shown(file, unit).readStops).toEqual([]);
+    expect(shown(more(file, true), unit)).toMatchObject({ flagged: [], readStops: ["g1"] });
   });
 });
 

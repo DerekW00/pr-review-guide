@@ -377,8 +377,8 @@ Update `prg` on every machine that shares these files: an older `prg` cannot rea
 - It holds no code, no question, no answer and nothing that you typed. No model and no context command gets it.
 - It is about time on the page, not about attention.
 - To turn it off, write `{ "version": 1, "on": false }` to `reading-time.json` in the config folder. Then `prg` measures, reads and shows nothing of it. If `prg` cannot read that file, reading time is off.
-- You can delete the files by hand. `prg` does not write over or delete a file that it cannot read, or one from a later version.
-- If the record folder is a git repository, the files are in it. To leave them out, add the line `*.time.json` to its `.gitignore`.
+- You can delete the files by hand. `prg` does not write over or delete a file that it cannot read, or one from a later version. When it deletes all reading times, it names each file that stays.
+- If the record folder is a git repository, the files are in it. To leave them out, add the line `*.time.json*` to its `.gitignore`. The last `*` is for a draft that stays when `prg` stops in the middle of a write.
 
 ### Code text
 

@@ -81,6 +81,25 @@ describe("renderQueue", () => {
     expect(render()).toEqual(["No open units."]);
   });
 
+  it.each<QueueReason>([
+    { kind: "due", label: "W-9", due: "2026-12-23", inDays: -2 },
+    { kind: "due", label: "W-9", due: "2026-12-25", inDays: 0 },
+    { kind: "due", label: "W-9", due: "2026-12-26", inDays: 1 },
+    { kind: "due", label: "W-9", due: null, inDays: 0 },
+    { kind: "asked", by: "mona" },
+    { kind: "asked", by: null },
+    { kind: "waiting", prs: 1 },
+    { kind: "waiting", prs: 3 },
+    { kind: "age", days: 0 },
+    { kind: "age", days: 1 },
+    { kind: "age", days: 6 },
+  ])("has no verdict, score or claim in a line: %o", (reason) => {
+    const minutes = [{ shown: 12, units: 5 }, { shown: "over_90", units: 0 }] as const;
+    const items = minutes.map((each) => ({ ...item(7), minutes: each, reason, conflict: true }));
+    const text = render({ items, askedUnread: true, searchIncomplete: false }).join("\n");
+    expect(text).not.toMatch(/%|\b(approved|lgtm|score|streak|learned|understand|faster|slower|only|safe|ready)\b/i);
+  });
+
   it("prints a title as plain characters", () => {
     const lines = render({ items: [item(7, ["a\u001b[2Jb\nc"])] });
     expect(lines).toHaveLength(1);

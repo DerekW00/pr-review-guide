@@ -311,6 +311,18 @@ describe("off and delete", () => {
   });
 });
 
+describe("delete with a file that prg cannot read", () => {
+  it("answers with the name of the file that stays, and deletes the others", async () => {
+    putQuickUnits();
+    const broken = timePath(world.records, DEEP_UNIT);
+    writeFileSync(broken, "{");
+    const response = await world.send("/api/reading-time", { delete: "all" });
+    expect(response.status).toBe(409);
+    expect(await response.text()).toContain(broken);
+    expect(names()).toEqual(["better-auth__better-auth__13094.time.json"]);
+  });
+});
+
 describe("learned minutes", () => {
   it("shortens a Skim or Standard unit after 5 units, in the queue and on the page alike", async () => {
     const minutesOf = async (ref: string) => (await queue()).items.find(({ id }) => id === ref)?.minutes;

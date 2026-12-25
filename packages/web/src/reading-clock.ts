@@ -25,7 +25,9 @@ export function createReadingClock(): ReadingClock {
   let paused = false;
 
   function add(section: string, ms: number): void {
-    unsent.set(section, (unsent.get(section) ?? 0) + ms);
+    const sum = (unsent.get(section) ?? 0) + ms;
+    unsent.delete(section);
+    unsent.set(section, sum);
   }
 
   function closeGap(at: number): void {
@@ -67,10 +69,13 @@ export function createReadingClock(): ReadingClock {
       return items;
     },
     giveBack(items) {
+      const newer = [...unsent];
+      unsent.clear();
       for (const { section, seconds, endSeen } of items) {
         add(section, seconds * 1000);
         if (endSeen) ended.add(section);
       }
+      for (const [section, ms] of newer) add(section, ms);
     },
   };
 }

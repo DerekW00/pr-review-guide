@@ -56,7 +56,7 @@ function readUnit(file: TimeFile, today: string): ReadUnit | null {
 }
 
 export function readUnits(files: readonly TimeFile[], today: string): readonly ReadUnit[] {
-  return files.flatMap((file) => readUnit(file, today) ?? []).sort((a, b) => a.day.localeCompare(b.day));
+  return files.flatMap((file) => readUnit(file, today) ?? []).sort((a, b) => b.day.localeCompare(a.day));
 }
 
 function median(values: readonly number[]): number {
@@ -79,8 +79,8 @@ export function minutesFor(size: UnitSize, read: readonly ReadUnit[]): Minutes {
   const kind = kindOf(size.depth);
   const same = read
     .filter((unit) => unit.kind === kind)
-    .sort((a, b) => a.day.localeCompare(b.day))
-    .slice(-MOST_UNITS);
+    .sort((a, b) => b.day.localeCompare(a.day))
+    .slice(0, MOST_UNITS);
   const n = same.length;
   if (n < FEWEST_UNITS) return { shown: shownMinutes(guess), units: 0 };
   const c = Math.min(C_LIMIT, (n / (n + 2)) * median(same.map((unit) => unit.y)));

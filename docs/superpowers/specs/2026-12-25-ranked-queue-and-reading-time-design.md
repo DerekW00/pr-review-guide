@@ -140,7 +140,7 @@ Without ticket data: `#52 #50 #38 #41 #29 #47 #55 #60` [R].
 - A gap belongs to the section that was on the reading line (`readIdOnLine`) at its start. Above the first section it is `top`. Do not use `stopOnLine`: it is `null` while a hunk can be marked [C].
 - `endSeen`: the bottom of the section was above the bottom of the free screen area. Do not use the `section-end` element, which is not always there.
 
-**A section counts as read to the end** when `endSeen` is true **and** it has at least `max(5, logic lines)` seconds. There is one rule for learning and for the "Not read to the end" line.
+**A section counts as read to the end** when `endSeen` is true **and** it has at least `max(5, logic lines)` seconds. There is one rule for learning and for the "Not read to the end" line. A section that has more logic lines now than at its last time message does not count, and its end must be seen again.
 
 **Sending.** The page keeps new seconds in memory. It sends them when the section changes, each 60 s while active, and when the page is hidden (`fetch` with `keepalive`). A failed send stays in memory and goes with the next one. An answer lost on the way can count up to about 60 s twice. Accept that. No error is shown.
 
@@ -165,13 +165,13 @@ Without ticket data: `#52 #50 #38 #41 #29 #47 #55 #60` [R].
 
 - The name is the path of the record with `.jsonl` replaced by `.time.json`, so a stack keeps its file when its bottom PR merges. **It must not end in `.jsonl`:** `readRecords` reads each such file and refuses unknown events [C].
 - A section is known by its first hunk (`first`; `null` is `top`). No commit id: new commits do not throw away what was read. A changed first hunk starts a new entry.
-- `last`: the last section that reached 20 s in total.
+- `last`: the last section that reached 20 s in total, or that got 20 s or more in one message. A short look back does not move it.
 - `lines`, `depth` and `prs` are filled in by the server, never by the page.
 - It holds paths, hashes, seconds, days and concept names. No clock time, no code, no question, no answer, no typed text.
 - Limits: 500 sections and 200 concepts (oldest day leaves first), 256 KiB. Write to a temporary file, then rename, one write at a time per file.
 - A broken or unknown file counts as no data. It is not overwritten. It never stops the queue or a unit.
 
-**Off and delete.** `reading-time.json` in the config folder: `{ "version": 1, "on": false }`. No file means on. A broken file means **off**. Off means: nothing is measured, read or shown. The block "Reading time" names the host and the folder and has two buttons: "Turn off" and "Delete all reading times". Delete removes only files that match `<owner>__<repo>__<number>.time.json` in the record folders. Deleting a file by hand works too.
+**Off and delete.** `reading-time.json` in the config folder: `{ "version": 1, "on": false }`. No file means on. A broken file means **off**. Off means: nothing is measured, read or shown. The block "Reading time" names the host and the folder and has two buttons: "Turn off" and "Delete all reading times". Delete removes only files that match `<owner>__<repo>__<number>.time.json` in the record folders, and drafts of them that a stopped write left. If a file or a folder stays, the answer is an error that names it, and the rest is deleted. Deleting a file by hand works too.
 
 The words are "reading time on this page". The page sees presence, not attention.
 
@@ -318,7 +318,7 @@ export function keepOrder<T extends { id: string }>(onScreen: readonly T[], rank
 | `POST /api/reading-time` | `{ "on": boolean }` or `{ "delete": "all" }` | `{}` |
 
 - The server finds the guide section whose first hunk is `first` and works out its lines. If there is none, it leaves the item out and does not fail.
-- The time route does not go through `inTurn`: a time message must not wait behind a mark. It has its own write queue. That queue is one for all time files, the switch and "Delete all", so no earlier write lands after "Turn off" or "Delete all" is answered.
+- The time route does not go through `inTurn`: a time message must not wait behind a mark. It has its own write queue. That queue is one for all time files, the switch and "Delete all", so no earlier write lands after "Turn off" or "Delete all" is answered. This holds in one process. Two `prg` processes can lose a time message of each other, and one can still write just after the other has answered.
 - It uses `current(ref)`, so it loads from GitHub only after a restart of `prg`.
 
 ## 8. Older prg, and no data
@@ -332,9 +332,9 @@ export function keepOrder<T extends { id: string }>(onScreen: readonly T[], rank
 
 - An older `prg` shows the old times and the old order. Nothing breaks, and no time is measured there.
 - Two machines have two sets of files unless the owner syncs the record folder. A sync keeps the last writer. The files are hints, so that is acceptable.
-- If the record folder is a git repository, the time files are in it. The README must say so, with the ignore line `*.time.json`.
+- If the record folder is a git repository, the time files are in it. The README must say so, with the ignore line `*.time.json*`, which also covers a draft.
 - No data, a broken file, or off: minutes from size, today's first open hunk, no extra line.
-- A later version of the file (`"version": 2`) counts as no data and is not overwritten. "Delete all" leaves it, and a broken file, in place.
+- A later version of the file (`"version": 2`) counts as no data and is not overwritten. "Delete all" leaves it, and a broken file, in place and names them.
 - One load reads at most 200 time files, the ones written last.
 
 ## 9. Left out

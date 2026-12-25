@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -122,11 +123,11 @@ describe("a file that is not a time file of this version", () => {
     ["too large", `${fileOf(UNIT)}${" ".repeat(TIME_LIMITS.bytes)}`],
   ];
 
-  it.each(cases)("%s: counts as no data, and is not written or deleted", async (_what, content) => {
+  it.each(cases)("%s: counts as no data, is not written or deleted, and is named", async (_what, content) => {
     const path = put(name, content);
     expect(await keep([section(0)])).toBe("unreadable");
     expect(await readTimes([dir])).toEqual([]);
-    await deleteTimes(root, [dir]);
+    await expect(deleteTimes(root, [dir])).rejects.toThrow(path);
     expect(readFileSync(path, "utf8")).toBe(content);
     expect(readdirSync(dir)).toEqual([name]);
   });
@@ -138,7 +139,7 @@ describe("a file that is not a time file of this version", () => {
     symlinkSync(target, join(dir, name));
     expect(await keep([section(0)])).toBe("unreadable");
     expect(await readTimes([dir])).toEqual([]);
-    await deleteTimes(root, [dir]);
+    await expect(deleteTimes(root, [dir])).rejects.toThrow(join(dir, name));
     expect(readFileSync(target, "utf8")).toBe(fileOf(UNIT));
     expect(readdirSync(dir)).toEqual([name]);
   });
@@ -163,6 +164,7 @@ describe("readTimes", () => {
     }
     const units = (await readTimes([dir])).map(({ unit }) => unit);
     expect(units).toHaveLength(MOST_TIME_FILES);
+    expect(units[0]).toBe(`octo/widgets#${MOST_TIME_FILES + 5}`);
     expect(units).toContain(`octo/widgets#${MOST_TIME_FILES + 5}`);
     expect(units).not.toContain("octo/widgets#5");
   });
@@ -185,6 +187,7 @@ describe("deleteTimes", () => {
       "octo__widgets__12.jsonl",
       "octo__widgets__12.md",
       "octo__widgets__12.time.json.bak",
+      "octo__widgets__12.time.json.tmp",
       "octo__widgets__x.time.json",
       "octo__widgets.time.json",
       "queue-hints.json",
@@ -194,6 +197,25 @@ describe("deleteTimes", () => {
     await deleteTimes(root, [dir, join(root, "none")]);
     expect(readdirSync(dir).sort()).toEqual([...others].sort());
     expect(readdirSync(outside)).toEqual(["octo__widgets__12.time.json"]);
+  });
+
+  it("deletes a draft that a stopped write left", async () => {
+    put("octo__widgets__12.time.json.96645.5d56328a159b.tmp", fileOf(UNIT));
+    put("octo__widgets__13.time.json.7.0123456789ab.tmp", "");
+    await deleteTimes(root, [dir]);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("deletes in every other folder, and in the same one, when a folder or a file cannot be read", async () => {
+    const bad = join(root, "bad");
+    writeFileSync(bad, "a file");
+    const broken = put("octo__widgets__11.time.json", "{");
+    await keep([section(0)]);
+    const deleting = deleteTimes(root, [bad, dir]);
+    await expect(deleting).rejects.toBeInstanceOf(UserError);
+    await expect(deleting).rejects.toThrow(bad);
+    await expect(deleting).rejects.toThrow(broken);
+    expect(readdirSync(dir)).toEqual(["octo__widgets__11.time.json"]);
   });
 
   it("deletes also what an earlier time message still writes", async () => {
@@ -234,6 +256,13 @@ describe("the switch", () => {
       expect(readFileSync(switchPath(root), "utf8")).toBe(content);
     },
   );
+
+  it("is off when the file is a link to nothing, and keeps the link", async () => {
+    symlinkSync(join(root, "gone.json"), switchPath(root));
+    expect(await readingIsOn(root)).toBe(false);
+    await expect(turnReading(root, true)).rejects.toBeInstanceOf(UserError);
+    expect(lstatSync(switchPath(root)).isSymbolicLink()).toBe(true);
+  });
 
   it("lets no write through after it is off", async () => {
     await keep([section(0)]);

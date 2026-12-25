@@ -96,6 +96,12 @@ describe("minutesFor", () => {
     expect(minutesFor(size("Standard", 120), [...recent, ...old])).toEqual({ shown: 30, units: 12 });
   });
 
+  it("uses the newest 12 when more were read on one day", () => {
+    const fast = Array.from({ length: 12 }, () => readInFull("Standard", 120, 9));
+    const slow = Array.from({ length: 12 }, () => readInFull("Standard", 120, 60));
+    expect(minutesFor(size("Standard", 120), readUnits([...fast, ...slow], TODAY))).toEqual({ shown: 20, units: 12 });
+  });
+
   it("is at most three times the guess", () => {
     expect(minutesFor(size("Skim", 20), units("light", Math.log(8), 12)).shown).toBe(25);
   });

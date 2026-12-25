@@ -100,9 +100,29 @@ describe("createReadingClock", () => {
     clock.input(s(30), "a");
     clock.giveBack(failed);
     expect(clock.take()).toEqual([
-      { section: "a", seconds: 23, endSeen: true },
       { section: "b", seconds: 7, endSeen: false },
+      { section: "a", seconds: 23, endSeen: true },
     ]);
+  });
+
+  it("puts the section that was read last at the end, also after failed sends", () => {
+    const clock = createReadingClock();
+    const sections = () => {
+      const items = clock.take();
+      clock.giveBack(items);
+      return items.map(({ section }) => section);
+    };
+    clock.input(s(0), "a");
+    clock.input(s(30), "b");
+    clock.input(s(60), "a");
+    clock.input(s(90), "a");
+    expect(sections()).toEqual(["b", "a"]);
+    expect(sections()).toEqual(["b", "a"]);
+    const failed = clock.take();
+    clock.input(s(95), "c");
+    clock.input(s(120), "c");
+    clock.giveBack(failed);
+    expect(sections()).toEqual(["b", "a", "c"]);
   });
 
   it("sends at most 600 seconds for a section and keeps the rest", () => {

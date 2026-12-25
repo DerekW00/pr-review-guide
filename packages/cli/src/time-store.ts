@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { dirname, join } from "node:path";
 import { addTime, TIME_LIMITS, TimeFile, type AddedTime } from "@prg/core";
 import { z } from "zod";
 import { isMissingFile, UserError } from "./errors.js";
@@ -12,6 +12,7 @@ export const MOST_TIME_FILES = 200;
 
 const OWNER_ONLY = 0o600;
 const TIME_NAME = /^[\w.-]+__[\w.-]+__[1-9]\d*\.time\.json$/;
+const TIME_OR_DRAFT_NAME = /^[\w.-]+__[\w.-]+__[1-9]\d*\.time\.json(?:\.\d+\.[0-9a-f]{12}\.tmp)?$/;
 const UNIT_ID = /^[\w.-]+\/[\w.-]+#[1-9]\d*$/;
 const NO_LINK = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
@@ -40,11 +41,16 @@ async function writeWhole(path: string, content: string): Promise<void> {
   }
 }
 
+async function isAbsent(path: string): Promise<boolean> {
+  return lstat(path).then(() => false, isMissingFile);
+}
+
 async function readSwitch(configDir: string): Promise<boolean | "unreadable"> {
+  const path = switchPath(configDir);
   try {
-    return SwitchFile.parse(JSON.parse(await readFile(switchPath(configDir), "utf8"))).on;
+    return SwitchFile.parse(JSON.parse(await readFile(path, "utf8"))).on;
   } catch (error) {
-    return isMissingFile(error) ? true : "unreadable";
+    return isMissingFile(error) && (await isAbsent(path)) ? true : "unreadable";
   }
 }
 
@@ -94,9 +100,9 @@ async function writtenAt(path: string): Promise<number | null> {
   }
 }
 
-async function timePaths(folder: string): Promise<string[]> {
+async function pathsIn(folder: string, wanted: RegExp): Promise<string[]> {
   try {
-    return (await readdir(folder)).filter((name) => TIME_NAME.test(name)).map((name) => join(folder, name));
+    return (await readdir(folder)).filter((name) => wanted.test(name)).map((name) => join(folder, name));
   } catch (error) {
     if (isMissingFile(error)) return [];
     throw new UserError(`cannot read record folder ${folder}`, { cause: error });
@@ -104,7 +110,7 @@ async function timePaths(folder: string): Promise<string[]> {
 }
 
 export async function readTimes(folders: readonly string[]): Promise<TimeFile[]> {
-  const paths = (await Promise.all(folders.map((folder) => timePaths(folder).catch(() => [])))).flat();
+  const paths = (await Promise.all(folders.map((folder) => pathsIn(folder, TIME_NAME).catch(() => [])))).flat();
   const dated = await Promise.all(paths.map(async (path) => ({ path, at: await writtenAt(path) })));
   const newest = dated
     .flatMap(({ path, at }) => (at === null ? [] : [{ path, at }]))
@@ -137,15 +143,26 @@ export function keepTime(
   });
 }
 
+async function deleteAt(path: string): Promise<string | null> {
+  const readable = path.endsWith(".tmp") || (await readTimeAt(path)) !== "unreadable";
+  if (!readable) return `prg cannot read ${path}, so it stays`;
+  return rm(path, { force: true }).then(
+    () => null,
+    () => `cannot delete ${path}`,
+  );
+}
+
 export function deleteTimes(configDir: string, folders: readonly string[]): Promise<void> {
   return inTurn(switchPath(configDir), async () => {
-    const paths = (await Promise.all(folders.map(timePaths))).flat();
-    const failed: string[] = [];
-    for (const path of paths) {
-      const found = await readTimeAt(path);
-      if (found === null || found === "unreadable") continue;
-      await rm(path, { force: true }).catch(() => failed.push(basename(path)));
+    const problems: string[] = [];
+    for (const folder of folders) {
+      const paths = await pathsIn(folder, TIME_OR_DRAFT_NAME).catch(() => null);
+      if (paths === null) problems.push(`cannot read record folder ${folder}`);
+      for (const path of paths ?? []) {
+        const problem = await deleteAt(path);
+        if (problem !== null) problems.push(problem);
+      }
     }
-    if (failed.length > 0) throw new UserError(`cannot delete these reading times: ${failed.join(", ")}`);
+    if (problems.length > 0) throw new UserError(`Not all reading times were deleted: ${problems.join("; ")}`);
   });
 }
