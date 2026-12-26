@@ -28,6 +28,7 @@ const sectionNames = () =>
     .map((each) => each.textContent)
     .filter((each) => /^\d\. /.test(each ?? ""));
 const sectionOf = (name: string) => page().getByRole("region", { name });
+const frame = () => act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
 const rail = () => within(screen.getByRole("complementary", { name: "Unit outline" }));
 const guideDone: GuideFrame = {
   type: "done",
@@ -312,6 +313,7 @@ describe("the mark of a whole section", () => {
     await app.user.click(within(sectionOf("2. Then the lifetime")).getByRole("button", { name: MARK_SECTION }));
     expect(app.marks()).toHaveLength(1);
     expect(panel().getByText(/^This section is marked\./)).toBeDefined();
+    await frame();
     at = 2000;
     await app.user.click(within(sectionOf("2. Then the lifetime")).getByRole("button", { name: MARK_SECTION }));
     expect(app.marks()).toHaveLength(2);
@@ -431,7 +433,7 @@ describe("a unit with no valid guide", () => {
     await idle();
     await app.user.keyboard("1");
     expect(app.marks()).toEqual([]);
-    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    await frame();
     at = 6000;
     await app.user.keyboard("1");
     expect(app.marks()).toHaveLength(1);
