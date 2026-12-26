@@ -87,6 +87,20 @@ describe("the time to read a unit", () => {
   });
 });
 
+describe("the titles of a stack", () => {
+  const titles = () =>
+    within(screen.getByRole("list", { name: "Pull requests in this stack" }))
+      .getAllByRole("listitem")
+      .map((row) => row.querySelector(".stack-title")?.textContent?.trim());
+
+  it("are in the header of a unit with a guide, with control characters as text", async () => {
+    const [bottom, ...above] = view.layers;
+    if (!bottom) throw new Error("a stack is expected");
+    await openApp({ ...view, layers: [{ ...bottom, title: "a\u2066b" }, ...above] });
+    expect(titles()).toEqual(["a\\u2066b", "Use the new keys"]);
+  });
+});
+
 describe("a return to a unit with reading times", () => {
   it("opens the section that the server names, says so, and marks nothing", async () => {
     const app = await openApp(returned());
@@ -109,6 +123,12 @@ describe("a return to a unit with reading times", () => {
     await openApp(marked([session.part], returned({ resume: left("g3", 2) }, base)));
     expect(openNames()).toEqual([LIFETIME]);
     expect(currentPath()).toBe("src/util.ts");
+  });
+
+  it("says that the last section was read when the page opens another one", async () => {
+    await openApp(returned({ resume: left("g3", 2) }));
+    expect(openNames()).toEqual([LIFETIME]);
+    expect(page().getByText("You read section 1 to the end on 2026-12-23. This is section 2.")).toBeDefined();
   });
 
   it("keeps the place during the visit when the server names another one", async () => {
@@ -157,10 +177,25 @@ describe("the marks after a return", () => {
     return { time, now: () => time.at };
   };
 
+  it("marks nothing until the page has been still for a moment", async () => {
+    const { time, now } = clock();
+    const app = await openApp(returned(), { now });
+    await frame();
+    time.at += SETTLE_MS - 1;
+    await app.user.keyboard("1");
+    expect(app.marks()).toEqual([]);
+    expect(panel().getByText("Moved to where you left")).toBeDefined();
+    time.at += 1;
+    await app.user.keyboard("1");
+    expect(app.marks()).toEqual([{ action: "mark", part: session.part, mark: "explained" }]);
+  });
+
   it("takes one mark for the hunk that is current, and no second one for a double press", async () => {
     const stops = [callers, { ...lifetime, hunks: [session.part, util.part] }];
-    const { now } = clock();
+    const { time, now } = clock();
     const app = await openApp(returned({ resume: left("g3", 2) }, { ...view, guide: { ...guide, stops } }), { now });
+    await frame();
+    time.at += SETTLE_MS;
     fireEvent.keyDown(document.body, { key: "1" });
     fireEvent.keyDown(document.body, { key: "1" });
     await waitFor(() => expect(app.marks()).toHaveLength(1));
@@ -175,6 +210,8 @@ describe("the marks after a return", () => {
   ])("marks nothing while the hunk %s", async (_name, [top = 0, bottom = 0]) => {
     const { time, now } = clock();
     const app = await openApp(returned(), { now });
+    await frame();
+    time.at += SETTLE_MS;
     vi.stubGlobal("innerHeight", 900);
     setRect(regionOf(session), top, bottom);
     await app.user.keyboard("1");
@@ -231,21 +268,30 @@ describe("the sections not read to the end", () => {
     { stopId: "g2", area: "raised by a model" },
   ];
 
-  it("names them in page order on a return and at the end of a section", async () => {
+  it("names them in page order on a return, and those before it at the end of a section", async () => {
     await openApp(returned({ flagged }));
     const text = "Not read to the end: 1. Start at the callers (raised by a model), 3. Rename in the helper (auth)";
     expect(backAt()?.textContent).toContain(text);
-    expect(endOf(2).getByText((_text, element) => element?.textContent === `You can stop here. ${text}`)).toBeDefined();
+    expect(endOf(2).getByText(/You can stop here/).parentElement?.textContent).toBe(
+      "You can stop here. Not read to the end: 1. Start at the callers (raised by a model)",
+    );
   });
 
   it("names three at most and counts the rest", async () => {
     const stops = [0, 1, 2, 3, 4].map((at) => ({ ...callers, id: `s${at}`, title: `Part ${at}` }));
     const many: OpenGuide = { ...guide, stops, concepts: [] };
     const all = stops.map(({ id }) => ({ stopId: id, area: "auth" }));
-    await openApp({ ...view, guide: many, reading: { ...reading, flagged: all } });
-    expect(endOf(1).getByText(/You can stop here/).parentElement?.textContent).toBe(
-      "You can stop here. Not read to the end: 1. Part 0 (auth), 2. Part 1 (auth), 3. Part 2 (auth) and 2 more",
+    await openApp(returned({ resume: left("s0", 1), flagged: all }, { ...view, guide: many }));
+    expect(backAt()?.querySelector(".not-read")?.textContent).toBe(
+      "Not read to the end: 1. Part 0 (auth), 2. Part 1 (auth), 3. Part 2 (auth) and 2 more",
     );
+    expect(endOf(1).getByText(/You can stop here/).parentElement?.textContent).toBe("You can stop here.");
+  });
+
+  it("names them also on a return to the first section", async () => {
+    await openApp(returned({ resume: left("g2", 2), flagged }));
+    expect(openNames()).toEqual([CALLERS]);
+    expect(backAt()?.querySelector(".not-read")?.textContent).toMatch(NOT_READ);
   });
 
   it("is not above the code on a first visit", async () => {
@@ -255,12 +301,9 @@ describe("the sections not read to the end", () => {
 
   it("shows control characters of a title and an area as text", async () => {
     const stops = [{ ...callers, title: "a\u2066b" }];
-    await openApp({
-      ...view,
-      guide: { ...guide, stops, concepts: [] },
-      reading: { ...reading, flagged: [{ stopId: "g2", area: "c\u202ed" }] },
-    });
-    expect(endOf(1).getByText(/You can stop here/).parentElement?.textContent).toContain("1. a\\u2066b (c\\u202Ed)");
+    const fields = { resume: left("g2", 1), flagged: [{ stopId: "g2", area: "c\u202ed" }] };
+    await openApp(returned(fields, { ...view, guide: { ...guide, stops, concepts: [] } }));
+    expect(backAt()?.querySelector(".not-read")?.textContent).toContain("1. a\\u2066b (c\\u202Ed)");
   });
 });
 
@@ -285,6 +328,11 @@ describe("the end of a section with no mark", () => {
     expect(endOf(1).getAllByRole("button")).toHaveLength(1);
   });
 
+  it("goes past a later section that is marked", async () => {
+    await openApp(marked([session.part]));
+    expect(endOf(1).getByRole("button", { name: "Next: Rename in the helper" })).toBeDefined();
+  });
+
   it("goes on in a unit that has ended and offers no second end", async () => {
     const app = await openApp({ ...marked([use.part, session.part, util.part]), endState: "can_explain" });
     await app.user.click(endOf(1).getByRole("button", { name: "Next: Then the lifetime" }));
@@ -302,6 +350,39 @@ describe("a concept that was explained before", () => {
     expect(endOf(2).queryByText("Answer in your head first.")).toBeNull();
     expect(endOf(2).getByText("Who notices when the end moves?")).toBeDefined();
     expect(endOf(2).getByRole("button", { name: "Show the answer" })).toBeDefined();
+  });
+});
+
+describe("a section that is read to the end while the reader stays there", () => {
+  it("leaves the line at its own end as soon as it has one second for each changed line", async () => {
+    const text = `@@ -1 +1,9 @@\n${"+line\n".repeat(9)}`;
+    const layers = view.layers.map((layer) => ({
+      ...layer,
+      stops: layer.stops.map((stop) => ({
+        ...stop,
+        hunks: stop.hunks.map((hunk) => (hunk.part.path === "src/use.ts" ? { ...hunk, text } : hunk)),
+      })),
+    }));
+    const time = { at: 10_000 };
+    const flagged = [{ stopId: "g2", area: "auth" }];
+    const app = await openApp(
+      { ...view, layers, reading: { ...reading, flagged } },
+      { now: () => time.at, time: async (_view, { sections }) => ({ ...reading, flagged: sections[0]?.endSeen ? [] : flagged }) },
+    );
+    const section = document.getElementById("section-g2");
+    if (section) setRect(section, 0, 500);
+    const stay = async (ms: number) => {
+      time.at += ms;
+      fireEvent.pointerMove(window);
+      await frame();
+      await frame();
+    };
+    await stay(0);
+    await stay(8000);
+    expect(app.times).toEqual([]);
+    await stay(1000);
+    expect(app.times).toEqual([{ sections: [{ first: use.part, seconds: 9, endSeen: true }], keepalive: false }]);
+    expect(endOf(1).getByText(/You can stop here/).parentElement?.textContent).toBe("You can stop here.");
   });
 });
 
@@ -329,6 +410,12 @@ describe("where the time is kept", () => {
     expect(app.times).toEqual([]);
   });
 
+  it("says in the block that the time file cannot be read", async () => {
+    await openApp({ ...view, reading: { ...reading, unreadable: true } });
+    const text = "prg cannot read the time file of this unit in ~/pr-records/widgets on my-server. It keeps no time for it.";
+    expect(block().getByText(text)).toBeDefined();
+  });
+
   it("leaves the header while the times cannot be sent, and in the order of the rules", async () => {
     const app = await openApp(view, { time: () => Promise.reject(new Error("no server")) });
     await app.user.click(page().getByText("Rules, files not checked, reading order"));
@@ -351,7 +438,7 @@ describe("the switch and the delete", () => {
 
   it("turns off from the header, forgets the return line and keeps the focus on the page", async () => {
     const app = await openApp(returned(), { readingTime: off });
-    await app.user.click(within(screen.getByText(KEPT)).getByRole("button", { name: "Turn off" }));
+    await app.user.click(within(screen.getByText(KEPT)).getByRole("button", { name: "Turn off reading time" }));
     await idle();
     expect(app.readingChanges).toEqual([{ on: false }]);
     expect(screen.queryByText(KEPT)).toBeNull();
@@ -367,7 +454,7 @@ describe("the switch and the delete", () => {
 
   it("shows an error of the switch in the header where it was pressed", async () => {
     const app = await openApp(view, { readingTime: () => Promise.reject(new Error("The folder cannot be written")) });
-    await app.user.click(within(screen.getByText(KEPT)).getByRole("button", { name: "Turn off" }));
+    await app.user.click(within(screen.getByText(KEPT)).getByRole("button", { name: "Turn off reading time" }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("The folder cannot be written");
     expect(alert.closest(".unit-header")).not.toBeNull();

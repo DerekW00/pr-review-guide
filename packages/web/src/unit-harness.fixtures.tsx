@@ -276,6 +276,7 @@ export async function openApp(initial: UnitView, { slow = [], now = unhurriedClo
 export async function loaded(): Promise<void> {
   await screen.findByRole("button", { name: "Show the record page" });
   await idle();
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 }
 
 export function idle(): Promise<void> {

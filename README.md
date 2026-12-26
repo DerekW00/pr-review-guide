@@ -382,7 +382,7 @@ Update `prg` on every machine that shares these files: an older `prg` cannot rea
 - It is about time on the page, not about attention.
 - The page measures while a guide is open in the order from the model, and while its window is in front. It sends the seconds to `prg` on this machine.
 - A section is read to the end when its end was on the screen and you were on it for at least 5 seconds, and for at least one second for each changed line outside tests and generated files.
-- Until you read a first section to the end, the top of each unit says where the times are kept, with "Turn off".
+- Until you read a first section to the end, the top of each unit with a guide says where the times are kept, with "Turn off".
 - To turn it off, open "Reading time" at the end of the page of a unit and press "Turn off". Then `prg` measures, reads and shows nothing of it, for all units. "Turn on" is in the same place. The switch is `reading-time.json` in the config folder: `{ "version": 1, "on": false }`. If `prg` cannot read that file, reading time is off.
 - "Delete all reading times", in the same place, asks once more and then deletes the files of all units in all record folders. Your marks stay.
 - You can delete the files by hand. `prg` does not write over or delete a file that it cannot read, or one from a later version. After "Delete all reading times", the page names each file that stays.

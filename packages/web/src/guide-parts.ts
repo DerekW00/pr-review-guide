@@ -105,11 +105,15 @@ export function backText(parts: readonly GuidePart[], layers: readonly LayerView
 export function leftText(
   parts: readonly GuidePart[],
   { stops }: OpenGuide,
-  { leftAt, day }: NonNullable<ReadingView["resume"]>,
+  { stopId, leftAt, day }: NonNullable<ReadingView["resume"]>,
 ): string {
   const left = leftAt === null ? undefined : stops[leftAt - 1];
   const at = parts.find(({ stop }) => stop.id === left?.id);
-  return at ? `You left at section ${at.number} on ${day}.` : `You left on ${day}. That section has changed.`;
+  if (!at) return `You left on ${day}. That section has changed.`;
+  const opened = parts.find(({ stop }) => stop.id === stopId);
+  return opened && opened !== at
+    ? `You read section ${at.number} to the end on ${day}. This is section ${opened.number}.`
+    : `You left at section ${at.number} on ${day}.`;
 }
 
 const MOST_NAMED = 3;
@@ -150,6 +154,10 @@ export function sectionTextId(stopId: string): string {
 
 export function sectionEndId(stopId: string): string {
   return `section-end-${stopId}`;
+}
+
+export function sectionNextId(stopId: string): string {
+  return `section-next-${stopId}`;
 }
 
 export const BACK_ID = "back-at";

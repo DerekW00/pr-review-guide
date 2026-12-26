@@ -112,6 +112,7 @@ export function UnitStream({
     />
   );
   const hasShortTitle = isStack && !isDrawerMode;
+  const showsStackTitles = state.order === "model";
 
   const { area, open: card } = view.cards ?? {};
   const pending: PendingQuestion | null =
@@ -342,9 +343,10 @@ export function UnitStream({
             {view.layers.map((layer) => (
               <li key={layer.ref.number} className="stack-pr-row mono">
                 #{layer.ref.number}
+                {showsStackTitles && <span className="stack-title"> {showBidi(layer.title)}</span>}
                 <span className="stack-commit">
                   {" "}
-                  · <span className="stack-commit-word">commit </span>
+                  · {!showsStackTitles && <span className="stack-commit-word">commit </span>}
                   {layer.commit.slice(0, 7)}
                 </span>{" "}
                 <PrLinkList number={layer.ref.number} links={layer.links} />

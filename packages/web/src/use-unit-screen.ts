@@ -1,6 +1,7 @@
 import {
   END_STATE_LABELS,
   isOpen,
+  sectionLines,
   type CardAction,
   type CiteView,
   type Depth,
@@ -75,6 +76,7 @@ const BROUGHT_FOR_UNDO = "Brought hunk into view. Press again to take back its m
 const NOTHING_TO_TAKE_BACK = "There is no mark to take back here.";
 const KEYS_PAUSED = "The text field closed. Click or press Tab to use the keys again.";
 const MOVED_TO_NEXT = "Moved to the next hunk";
+const MOVED_TO_LEFT = "Moved to where you left";
 const MOVED_TO_END = "Moved to the end of the unit";
 const GUIDE_CAME = "The guide is here now";
 const SECTION_MARKED = "This section is marked. Go back to a hunk to change its mark.";
@@ -509,11 +511,23 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     };
   }, [api, id, loadAttempt, placesOf, setCurrentHunk, show, trackShown]);
 
+  const movedByItself = useCallback(
+    (note: string) => {
+      const move: AutoMove = { at: now(), note };
+      autoMoveRef.current = move;
+      requestAnimationFrame(() => {
+        if (autoMoveRef.current === move) autoMoveRef.current = { at: now(), note };
+      });
+    },
+    [now],
+  );
+
   useEffect(() => {
     if (!view || resumeAtRef.current === null) return;
     scrollToLanding(resumeAtRef.current);
     resumeAtRef.current = null;
-  }, [view]);
+    movedByItself(MOVED_TO_LEFT);
+  }, [movedByItself, view]);
 
   useEffect(() => {
     if (back !== null) announce(back.text);
@@ -563,17 +577,6 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     target?.focus({ preventScroll: true });
     target?.scrollIntoView({ block: "start" });
   }, [setCurrentHunk]);
-
-  const movedByItself = useCallback(
-    (note: string) => {
-      const move: AutoMove = { at: now(), note };
-      autoMoveRef.current = move;
-      requestAnimationFrame(() => {
-        if (autoMoveRef.current === move) autoMoveRef.current = { at: now(), note };
-      });
-    },
-    [now],
-  );
 
   const isCovered = useCallback(() => latestRef.current.drawerOpen || isDialogOpen(), []);
 
@@ -740,7 +743,9 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     isOn: guideParts.length > 0 && view?.reading !== undefined && !view.reading.unreadable && !readingChanges,
     parts: guideParts,
     sections,
+    linesOf: ({ stop }) => (view ? sectionLines(view, stop.hunks) : 0),
     now,
+    isCovered,
     onAnswer: onReading,
     onFailure: () => setTimeNotSaved(true),
   });

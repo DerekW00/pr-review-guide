@@ -121,6 +121,27 @@ describe("QueueScreen", () => {
     expect(screen.queryByText(/not read|not used/)).toBeNull();
   });
 
+  it("holds no score and no claim", () => {
+    const [due, stack, old] = rankedView.items;
+    if (!due || !stack || !old) throw new Error("three units are expected");
+    const items: QueueUnit[] = [
+      { ...due, minutes: { shown: 5, units: 5 } },
+      { ...stack, reason: { kind: "asked", by: null }, overridden: true },
+      old,
+    ];
+    const { container } = render(
+      <QueueScreen
+        view={{ ...rankedView, items, hidden: [stack], closedUnits: 3, unread: 2, askedUnread: true }}
+        orderChanged
+        onShowOrder={() => {}}
+      />,
+    );
+    expect(container.textContent).toContain("Show new order");
+    expect(container.textContent).not.toMatch(
+      /%|\b(score|streak|learned|understand|faster|slower|only|safe|ready|approved|LGTM)\b/i,
+    );
+  });
+
   it("shows every open unit in one list, in the given order, and never says what fits the day", () => {
     const long = { ...queueView.items[1]!, id: "octo/widgets#11", minutes: { shown: "over_90", units: 0 } as const };
     const { container } = render(<QueueScreen view={{ ...queueView, items: [long, ...queueView.items] }} />);
@@ -355,8 +376,10 @@ describe("the order of the rows", () => {
     const show = await screen.findByRole("button", { name: "Show new order" });
     expect(shownIds()).toEqual([due.id, stack.id, old.id, fresh.id]);
     expect(screen.getByText("The order changed.", { selector: ".queue-order" })).toBeDefined();
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("The order changed."));
 
     await user.click(show);
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("New order shown."));
     expect(shownIds()).toEqual([due.id, fresh.id, old.id, stack.id]);
     expect(screen.queryByRole("button", { name: "Show new order" })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole("list", { name: "Open units" }));

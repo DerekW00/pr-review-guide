@@ -33,7 +33,7 @@ Critical · about 40 min to read all of it · from size
 prg keeps your reading time in ~/pr-records/widgets on my-server.   Turn off
 ```
 
-The last line shows on each unit page until the first section is read to the end. After that it is only in the closed block "Reading time" at the end of the page.
+The last line shows on each unit page with a guide until the first section is read to the end. After that it is only in the closed block "Reading time" at the end of the page.
 
 **After 5 units, on the second visit to a unit.**
 
@@ -61,11 +61,11 @@ Explained on 2026-12-11 in octo/widgets#47.      Show the answer
 
 ```
 Next: Verification
-You can stop here. Not read to the end: 6. Key rotation (auth)
+You can stop here. Not read to the end: 2. Key rotation (auth)
 ```
 
 - **The end must not depend on marks.** A reader who marks nothing must see it too.
-- At most 3 titles in "Not read to the end", then `and 2 more`.
+- At most 3 titles in "Not read to the end", then `and 2 more`. At the end of a section the line names only sections before it. On a return it names all.
 - Row: only the title of the bottom PR. The titles of a stack are on the unit page.
 
 ## 2. Ranking
@@ -134,15 +134,15 @@ Without ticket data: `#52 #50 #38 #41 #29 #47 #55 #60` [R].
 
 **The clock** (`reading-clock.ts`, pure: inputs and times in, seconds out)
 
-- It runs when the page is visible, has focus, and a guide is open in the model order. Without a guide, nothing is measured in version 1.
+- It runs when the page is visible, has focus, a guide is open in the model order, and neither the outline drawer nor a dialog covers the code. Without a guide, nothing is measured in version 1.
 - Input: scroll, key, click, pointer move. Each gap between two inputs counts `min(gap, 120 s)`. Losing focus or visibility ends the gap at that moment.
 - Why 120 [J]: a still screen of code can take minutes, and a shorter limit makes a careful reader look fast. A walk to the kitchen adds at most 2 minutes. Too long is the safe mistake here.
 - A gap belongs to the section that was on the reading line (`readIdOnLine`) at its start. Above the first section it is `top`. Do not use `stopOnLine`: it is `null` while a hunk can be marked [C].
-- `endSeen`: the bottom of the section was above the bottom of the free screen area. A section that was jumped over in one step does not count, because its end was never on the screen.
+- `endSeen`: the bottom of the "Next" button of the section (without one: of the section) was above the bottom of the free screen area. A section that was jumped over in one step does not count, because its end was never on the screen. An end that is there for one frame only does not count.
 
 **A section counts as read to the end** when `endSeen` is true **and** it has at least `max(5, logic lines)` seconds. There is one rule for learning and for the "Not read to the end" line. A section that has more logic lines now than at its last time message does not count, and its end must be seen again.
 
-**Sending.** The page keeps new seconds in memory. It sends them when the section changes, each 60 s while active, and when the page is hidden (`fetch` with `keepalive`). A failed send stays in memory and goes with the next one. An answer lost on the way can count up to about 60 s twice. Accept that. No error is shown.
+**Sending.** The page keeps new seconds in memory. It sends them when the section changes, when a section has just been read to the end, each 60 s while active, and when the page is hidden (`fetch` with `keepalive`). A failed send stays in memory and goes with the next one. An answer lost on the way can count up to about 60 s twice. Accept that. No error is shown.
 
 **Storage.** One small file per unit, **in the record folder of its repository**, beside the record:
 
@@ -242,7 +242,7 @@ Five light units, each read in full: Standard 120 in 12 min, Skim 20 in 4, Stand
 
 | | Signal | Rule | Line shown | Undo |
 | --- | --- | --- | --- | --- |
-| 1. Resume | `last` | Open that section. If it was read to the end, open the next one that was not. If its first hunk is gone, open the first section not read to the end. Without time data, today's rule stays | `You left at section 4 on 2026-12-23.` | `Start from the top` |
+| 1. Resume | `last` | Open that section. If it was read to the end, open the next one that was not, and say `You read section 4 to the end on 2026-12-23. This is section 5.` If its first hunk is gone, open the first section not read to the end. Without time data, today's rule stays | `You left at section 4 on 2026-12-23.` | `Start from the top` |
 | 2. Risky and not read | Sections read to the end | List flagged sections that were not. Shown on return and at each section end | `Not read to the end: 6. Key rotation (auth)` | Read it |
 | 3. Minutes | Section 4 | Section 4 | `from size and your last 5 …` | Turn off, or delete |
 | 4. Explained before | The answer of a concept stayed open for 5 s | A concept with the same name (no case, no punctuation) in a later guide gets one line with the last date and unit. Nothing folds | `Explained on 2026-12-11 in octo/widgets#47.` | Turn off, or delete |

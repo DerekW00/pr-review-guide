@@ -87,8 +87,10 @@ describe("the marks at the end of a section", () => {
   });
 
   it.each([true, false])("gives one mark for a double press on the last hunk (slow save: %s)", async (slow) => {
-    const { now } = clock();
+    const { time, now } = clock();
     const app = await openApp(marked([use.part]), { now, slow: slow ? ["mark"] : [] });
+    await frame();
+    time.at += SETTLE_MS;
     fireEvent.keyDown(document.body, { key: "1" });
     fireEvent.keyDown(document.body, { key: "1" });
     await waitFor(() => expect(app.marks()).toHaveLength(1));

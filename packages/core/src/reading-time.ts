@@ -161,6 +161,10 @@ function linesIn(parts: readonly PartKey[], hunks: ReadonlyMap<string, HunkView>
   }, 0);
 }
 
+export function sectionLines(view: UnitView, parts: readonly PartKey[]): number {
+  return linesIn(parts, hunksByPart(view));
+}
+
 export function knownTime(view: UnitView, { sections, concepts }: Omit<TimeRequest, "ref">): readonly AddedTime[] {
   const { guide } = view;
   if (guide?.state !== "open") return [];

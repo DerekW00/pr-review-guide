@@ -1,8 +1,8 @@
-import type { PartKey, ReadingView, TimeRequest } from "@prg/core";
+import { isReadToEnd, type PartKey, type ReadingView, type TimeRequest } from "@prg/core";
 import { useCallback, useEffect, useRef } from "react";
 import type { Api } from "./api.js";
 import { readingLine } from "./current-hunk.js";
-import { isShown, sectionId, type GuidePart, type OpenSections } from "./guide-parts.js";
+import { isShown, sectionId, sectionNextId, type GuidePart, type OpenSections } from "./guide-parts.js";
 import { readFreeSpan, readIdOnLine, readSpan } from "./hunk-geometry.js";
 import { hunkId } from "./parts.js";
 import { createReadingClock } from "./reading-clock.js";
@@ -18,9 +18,17 @@ export interface ReadingClockOptions {
   readonly isOn: boolean;
   readonly parts: readonly GuidePart[];
   readonly sections: OpenSections;
+  readonly linesOf: (part: GuidePart) => number;
   readonly now: () => number;
+  readonly isCovered: () => boolean;
   readonly onAnswer: (reading: ReadingView | null) => void;
   readonly onFailure: () => void;
+}
+
+interface OpenPart {
+  readonly key: string;
+  readonly id: string;
+  readonly part: GuidePart;
 }
 
 interface RunningClock {
@@ -45,25 +53,32 @@ export function useReadingClock({ id, api, isOn, ...options }: ReadingClockOptio
     if (!isOn) return;
     const clock = createReadingClock();
     const firstOf = new Map<string, PartKey | null>([[TOP, null]]);
-    const endsSeen = new Set<string>();
+    const linesOfEnded = new Map<string, number>();
+    const sentAsRead = new Set<string>();
     let section: string | null = null;
+    let sectionLeft = false;
     let frame: number | null = null;
+    let endFrame: number | null = null;
     let asked = 0;
     let answered = 0;
     let stopped = false;
 
-    function openParts(): { key: string; id: string }[] {
+    function canRead(): boolean {
+      return isAttentive() && !latest.current.isCovered();
+    }
+
+    function openParts(): OpenPart[] {
       const { parts, sections } = latest.current;
       return parts.flatMap((part) => {
         const [first] = part.stop.hunks;
         if (!first || !isShown(sections, part.stop)) return [];
         const key = keyOf(part);
         firstOf.set(key, first);
-        return [{ key, id: sectionId(part.stop.id) }];
+        return [{ key, id: sectionId(part.stop.id), part }];
       });
     }
 
-    function sectionNow(open: ReturnType<typeof openParts>): string | null {
+    function sectionNow(open: readonly OpenPart[]): string | null {
       const free = readFreeSpan();
       const onLine = readIdOnLine(open.map((each) => each.id), free);
       if (onLine !== null) return open.find((each) => each.id === onLine)?.key ?? null;
@@ -71,19 +86,32 @@ export function useReadingClock({ id, api, isOn, ...options }: ReadingClockOptio
       return top !== undefined && top > readingLine(free) ? TOP : null;
     }
 
-    function seeEnds(open: ReturnType<typeof openParts>): boolean {
+    function newEnds(open: readonly OpenPart[]): OpenPart[] {
       const free = readFreeSpan();
-      const before = endsSeen.size;
-      for (const each of open) {
-        const bottom = readSpan(each.id)?.bottom;
-        if (bottom === undefined || bottom <= free.top || bottom > free.bottom) continue;
-        clock.endSeen(each.key);
-        endsSeen.add(each.key);
+      return open.filter(({ key, id, part }) => {
+        const bottom = (readSpan(sectionNextId(part.stop.id)) ?? readSpan(id))?.bottom;
+        return !linesOfEnded.has(key) && bottom !== undefined && bottom > free.top && bottom <= free.bottom;
+      });
+    }
+
+    function newlyRead(): string[] {
+      return [...linesOfEnded].flatMap(([key, lines]) =>
+        !sentAsRead.has(key) && isReadToEnd({ lines, seconds: clock.seconds(key), endSeen: true }) ? [key] : [],
+      );
+    }
+
+    function seeEndsThatStay(before: readonly OpenPart[]): void {
+      const stay = canRead() ? newEnds(openParts()).filter(({ key }) => before.some((each) => each.key === key)) : [];
+      for (const { key, part } of stay) {
+        clock.endSeen(key);
+        linesOfEnded.set(key, latest.current.linesOf(part));
       }
-      return endsSeen.size > before;
+      if (stay.length > 0 || sectionLeft) send();
     }
 
     function send(keepalive = false): void {
+      sectionLeft = false;
+      for (const key of newlyRead()) sentAsRead.add(key);
       const items = clock.take();
       const grouped = new Set(latest.current.parts.map(keyOf));
       const sections = items.flatMap((item): TimeRequest["sections"] => {
@@ -108,7 +136,7 @@ export function useReadingClock({ id, api, isOn, ...options }: ReadingClockOptio
     }
 
     function step(): void {
-      const open = isAttentive() ? openParts() : [];
+      const open = canRead() ? openParts() : [];
       const before = section;
       section = sectionNow(open);
       const at = latest.current.now();
@@ -117,8 +145,14 @@ export function useReadingClock({ id, api, isOn, ...options }: ReadingClockOptio
         clock.resume(at);
         clock.input(at, section);
       }
-      const newEnd = seeEnds(open);
-      if (newEnd || section !== before) send();
+      sectionLeft ||= section !== before;
+      const ends = newEnds(open);
+      if (ends.length > 0) {
+        endFrame ??= requestAnimationFrame(() => {
+          endFrame = null;
+          seeEndsThatStay(ends);
+        });
+      } else if (sectionLeft || newlyRead().length > 0) send();
     }
 
     function onInput(): void {
@@ -146,6 +180,7 @@ export function useReadingClock({ id, api, isOn, ...options }: ReadingClockOptio
       if (stopped) return;
       stopped = true;
       if (frame !== null) cancelAnimationFrame(frame);
+      if (endFrame !== null) cancelAnimationFrame(endFrame);
       window.clearInterval(timer);
       for (const input of INPUTS) window.removeEventListener(input, onInput, { capture: true });
       window.removeEventListener("focus", step);

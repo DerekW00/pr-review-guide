@@ -13,12 +13,14 @@ export interface ReadingClock {
   pause(at: number): void;
   resume(at: number): void;
   endSeen(section: string): void;
+  seconds(section: string): number;
   take(): SectionTime[];
   giveBack(items: readonly SectionTime[]): void;
 }
 
 export function createReadingClock(): ReadingClock {
   const unsent = new Map<string, number>();
+  const counted = new Map<string, number>();
   const ended = new Set<string>();
   let current: string | null = null;
   let since: number | null = null;
@@ -32,7 +34,9 @@ export function createReadingClock(): ReadingClock {
 
   function closeGap(at: number): void {
     if (current === null || since === null) return;
-    add(current, Math.min(Math.max(at - since, 0), GAP_LIMIT_MS));
+    const ms = Math.min(Math.max(at - since, 0), GAP_LIMIT_MS);
+    add(current, ms);
+    counted.set(current, (counted.get(current) ?? 0) + ms);
   }
 
   return {
@@ -56,6 +60,9 @@ export function createReadingClock(): ReadingClock {
     },
     endSeen(section) {
       ended.add(section);
+    },
+    seconds(section) {
+      return Math.floor((counted.get(section) ?? 0) / 1000);
     },
     take() {
       const items: SectionTime[] = [];

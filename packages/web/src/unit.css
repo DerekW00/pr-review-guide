@@ -474,6 +474,11 @@
   color: var(--ink-2);
 }
 
+.unit .stack-title {
+  font-family: var(--font-sans);
+  overflow-wrap: anywhere;
+}
+
 .unit .override-note {
   margin: var(--s-1) 0 0;
   font-size: var(--text-xs);

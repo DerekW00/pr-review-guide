@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api } from "./api.js";
 import { guide, session, use, util } from "./guide.fixtures.js";
-import { partsOf, sectionId, type GuidePart, type OpenSections } from "./guide-parts.js";
+import { partsOf, sectionId, sectionNextId, type GuidePart, type OpenSections } from "./guide-parts.js";
 import { setRect } from "./layout.fixtures.js";
 import { SEND_EVERY_MS, useReadingClock } from "./use-reading-clock.js";
 
@@ -19,7 +19,7 @@ const reading: ReadingView = {
 const parts = partsOf(guide);
 const bothOpen: OpenSections = { stops: new Set(["g2", "g3"]), supporting: false };
 
-const place = { at: 0, visible: true, focused: true };
+const place = { at: 0, visible: true, focused: true, covered: false };
 const frames: FrameRequestCallback[] = [];
 
 function section(stopId: string): HTMLElement {
@@ -34,7 +34,7 @@ function lay(callers: readonly [number, number], lifetime: readonly [number, num
 }
 
 beforeEach(() => {
-  Object.assign(place, { at: 0, visible: true, focused: true });
+  Object.assign(place, { at: 0, visible: true, focused: true, covered: false });
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   vi.stubGlobal("innerHeight", 1000);
   vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => frames.push(run));
@@ -86,7 +86,15 @@ function start(given: Partial<Given> = {}, answer: () => Promise<ReadingView | n
   const hook = renderHook(
     (props: Given) => {
       renders += 1;
-      return useReadingClock({ ...props, api, now: () => place.at * 1000, onAnswer, onFailure });
+      return useReadingClock({
+        ...props,
+        api,
+        linesOf: () => 29,
+        now: () => place.at * 1000,
+        isCovered: () => place.covered,
+        onAnswer,
+        onFailure,
+      });
     },
     { initialProps: all, wrapper: StrictMode },
   );
@@ -101,10 +109,14 @@ function start(given: Partial<Given> = {}, answer: () => Promise<ReadingView | n
   };
 }
 
+function nextFrame(): void {
+  for (const run of frames.splice(0)) run(0);
+}
+
 function input(at: number, type = "scroll"): void {
   place.at = at;
   window.dispatchEvent(new Event(type));
-  for (const run of frames.splice(0)) run(0);
+  while (frames.length > 0) nextFrame();
 }
 
 function hide(at: number): void {
@@ -161,6 +173,31 @@ describe("useReadingClock", () => {
     input(70);
     hide(90);
     expect(closed.sent).toEqual([]);
+  });
+
+  it("counts nothing while the outline or a dialog covers the code", () => {
+    const page = start();
+    place.covered = true;
+    input(5, "click");
+    input(50);
+    place.covered = false;
+    input(60, "click");
+    hide(63);
+    expect(page.seconds()).toEqual([["src/use.ts", 5], ["src/use.ts", 3]]);
+  });
+
+  it("takes an end as seen when the Next button is in view, also when the edge of the section is not", () => {
+    const next = document.createElement("button");
+    next.id = sectionNextId("g2");
+    document.body.append(next);
+    lay([-500, 1040], [1040, 3000]);
+    setRect(next, 960, 1010);
+    const page = start();
+    input(5);
+    expect(page.sent).toEqual([]);
+    setRect(next, 940, 990);
+    input(6);
+    expect(page.sent.map(({ sections }) => sections)).toEqual([[{ first: use.part, seconds: 6, endSeen: true }]]);
   });
 
   it("sends each minute what is counted", () => {
@@ -223,6 +260,41 @@ describe("useReadingClock", () => {
     lay([-1100, 890], [890, 3000]);
     input(20);
     expect(page.sent.map(({ sections }) => sections)).toEqual([[{ first: use.part, seconds: 20, endSeen: true }]]);
+  });
+
+  it("does not take an end as seen that a growing dock covers one frame later", () => {
+    const dock = document.createElement("div");
+    dock.className = "unit-dock";
+    setRect(dock, 950, 1000);
+    document.body.append(dock);
+    const page = start();
+    lay([-1000, 940], [940, 3000]);
+    place.at = 10;
+    window.dispatchEvent(new Event("scroll"));
+    nextFrame();
+    setRect(dock, 890, 1000);
+    nextFrame();
+    hide(20);
+    expect(page.sent.map(({ sections }) => sections)).toEqual([[{ first: use.part, seconds: 20, endSeen: false }]]);
+  });
+
+  it("sends the end with the seconds when one step shows the end and leaves the section", () => {
+    const page = start();
+    lay([-1900, 200], [200, 2200]);
+    input(15);
+    expect(page.sent.map(({ sections }) => sections)).toEqual([[{ first: use.part, seconds: 15, endSeen: true }]]);
+  });
+
+  it("sends once more when a section with its end seen has its seconds", () => {
+    const page = start();
+    lay([-1000, 500], [500, 3000]);
+    input(4);
+    for (const at of [10, 20, 28]) input(at, "pointermove");
+    expect(page.seconds()).toEqual([["src/use.ts", 4]]);
+    input(29, "pointermove");
+    expect(page.seconds()).toEqual([["src/use.ts", 4], ["src/use.ts", 25]]);
+    input(40, "pointermove");
+    expect(page.sent).toHaveLength(2);
   });
 
   it("does not take a section that was jumped over as seen to its end", () => {

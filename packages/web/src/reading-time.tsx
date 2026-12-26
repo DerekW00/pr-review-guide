@@ -26,6 +26,7 @@ export function ReadingLine({ keptIn: { folder, host }, busy, onTurnOff }: Readi
       <button
         type="button"
         className="reading-switch"
+        aria-label="Turn off reading time"
         aria-disabled={busy || undefined}
         onClick={() => {
           if (!busy) onTurnOff();

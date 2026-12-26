@@ -24,6 +24,7 @@ import {
   partsOf,
   sectionEndId,
   sectionId,
+  sectionNextId,
   sectionTextId,
   type GuidePart,
   type OpenGuide,
@@ -139,6 +140,7 @@ function SectionEnd({ part, total, next, marked, locked, notRead, onNextSection,
       {marked && !locked && <p>{endText(part, total)}</p>}
       {(next !== null || !locked) && (
         <button
+          id={sectionNextId(part.stop.id)}
           type="button"
           className="btn btn-primary"
           onClick={(event) => {
@@ -269,7 +271,7 @@ function GuideStop({
                 next={partAfter(parts, part, layers, slots.locked)}
                 marked={isMarked(part, layers)}
                 locked={slots.locked}
-                notRead={notReadText(parts, reading?.flagged ?? [])}
+                notRead={notReadText(parts.slice(0, number - 1), reading?.flagged ?? [])}
                 onNextSection={onNextSection}
                 onEndUnit={onEndUnit}
               />
