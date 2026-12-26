@@ -141,6 +141,42 @@ describe("a live guide", () => {
     expect(stored()?.stops[0]?.title).toBe("a".repeat(80));
   });
 
+  it.each<[string, Reply]>([
+    ["is not JSON", stream(start("claude-second"), text(0, "Sorry"), end("end_turn"))],
+    ["breaks another rule", wrote(bad((guide) => void (guide.summary = "LGTM")))],
+    ["is declined", stream(start(), end("refusal"))],
+    ["is refused by the API", refuse(400, "invalid_request_error")],
+    ["breaks off", (response) => void response.destroy()],
+  ])("that is only too long is kept when the second answer %s", async (_, second) => {
+    const long = bad((guide) => void (guide.stops[0]!.title = "a".repeat(60)));
+    world.api.answer(wrote(long), second);
+    const got = await world.guide();
+    expect(got.frames.at(-1)).toMatchObject({ type: "done", cached: false, model: "claude-opus-5-6" });
+    expect(world.api.calls).toHaveLength(2);
+    expect(stored()?.stops[0]?.title).toBe("a".repeat(60));
+  });
+
+  it("that is only too long is not kept after a push", async () => {
+    const long = bad((guide) => void (guide.stops[0]!.title = "a".repeat(60)));
+    world.api.answer(wrote(long), (response) => {
+      changed(world, 13095, { headSha: "f".repeat(40) });
+      stream(start(), end("refusal"))(response);
+    });
+    expect((await world.guide()).error?.code).toBe("moved");
+    expect(stored()).toBeNull();
+  });
+
+  it("that is only too long is not kept after Stop during the second try", async () => {
+    const long = bad((guide) => void (guide.stops[0]!.title = "a".repeat(60)));
+    world.api.answer(wrote(long), open(start(), text(0, "{")));
+    const response = await world.post("guide", { ref: DEEP, regenerate: false });
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(2));
+    await world.stopGuide();
+    expect((await response.text()).trimEnd().split("\n").at(-1)).toBe('{"type":"stopped"}');
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(stored()).toBeNull();
+  });
+
   it("that fails twice stores nothing, and an earlier guide stays", async () => {
     world.api.answer(wrote(written));
     await world.guide();

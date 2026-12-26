@@ -122,6 +122,7 @@ describe("WriterLine", () => {
     const confirm = screen.getByRole("group", { name: "Confirm the writer" });
     expect(confirm.textContent).toContain("Send code of octo/widgets to OpenAI?");
     expect(confirm.textContent).toContain("prg uses your Codex sign-in on the machine where it runs.");
+    expect(confirm.textContent).toContain("Check your employer's rules.");
     expect(api.choose).not.toHaveBeenCalled();
 
     await user.click(within(confirm).getByRole("button", { name: "Use Codex" }));

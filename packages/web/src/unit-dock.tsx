@@ -81,14 +81,51 @@ export function UnitDock({
   const marksId = useId();
   const [marksOpen, setMarksOpen] = useState(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
-  const hasDock = activePlace !== undefined;
+  const hasAfterMarks = lastMarked !== null || takenBack !== null || failedElsewhere.length > 0;
+  const hasDock = activePlace !== undefined || unsavedCount > 0 || (!locked && hasAfterMarks);
 
   useLayoutEffect(() => {
     if (!hasDock || !dockRef.current) return;
     return followDockHeight(dockRef.current);
   }, [hasDock]);
 
-  if (!activePlace) return null;
+  if (!hasDock) return null;
+
+  const unsavedLine = unsavedCount > 0 && (
+    <div className="back-bar">
+      <span>{unsavedCount === 1 ? "1 text is not saved" : `${unsavedCount} texts are not saved`}</span>
+      <button type="button" className="btn btn-sm" onClick={onJumpToUnsaved}>
+        Go to the text
+      </button>
+    </div>
+  );
+  const afterMarks = (
+    <>
+      <FailedElsewhere marks={failedElsewhere} onGoTo={onGoToHunk} />
+      <LastMarkedBar
+        marked={lastMarked}
+        takenBack={takenBack}
+        saving={savingMark !== null}
+        onUndo={onUndo}
+        onGoBack={onGoBack}
+      />
+    </>
+  );
+
+  if (!activePlace) {
+    return (
+      <div ref={dockRef} className="unit-dock" role="region" aria-label="Current hunk actions">
+        <div className="dock-inner">
+          {unsavedLine}
+          {!locked && hasAfterMarks && (
+            <div className="dock-notes">
+              <div className="dock-after-marks">{afterMarks}</div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
   const { hunk } = activePlace;
   const place = markPlace(hunkId(hunk.part));
   const fullPath = showBidi(hunk.part.path);
@@ -110,26 +147,12 @@ export function UnitDock({
     <div ref={dockRef} className="unit-dock" role="region" aria-label="Current hunk actions">
       <div className="dock-inner">
         {notePart && !atEnd && <SectionNote part={notePart} className="dock-guide" />}
-        {unsavedCount > 0 && (
-          <div className="back-bar">
-            <span>{unsavedCount === 1 ? "1 text is not saved" : `${unsavedCount} texts are not saved`}</span>
-            <button type="button" className="btn btn-sm" onClick={onJumpToUnsaved}>
-              Go to the text
-            </button>
-          </div>
-        )}
+        {unsavedLine}
         {!locked && (
           <div className="dock-notes">
-            {(lastMarked || takenBack !== null || failedElsewhere.length > 0 || showEndOffer) && (
+            {(hasAfterMarks || showEndOffer) && (
               <div className="dock-after-marks">
-                <FailedElsewhere marks={failedElsewhere} onGoTo={onGoToHunk} />
-                <LastMarkedBar
-                  marked={lastMarked}
-                  takenBack={takenBack}
-                  saving={savingMark !== null}
-                  onUndo={onUndo}
-                  onGoBack={onGoBack}
-                />
+                {afterMarks}
                 {showEndOffer && (
                   <button type="button" className="btn btn-sm btn-primary" onClick={onJumpToEnd}>
                     End this unit

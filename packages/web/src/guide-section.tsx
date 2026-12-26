@@ -7,6 +7,7 @@ import {
   type GuideStopView,
   type HunkView,
   type LayerView,
+  type PartStatus,
   type ReadingView,
 } from "@prg/core";
 import { useId, type ReactNode } from "react";
@@ -114,9 +115,11 @@ function GuideTop({
   );
 }
 
+const SIGN_ORDER: readonly PartStatus[] = ["open", "gap", "skipped", "explained"];
+
 function stateSign(hunks: readonly HunkView[]): string {
-  if (countUnmarked(hunks) > 0) return STATUS_SIGNS.open;
-  return hunks.some(({ status }) => status === "gap") ? STATUS_SIGNS.gap : STATUS_SIGNS.explained;
+  const first = SIGN_ORDER.find((each) => hunks.some(({ status }) => status === each));
+  return STATUS_SIGNS[first ?? "not_applicable"];
 }
 
 interface SectionEndProps {
@@ -177,6 +180,7 @@ function GuideStop({
   const unitHunks = layers.flatMap((layer) => layer.stops.flatMap((each) => each.hunks));
   const unmarked = countUnmarked(hunks);
   const gaps = hunks.filter(({ status }) => status === "gap").length;
+  const skipped = hunks.filter(({ status }) => status === "skipped").length;
   const prs = layers.map(({ ref }) => ref.number).filter((pr) => stop.hunks.some((each) => each.pr === pr));
   const from = layers.length > 1 ? ` from ${prs.map((pr) => `#${pr}`).join(", ")}` : "";
   const place = sectionPlace(stop.id);
@@ -208,6 +212,7 @@ function GuideStop({
         <span id={state} className={open ? "meta" : "meta sr-only"}>
           {`${hunkCountLabel(hunks.length)}${from}, ${unmarked} with no mark`}
           {!open && gaps > 0 && `, ${gaps} ${gaps === 1 ? "gap" : "gaps"}`}
+          {!open && skipped > 0 && `, ${skipped} skipped`}
         </span>
         {open && !slots.locked && unmarked > 0 && (
           <button

@@ -130,7 +130,7 @@ describe("the time of a unit", () => {
     expect(file.sections.map(({ first }) => first)).toEqual([null, ...stopsOf(view).map(({ hunks }) => hunks[0])]);
     expect(file.sections.reduce((sum, section) => sum + section.lines, 0)).toBe(lines);
     expect(file.sections.every(({ day }) => day === "2026-12-23")).toBe(true);
-    expect(file.concepts).toEqual([{ name: "A fallback for rows older than a column", day: "2026-12-23" }]);
+    expect(file.concepts).toEqual([{ name: "A fallback for old rows", day: "2026-12-23" }]);
     expect(names()).toEqual(["better-auth__better-auth__13094.time.json"]);
     expect(statSync(timePath(world.records, DEEP_UNIT)).mode & 0o777).toBe(0o600);
     expect(answer).toMatchObject({ readStops: ["g1", "g2", "g3", "g4"], flagged: [] });
@@ -183,7 +183,7 @@ describe("the time of a unit", () => {
       stops: [{ title: "All", reason: "One change.", cite, hunks }],
       concepts: [
         {
-          name: "A fallback for rows older than a column",
+          name: "A fallback for old rows",
           explains: "Old rows have no value.",
           question: "What do they get?",
           points: ["A default"],
@@ -203,7 +203,7 @@ describe("the time of a unit", () => {
   });
 
   it("names the unit and the day where a concept was explained before", async () => {
-    put("octo/widgets#47", { concepts: [{ name: "a fallback for rows older than a column!", day: "2026-12-11" }] });
+    put("octo/widgets#47", { concepts: [{ name: "a fallback for old rows!", day: "2026-12-11" }] });
     expect(readingOf(await world.unit()).explained).toEqual([
       { conceptId: "c1", day: "2026-12-11", unit: "octo/widgets#47" },
     ]);

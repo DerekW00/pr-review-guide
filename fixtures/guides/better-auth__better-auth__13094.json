@@ -33,7 +33,7 @@
     {
       "title": "Verification",
       "kind": "core",
-      "reason": "Key lookup and token verification take the algorithm from the key, not from the configured default.",
+      "reason": "Key lookup and verification take the algorithm from the key, not the configured default.",
       "look": "Does the algorithm come from the stored key, or from the token header?",
       "cite": {
         "hunk": "h17",
@@ -53,7 +53,7 @@
     {
       "title": "Key set output",
       "kind": "core",
-      "reason": "The key set response labels each key with its own algorithm and stops adding the configured curve.",
+      "reason": "The key set labels each key with its own algorithm and stops adding the configured curve.",
       "look": "What does an entry hold when the public key has no curve?",
       "cite": {
         "hunk": "h19",
@@ -69,8 +69,8 @@
     {
       "title": "Tests and notes",
       "kind": "supporting",
-      "reason": "Changesets and tests cover old keys after a configuration change and the RSA fields of the key set.",
-      "look": "Which kinds of old keys do the new tests cover, and which not?",
+      "reason": "Changesets and tests cover old keys after a configuration change, and RSA keys in the set.",
+      "look": "Which old keys do the new tests cover, and which not?",
       "cite": {
         "hunk": "h21",
         "line": 5,
@@ -88,7 +88,7 @@
   ],
   "concepts": [
     {
-      "name": "A fallback for rows older than a column",
+      "name": "A fallback for old rows",
       "explains": "A new column is empty in older rows, so readers need a fallback. A fallback from the current configuration changes old rows when the configuration changes. A fallback from the row itself stays put, but only if the row holds enough to decide.",
       "here": {
         "text": "A row without an algorithm uses its key's curve, and the configured default if none is known.",
@@ -116,7 +116,7 @@
           "quote": "+\tconst alg = getKeyAlg(key, options);"
         }
       },
-      "question": "What would a client see if one of these readers kept the old rule after the configured algorithm changed?",
+      "question": "What would a client see if one reader kept the old rule?",
       "points": [
         "A token that is signed with one algorithm and checked with another does not verify.",
         "The key set could name an algorithm that the key does not use."

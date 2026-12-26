@@ -41,6 +41,19 @@ const diff = (path: string) => screen.queryByLabelText(`Diff of ${path}`);
 const frame = () => act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
 const marked = (parts: readonly PartKey[], view = flow) => withStatus(view, parts, "explained");
 
+const threeSections: UnitView = {
+  ...stackView,
+  guide: {
+    ...guide,
+    stops: [
+      { ...callers, hunks: [use.part] },
+      { ...helper, kind: "core", hunks: [util.part] },
+      { ...lifetime, hunks: [session.part] },
+    ],
+  },
+};
+const HELPER = "2. Rename in the helper";
+
 function clock() {
   const time = { at: 10_000 };
   return { time, now: () => time.at };
@@ -119,6 +132,51 @@ describe("the marks at the end of a section", () => {
     expect(app.marks()[1]).toEqual({ action: "mark", part: util.part, mark: "gap" });
   });
 
+  it("marks nothing in another open section after the button of a section took the reader to its end", async () => {
+    const app = await openApp(threeSections);
+    await app.user.click(line("3. Then the lifetime"));
+    await app.user.click(line(HELPER));
+    await app.user.click(hunkEl(use));
+    const region = within(page().getByRole("region", { name: HELPER }));
+    await app.user.click(region.getByRole("button", { name: "I can explain this section" }));
+    await idle();
+    expect(document.activeElement).toBe(endOf(2));
+    expect(currentPath()).toBe("src/util.ts");
+    await app.user.keyboard("12");
+    expect(app.marks()).toEqual([{ action: "mark_parts", parts: [util.part], mark: "explained" }]);
+  });
+
+  it("stands at the last hunk after the button of a section, so j goes on to the next section", async () => {
+    const app = await openApp(flow);
+    await app.user.click(page().getByRole("button", { name: "I can explain this section" }));
+    await idle();
+    expect(currentPath()).toBe("src/util.ts");
+    expect(panel().getByText("Section 1 of 2 · hunk 2 of 2")).toBeDefined();
+    await app.user.keyboard("j");
+    expect(currentPath()).toBe("src/session.ts");
+  });
+
+  it("writes no second mark from the form that ends the unit, until the reader goes back to a hunk", async () => {
+    const app = await openApp(marked([use.part, util.part]));
+    await app.user.keyboard("1");
+    await idle();
+    await app.user.click(within(endOf(2)).getByRole("button", { name: "End this unit" }));
+    fireEvent.scroll(window);
+    await app.user.keyboard("112");
+    expect(app.marks()).toHaveLength(1);
+    expect(panel().getByText("This hunk has a mark. Click the hunk to change it.")).toBeDefined();
+    await app.user.click(hunkEl(session));
+    await app.user.keyboard("2");
+    expect(app.marks()[1]).toEqual({ action: "mark", part: session.part, mark: "gap" });
+  });
+
+  it("still takes the first mark of the current hunk from the form that ends the unit", async () => {
+    const app = await openApp(marked([use.part, util.part]));
+    act(() => screen.getByRole("form", { name: "End this unit" }).focus());
+    await app.user.keyboard("1");
+    expect(app.marks()).toEqual([{ action: "mark", part: session.part, mark: "explained" }]);
+  });
+
   it("does not take the reader to the end when the reader went elsewhere during the save", async () => {
     const app = await openApp(marked([use.part]), { slow: ["mark"] });
     await app.user.keyboard("1j");
@@ -167,7 +225,7 @@ describe("one section at a time", () => {
     }
   });
 
-  it("has no current hunk while every section is closed, marks nothing then, and j and k go on from there", async () => {
+  it("has no current hunk while every section is closed, marks nothing then, and j, n and k go back to it", async () => {
     const app = await openApp(flow);
     await app.user.keyboard("j");
     await app.user.click(line(CALLERS));
@@ -179,10 +237,63 @@ describe("one section at a time", () => {
     await app.user.keyboard("k");
     expect(currentPath()).toBe("src/util.ts");
     expect(currentIsOpen()).toBe(true);
-    await app.user.click(line(CALLERS));
+    for (const key of ["j", "n"]) {
+      await app.user.click(line(CALLERS));
+      await app.user.keyboard(key);
+      expect(currentPath()).toBe("src/util.ts");
+      expect(currentIsOpen()).toBe(true);
+    }
     await app.user.keyboard("j");
     expect(currentPath()).toBe("src/session.ts");
+  });
+
+  it.each([1440, 390])("keeps a failed mark, Undo and the way back while every section is closed, at %i px", async (width) => {
+    media(width);
+    let full = false;
+    const app = await openApp(flow, {
+      take: (view, action) => {
+        if (action.action !== "mark") return view;
+        if (full) throw new Error("Disk is full");
+        return withStatus(view, [action.part], "explained");
+      },
+    });
+    await app.user.keyboard("1");
+    await idle();
+    full = true;
+    await app.user.keyboard("1");
+    await idle();
+    await app.user.click(line(CALLERS));
+    expect(currentPath()).toBeNull();
+    expect(panel().getByText(/^Mark not saved: .* in util\.ts$/)).toBeDefined();
+    expect(panel().getByRole("button", { name: "Undo" })).toBeDefined();
+    await app.user.click(panel().getByRole("button", { name: "Go to this hunk" }));
+    expect(currentPath()).toBe("src/util.ts");
     expect(currentIsOpen()).toBe(true);
+  });
+
+  it("keeps the way to a text that is not saved in the phone dock while every section is closed", async () => {
+    media(390);
+    const app = await openApp(
+      { ...flow, model: MODEL },
+      { slow: ["mark"], take: (view, { action }) => (action === "mark" ? flow : view) },
+    );
+    await app.user.keyboard("1");
+    await app.user.keyboard("a");
+    await app.user.keyboard("why");
+    await app.next();
+    await app.user.click(line(CALLERS));
+    expect(currentPath()).toBeNull();
+    expect(panel().getByText("1 text is not saved")).toBeDefined();
+  });
+
+  it.each([
+    ["skipped", "–", ", 2 skipped"],
+    ["not_applicable", "·", ""],
+  ] as const)("does not show a section whose hunks are all %s as explained", async (status, sign, said) => {
+    await openApp(withStatus(flow, [use.part, util.part], status));
+    expect(line(CALLERS).closest(".guide-stop")?.querySelector(".section-state")?.textContent).toBe(sign);
+    const description = document.getElementById(line(CALLERS).getAttribute("aria-describedby") ?? "");
+    expect(description?.textContent).toBe(`2 hunks from #7, #8, 0 with no mark${said}`);
   });
 
   it("moves the current hunk to an open section when its own section closes", async () => {
@@ -255,6 +366,28 @@ describe("the end of a section", () => {
     await app.user.click(within(endOf(1)).getByRole("button", { name: "Next: Start at the callers" }));
     expect(currentPath()).toBe("src/util.ts");
     expect(document.activeElement).toBe(hunkEl(util));
+  });
+
+  it("scrolls to the hunk it goes to, not to the line for a reader who comes back", async () => {
+    const twice = [0, 1].map((occurrence) => ({ ...session, threads: [], part: { ...session.part, occurrence } }));
+    const layers = stackView.layers.map((layer, index) =>
+      index > 0 ? layer : { ...layer, stops: layer.stops.map((stop, at) => (at > 0 ? stop : { ...stop, hunks: twice })) },
+    );
+    const [first, second] = twice;
+    if (!first || !second) throw new Error("two hunks are expected");
+    const stops = [
+      { ...callers, hunks: [use.part] },
+      { ...helper, kind: "core" as const, hunks: [util.part] },
+      { ...lifetime, hunks: [first.part, second.part] },
+    ];
+    const view = { ...stackView, layers, guide: { ...guide, stops, concepts: [] } };
+    const app = await openApp(marked([util.part, first.part], view));
+    expect(page().getByText(/^You are back at section 1,/)).toBeDefined();
+    await app.user.click(line(HELPER));
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+    await app.user.click(within(endOf(2)).getByRole("button", { name: NEXT }));
+    expect(document.activeElement).toBe(hunkEl(second));
+    expect(scrolled.mock.contexts.at(-1)).toBe(hunkEl(second));
   });
 
   it("ends the last section with the way to the form that ends the unit", async () => {
@@ -386,6 +519,7 @@ describe("the line for a reader who comes back", () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const app = await openApp(marked([use.part, util.part]));
     expect(page().getByText(BACK)).toBeDefined();
+    expect(screen.getAllByRole("status").some((each) => each.textContent === BACK)).toBe(true);
     await app.user.keyboard("k");
     expect(page().getByText(BACK)).toBeDefined();
     await app.user.keyboard("j1");
@@ -404,6 +538,11 @@ describe("the line for a reader who comes back", () => {
       expect(screen.queryByText(/^You are back/)).toBeNull();
       app.unmount();
     }
+  });
+
+  it("names the sections that are marked, not the ones before the reader", async () => {
+    await openApp(marked([session.part]));
+    expect(page().getByText("You are back at section 1, Start at the callers. Section 2 is marked.")).toBeDefined();
   });
 
   it("names no marked section when there is none", async () => {

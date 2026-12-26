@@ -46,6 +46,10 @@ function notPressed({ owner, repo }: PrRef): string {
 }
 
 type Ended = Extract<ModelEvent, { type: "end" }>;
+interface Written {
+  readonly stored: StoredGuide;
+  readonly model: string;
+}
 type Read = { readonly stored: StoredGuide } | { readonly problems: readonly string[] };
 
 function fieldProblems({ issues }: z.ZodError): string[] {
@@ -103,6 +107,10 @@ function mayBeBilled(error: unknown): error is ModelFailure | ModelRefusal {
   return (error instanceof ModelFailure || error instanceof ModelRefusal) && error.code === "timed_out";
 }
 
+function isModelError(error: unknown): error is ModelFailure | ModelRefusal {
+  return error instanceof ModelFailure || error instanceof ModelRefusal;
+}
+
 function aborted(signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
 }
@@ -139,7 +147,9 @@ export function createLiveGuide({
     let usage: TokenUsage | null = null;
     let problems: readonly string[] = [];
     let sent = false;
-    try {
+    let tooLong: Written | null = null;
+
+    async function* tries(): AsyncGenerator<GuideFrame, Written | null> {
       for (let tried = 1; tried <= TRIES; tried += 1) {
         let ended: Ended | null = null;
         let written = 0;
@@ -167,22 +177,17 @@ export function createLiveGuide({
             yield { type: "sent", hunks, chars, model, effort, host: writer.goesTo };
           }
         }
-        if (!ended) return;
+        if (!ended) return null;
         usage = addUsage(usage, ended.usage);
         if (ended.stop === "refusal") throw new ModelFailure("model_refused");
         if (ended.stop === "other") throw new ModelFailure("api_error");
 
         yield { type: "progress", phase: "checking", chars: written };
         const read = readGuide(ended, unit.source, tried === TRIES ? GUIDE_OUTER_LIMITS : GUIDE_LIMITS);
-        if ("stored" in read) {
-          const { provider, access } = writer.choice;
-          const origin = { route: routeOf(access), model: ended.model, at: localIso(now()), provider, access };
-          await unit.storeGuide({ ...read.stored, origin }, signal);
-          if (signal.aborted) return;
-          yield { type: "done", cached: false, model: ended.model, usage, today: await today() };
-          return;
-        }
+        if ("stored" in read) return { stored: read.stored, model: ended.model };
         problems = read.problems.map(plainLine);
+        const wider = readGuide(ended, unit.source, GUIDE_OUTER_LIMITS);
+        if ("stored" in wider) tooLong = { stored: wider.stored, model: ended.model };
         if (tried === TRIES || ended.stop === "max_tokens" || ended.text.trim() === "") break;
         yield { type: "progress", phase: "retrying", chars: 0 };
         turns = [
@@ -191,8 +196,28 @@ export function createLiveGuide({
         ];
       }
       throw new ModelFailure("check_failed", undefined, problems);
+    }
+
+    async function* usable(): AsyncGenerator<GuideFrame, Written | null> {
+      try {
+        return yield* tries();
+      } catch (error) {
+        if (tooLong === null || !isModelError(error)) throw error;
+        return tooLong;
+      }
+    }
+
+    try {
+      const written = yield* usable();
+      if (written === null || signal.aborted) return;
+      const { stored, model: writtenBy } = written;
+      const { provider, access } = writer.choice;
+      const origin = { route: routeOf(access), model: writtenBy, at: localIso(now()), provider, access };
+      await unit.storeGuide({ ...stored, origin }, signal);
+      if (signal.aborted) return;
+      yield { type: "done", cached: false, model: writtenBy, usage, today: await today() };
     } catch (error) {
-      if (!sent || !(error instanceof ModelFailure || error instanceof ModelRefusal)) throw error;
+      if (!sent || !isModelError(error)) throw error;
       yield { type: "error", usage, today: await today(), ...error.view() };
     }
   }
