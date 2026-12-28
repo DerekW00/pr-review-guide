@@ -224,7 +224,7 @@ describe("WriterLine", () => {
     await user.click(screen.getByRole("button", { name: "Use this writer" }));
     const confirm = screen.getByRole("group", { name: "Confirm the writer" });
     expect(document.activeElement).toBe(confirm);
-    expect(confirm.textContent).toContain("opening a unit without a guide sends code.");
+    expect(confirm.textContent).toContain("opening a unit without a guide sends its code and PR description.");
     await user.click(within(confirm).getByRole("button", { name: "Cancel" }));
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Use this writer" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));

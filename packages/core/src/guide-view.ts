@@ -23,6 +23,7 @@ export interface GuideStopView {
   readonly reason: string;
   readonly look: string | null;
   readonly cite: CiteView;
+  readonly answer?: CiteView;
   readonly hunks: readonly PartKey[];
 }
 
@@ -42,6 +43,7 @@ export type GuideView =
   | {
       readonly state: "open";
       readonly summary: string | null;
+      readonly why?: string;
       readonly stops: readonly GuideStopView[];
       readonly concepts: readonly GuideConceptView[];
       readonly context: readonly { readonly text: string; readonly cite: CiteView | null }[];
@@ -77,6 +79,7 @@ function citeView(hunks: ReadonlyMap<string, HunkView>, { part, line }: StoredCi
 function citesOf({ stops, concepts = [], context, raiseDepth }: StoredGuide): StoredCite[] {
   return [
     ...stops.map((stop) => stop.cite),
+    ...stops.flatMap((stop) => stop.answer ?? []),
     ...concepts.map(({ here }) => here.cite),
     ...context.flatMap((each) => each.cite ?? []),
     ...(raiseDepth ? [raiseDepth.cite] : []),
@@ -92,19 +95,21 @@ function openGuide(view: UnitView, hunks: ReadonlyMap<string, HunkView>, stored:
   const cited = (cite: StoredCite) => citeView(hunks, cite)!;
   const { raiseDepth } = stored;
   const higher = raiseDepth && DEPTHS.indexOf(raiseDepth.depth) > DEPTHS.indexOf(view.ruleDepth);
-  const stops = stored.stops.map(({ title, kind = "core", reason, look = null, cite, hunks: parts }, index) => ({
+  const stops = stored.stops.map(({ title, kind = "core", reason, look = null, cite, answer, hunks: parts }, index) => ({
     id: `g${index + 1}`,
     title,
     kind,
     reason,
     look,
     cite: cited(cite),
+    ...(answer && { answer: cited(answer) }),
     hunks: parts,
   }));
   const stopIds = new Map(stops.flatMap(({ id, hunks: parts }) => parts.map((part) => [keyText(part), id] as const)));
   return {
     state: "open",
     summary: stored.summary ?? null,
+    ...(stored.why && { why: stored.why }),
     stops,
     concepts: (stored.concepts ?? []).map(({ here, ...concept }, index) => ({
       id: `c${index + 1}`,

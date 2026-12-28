@@ -7,13 +7,15 @@ const cite = z.strictObject({ hunk: z.string(), line: z.number(), quote: z.strin
 
 export const WireGuide = z.strictObject({
   summary: z.string(),
+  why: z.string().nullable(),
   stops: z.array(
     z.strictObject({
       title: z.string(),
       kind: StopKind,
       reason: z.string(),
-      look: z.string(),
       cite,
+      answer: cite,
+      look: z.string(),
       hunks: z.array(z.string()),
     }),
   ),

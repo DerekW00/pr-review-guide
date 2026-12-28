@@ -21,8 +21,9 @@ function hitsFor({ hits }: GuideSource, { scope, sent }: SentHunks): GuideSource
 function modelDocument(source: GuideSource, context: SentHunks | "all"): object {
   if (context === "all") return exportSource(source);
   const { sent, listedOnly } = context;
+  const { descriptions: _, ...shared } = exportSource({ ...source, hits: hitsFor(source, context), hunks: [] });
   return {
-    ...exportSource({ ...source, hits: hitsFor(source, context), hunks: [] }),
+    ...shared,
     hunks: sent.map(exportHunk),
     listedOnly: listedOnly.map(hunkPlace),
   };

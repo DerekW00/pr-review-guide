@@ -104,11 +104,22 @@ describe("the unit page with an open guide", () => {
     expect(all.getByRole("list", { name: "Not checked" })).toBeDefined();
   });
 
+  it("gives a question the link to the line that answers it, and labels the reason as not checked", async () => {
+    const [helper, callers, lifetime] = guide.stops;
+    const answer = { ...callers!.cite, line: 31 };
+    const why = "Stolen sessions had no end.";
+    await openApp({ ...stackView, guide: { ...guide, why, stops: [helper!, { ...callers!, answer }, lifetime!] } });
+    const question = within(sectionOf("1. Start at the callers")).getByText("Each caller passes the key").closest("p")!;
+    expect(within(question).getByText("use.ts:31")).toBeDefined();
+    expect(page().getByText(why).closest("p")?.textContent).toContain("From the PR description, not checked against the code");
+  });
+
   it("shows no empty line to look for when an older guide has none", async () => {
     const stops = guide.stops.map((stop) => ({ ...stop, kind: "core" as const, look: null }));
     await openApp({ ...stackView, guide: { ...guide, summary: null, stops, concepts: [] } });
     expect(sectionNames()).toHaveLength(3);
     expect(page().queryByText(/^Find out/)).toBeNull();
+    expect(page().queryByText("Why")).toBeNull();
     expect(page().queryByRole("button", { name: /^Supporting changes/ })).toBeNull();
   });
 
@@ -571,7 +582,7 @@ describe("a unit with no model route", () => {
     const box = screen.getByRole("region", { name: "No guide" });
     expect(box.textContent).toContain("add this line to settings.json and reload");
     expect(box.textContent).toContain(
-      "It sends the changed code to your writer. The default is Claude on your plan sign-in.",
+      "It sends the changed code and the PR description to your writer. The default is Claude on your plan sign-in.",
     );
     expect(box.textContent).toContain("To pay with an API key, write api instead of cli.");
     expect(within(box).getByText("Where is this file?").closest("details")?.open).toBe(false);

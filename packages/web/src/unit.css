@@ -630,6 +630,10 @@
   color: var(--ink-muted);
 }
 
+.unit .guide-why .meta {
+  font-size: var(--text-xs);
+}
+
 .unit .guide-more {
   margin: var(--s-1) 0;
   font-size: var(--text-sm);

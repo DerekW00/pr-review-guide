@@ -25,10 +25,11 @@ interface Field {
   readonly general?: boolean;
 }
 
-function fieldsOf({ summary, stops, concepts = [], context, question, raiseDepth }: Guide, limits: GuideLimits): Field[] {
+function fieldsOf({ summary, why, stops, concepts = [], context, question, raiseDepth }: Guide, limits: GuideLimits): Field[] {
   const { title, reason, look, conceptName, explains, conceptQuestion, point } = limits;
   return [
     ...(summary === undefined ? [] : [{ name: "summary", text: summary, limit: limits.summary }]),
+    ...(why ? [{ name: "why", text: why, limit: limits.why }] : []),
     ...stops.flatMap((stop, index) => [
       { name: `stops.${index}.title`, text: stop.title, limit: title },
       { name: `stops.${index}.reason`, text: stop.reason, limit: reason },
@@ -103,21 +104,32 @@ function placementProblems(guide: Guide, source: GuideSource): string[] {
 
 function citesOf({ stops, concepts = [], context, raiseDepth }: Guide): (readonly [string, Cite])[] {
   return [
-    ...stops.map((stop, index) => [`stops.${index}`, stop.cite] as const),
-    ...concepts.map(({ here }, index) => [`concepts.${index}.here`, here.cite] as const),
-    ...context.flatMap((each, index) => (each.cite ? [[`context.${index}`, each.cite] as const] : [])),
-    ...(raiseDepth ? [["raiseDepth", raiseDepth.cite] as const] : []),
+    ...stops.map((stop, index) => [`stops.${index}.cite`, stop.cite] as const),
+    ...stops.flatMap((stop, index) => (stop.answer ? [[`stops.${index}.answer`, stop.answer] as const] : [])),
+    ...concepts.map(({ here }, index) => [`concepts.${index}.here.cite`, here.cite] as const),
+    ...context.flatMap((each, index) => (each.cite ? [[`context.${index}.cite`, each.cite] as const] : [])),
+    ...(raiseDepth ? [["raiseDepth.cite", raiseDepth.cite] as const] : []),
   ];
 }
 
 function citeProblems(guide: Guide, hunks: ReadonlyMap<string, GuideHunk>): string[] {
   return citesOf(guide).flatMap(([field, { hunk: id, line, quote }]) => {
     const hunk = hunks.get(id);
-    if (!hunk) return [`${field}.cite: no hunk ${id}`];
+    if (!hunk) return [`${field}: no hunk ${id}`];
     const cited = hunk.lines[line - 1];
-    if (!cited) return [`${field}.cite: ${id} has no line ${line}`];
-    return cited.text === quote.replace(/\r$/, "") ? [] : [`${field}.cite: the quote is not line ${line} of ${id}`];
+    if (!cited) return [`${field}: ${id} has no line ${line}`];
+    return cited.text === quote.replace(/\r$/, "") ? [] : [`${field}: the quote is not line ${line} of ${id}`];
   });
+}
+
+function answerProblems({ stops }: Guide): string[] {
+  return stops.flatMap(({ answer, hunks }, index) =>
+    answer && !hunks.includes(answer.hunk) ? [`stops.${index}.answer: ${answer.hunk} is not in this stop`] : [],
+  );
+}
+
+function whyProblems({ why }: Guide, { descriptions }: GuideSource): string[] {
+  return why && descriptions.length === 0 ? ["why: there is no description to take it from"] : [];
 }
 
 function depthProblems({ raiseDepth }: Guide, source: GuideSource): string[] {
@@ -193,7 +205,13 @@ function toStored(guide: Guide, source: GuideSource, hunks: ReadonlyMap<string, 
     unit: source.unit,
     commits: [...source.commits],
     summary: guide.summary,
-    stops: guide.stops.map((stop) => ({ ...stop, cite: stored(stop.cite), hunks: stop.hunks.map(partOf) })),
+    why: guide.why,
+    stops: guide.stops.map(({ answer, ...stop }) => ({
+      ...stop,
+      cite: stored(stop.cite),
+      ...(answer && { answer: stored(answer) }),
+      hunks: stop.hunks.map(partOf),
+    })),
     concepts: guide.concepts?.map((each) => ({ ...each, here: { ...each.here, cite: stored(each.here.cite) } })),
     context: guide.context.map(({ text, cite }) => ({ text, cite: cite && stored(cite) })),
     question: guide.question,
@@ -214,6 +232,8 @@ export function checkGuide(guide: Guide, source: GuideSource, limits: GuideLimit
     ...(identity.length > 0
       ? []
       : [...placementProblems(guide, source), ...citeProblems(guide, hunks), ...depthProblems(guide, source)]),
+    ...answerProblems(guide),
+    ...whyProblems(guide, source),
     ...limitProblems(guide, fields, limits),
     ...wordProblems(fields),
     ...copyProblems(fields, source),
@@ -222,7 +242,18 @@ export function checkGuide(guide: Guide, source: GuideSource, limits: GuideLimit
   return problems.length > 0 ? { ok: false, problems } : { ok: true, stored: toStored(guide, source, hunks) };
 }
 
-export function checkWrittenGuide(guide: Guide, source: GuideSource, limits: GuideLimits = GUIDE_LIMITS): CheckedGuide {
+function hasUnusableWhy({ why }: Guide, source: GuideSource): boolean {
+  const field = { name: "why", text: why ?? "", limit: GUIDE_OUTER_LIMITS.why };
+  return (
+    source.descriptions.length === 0 ||
+    field.text.length > field.limit ||
+    wordProblems([field]).length > 0 ||
+    copyProblems([field], source).length > 0
+  );
+}
+
+export function checkWrittenGuide(written: Guide, source: GuideSource, limits: GuideLimits = GUIDE_LIMITS): CheckedGuide {
+  const guide = written.why && hasUnusableWhy(written, source) ? { ...written, why: null } : written;
   const whole = checkGuide(guide, source, limits);
   if (whole.ok || !checkGuide({ ...guide, concepts: [] }, source, limits).ok) return whole;
   const sound = (guide.concepts ?? []).filter(

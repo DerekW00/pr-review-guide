@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { hunkTexts, parseFile } from "./diff.js";
-import { guideSource, hunkLines, renderGuideExport } from "./guide-source.js";
+import { DESCRIPTION_CHARS, guideSource, hunkLines, renderGuideExport } from "./guide-source.js";
 import { CRLF, NO_NEWLINE, TWO_HUNKS } from "./patches.fixtures.js";
 import type { ChangedFile, PrInfo } from "./types.js";
+import { A } from "./units.fixtures.js";
 
 function file(patch: string): ChangedFile {
   return { path: "src/a.ts", previousPath: null, status: "modified", patch, additions: 0, deletions: 0 };
@@ -28,6 +29,20 @@ describe("hunkLines", () => {
 
   it("drops carriage returns from CRLF line endings", () => {
     expect(linesOf(CRLF, 0).map((line) => line.text)).toEqual([" context", "-old", "+new"]);
+  });
+});
+
+describe("the descriptions of a guide source", () => {
+  const described = (body: string | null) =>
+    guideSource("me/tool#1", "Skim", [{ pr: { ...A, body }, hits: [], notChecked: [] }]).descriptions;
+
+  it("cuts a long one and says so", () => {
+    expect(described("a".repeat(DESCRIPTION_CHARS + 1))).toEqual([{ pr: 1, text: "a".repeat(DESCRIPTION_CHARS), cut: true }]);
+    expect(described("a".repeat(DESCRIPTION_CHARS))[0]?.cut).toBe(false);
+  });
+
+  it.each([null, "", " \n", "<!-- fill this in -->", "<!-- never closed"])("leaves out %j", (body) => {
+    expect(described(body)).toEqual([]);
   });
 });
 

@@ -169,8 +169,9 @@ The page shows a short section about the change, then the guide. The guide is op
 
 A guide has these parts:
 
+- One sentence on why the change exists, when the pull request description says it. The page labels it, because nobody checked it against the code.
 - A summary: what the whole change does and which part depends on which.
-- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section names one thing to find out, then says what the code does. One section is open at a time. Its end names the next section on a button, with or without marks, and says that you can stop there. After its last mark, the page goes to that end.
+- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section names one thing to find out, with a link to the line that answers it, then says what the code does. One section is open at a time. Its end names the next section on a button, with or without marks, and says that you can stop there. After its last mark, the page goes to that end.
 - Up to 3 concepts: general engineering knowledge that this change is an example of. Each one stands at the end of a section and asks you a question first. "Show the answer" gives a few points to compare your answer with, then what the idea is, when it fails and where this change shows it. The explanation is general. It is not a fact about the repository.
 - Context, and one question about the whole change. The page asks it at the top, and again where you end the unit.
 
@@ -193,7 +194,7 @@ An older guide, without a summary and concepts, still opens.
 
 With the route `cli` or `api`, you can let a model write the guide on the page. You can also ask a question about a hunk, its file or the whole unit. Both routes are off until you set one.
 
-The first time, nothing is sent until you press "Write guide with …", save a writer or ask a question. After you press that button or save a writer, **opening a unit of that repository that has no guide, or an outdated one, sends its changed code to the model.** A unit that you have ended starts nothing by itself.
+The first time, nothing is sent until you press "Write guide with …", save a writer or ask a question. After you press that button or save a writer, **opening a unit of that repository that has no guide, or an outdated one, sends its changed code and its descriptions to the model.** A unit that you have ended starts nothing by itself.
 
 The guide goes on when you close or reload the page, and it is stored when it is ready. "Stop" ends it, and so do the end of `prg` and a route that you turn off. A second page of the same unit follows the same guide. The guide of another unit waits for its turn. For one set of commits, the page starts at most one guide by itself. A reload, a second tab or a restart of `prg` does not ask again, also when the first guide was stopped or failed. `guide-starts.jsonl` in the config folder keeps this. A call that the model did not accept does not count. The page asks again when you press the button, or when the pull request gets new commits.
 
@@ -228,7 +229,7 @@ With a command line, the tool starts it once for each guide try and each questio
 
 For every writer:
 
-- What is sent: the changed code of the hunk, the file or the unit that you ask about, the file paths, commit ids and line numbers, the rule hits, and your question. The paths and line ranges of the other hunks go too. So do the earlier turns of the same thread, and the text of a question that the tool has asked you and that is still open. A guide sends the whole unit. The first line of an answer says how much was sent.
+- What is sent: the changed code of the hunk, the file or the unit that you ask about, the file paths, commit ids and line numbers, the rule hits, and your question. The paths and line ranges of the other hunks go too. So do the earlier turns of the same thread, and the text of a question that the tool has asked you and that is still open. A guide sends the whole unit and the first 4,000 characters of each pull request description. The first line of an answer says how much was sent.
 - The model gives no verdict. The page hides a sentence that holds a verdict word, and it marks a cited line that was not sent. A follow-up question sends the earlier answers in full, hidden sentences too.
 - What is kept: the record gets one event for each question, with the place, the scope and the turn. It holds no question and no answer. A thread is only in the memory of `prg`. It ends after 8 answers, after 30 minutes without a question, when the pull request changes, or when you stop `prg`. A guide that passes the check is stored in the config folder, like an imported one.
 - A guide has length limits for each text. A guide that fails the check gets one more try. On that second try, a guide that is only too long is accepted, up to a wider limit, for example 600 characters for the summary instead of 280. If the second answer cannot be used, the first guide is kept when it was only too long. Otherwise nothing is stored and the page says why. `guide import` uses the shorter limits only.
@@ -392,14 +393,14 @@ Update `prg` on every machine that shares these files: an older `prg` cannot rea
 
 The tool stores no code text. The private folder of a command line exists for one call only. A record holds file paths, commit ids, hashes, line numbers, card ids and your own words. The tool reads code from GitHub again when it shows it.
 
-The output of `guide export` does contain code. So can the file that your agent writes. The tool does not keep either one. Delete them when you finish.
+The output of `guide export` does contain code and the descriptions. So can the file that your agent writes. The tool does not keep either one. Delete them when you finish.
 
 ## What leaves your machine
 
 - The tool reads from GitHub through `gh`, with GET requests only.
 - The local page listens on `127.0.0.1` and needs a token.
 - The tool calls a model only for a repository that you set to `cli` or `api`. It does so when you ask a question and when you ask for a guide. After you have pressed the guide button or saved a writer for that repository, it also does so when you open a unit that has no valid guide.
-- Then the changed code, the file paths, the rule hits and your questions go to the provider of the writer that the page names:
+- Then the changed code, the file paths, the rule hits and your questions go to the provider of the writer that the page names. A guide request also sends the first 4,000 characters of each pull request description, without its HTML comments. A question does not:
 
 | Provider | With a plan sign-in | With an API key |
 | --- | --- | --- |
@@ -412,7 +413,7 @@ The output of `guide export` does contain code. So can the file that your agent 
 - With `off` and `agent`, the tool calls no model. `guide export` runs only when you run it or ask your agent to run it. If an agent reads the output, the agent sends it to its model provider.
 - Check your employer's rules before you use `agent`, `cli` or `api` on work code.
 - Opening a unit of a repository with a `contextCommand` runs that program. It gets the titles, descriptions, authors, branches, commit ids and file paths. `prg` does not limit what it does with them. Check your employer's rules first.
-- `prg` does not send the description or the output of your command to a model, and does not write them to disk.
+- `prg` does not send the output of your command to a model. It does not write that output or the description to disk. The guide on disk can hold one sentence that a model wrote from the description.
 
 ## State of the project
 

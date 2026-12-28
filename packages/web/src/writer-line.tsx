@@ -316,7 +316,7 @@ function ChangePanel({
               ? `${capitalized(showBidi(access.paidBy))} is billed for each call.`
               : `prg uses ${showBidi(access.paidBy)} on the machine where it runs.`}
           </p>
-          <p>After this, opening a unit without a guide sends code.</p>
+          <p>After this, opening a unit without a guide sends its code and PR description.</p>
           <p>Check your employer's rules.</p>
           <div className="live-actions">
             <button

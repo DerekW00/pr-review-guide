@@ -234,7 +234,7 @@ function Answered({
         </details>
       )}
       <p className="about-label">
-        prg does not send the description or this output to a model. It cannot see what your command does.
+        prg does not send this output to a model. A guide request sends the description. prg cannot see what your command does.
       </p>
     </>
   );

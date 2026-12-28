@@ -64,7 +64,7 @@ export function formatPreAsk(
 }
 
 export function formatPreGuidePrefix(model: ModelView): string {
-  return `Sends ${formatHunks(model.hunks)} to ${formatDestination(model.host)}.`;
+  return `Sends ${formatHunks(model.hunks)} and the PR description to ${formatDestination(model.host)}.`;
 }
 
 export function formatSentLine(

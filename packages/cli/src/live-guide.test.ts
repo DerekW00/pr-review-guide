@@ -59,7 +59,7 @@ describe("a live guide", () => {
     world.api.answer(wrote(written));
     const got = await world.guide();
     expect(phases(got.frames)).toEqual(["sent", "writing", "checking", "done"]);
-    expect(got.frames[0]).toEqual({ type: "sent", hunks: 21, chars: 26479, model: "claude-opus-5-6", effort: "medium", host: new URL(world.api.origin).host });
+    expect(got.frames[0]).toEqual({ type: "sent", hunks: 21, chars: 26497, model: "claude-opus-5-6", effort: "medium", host: new URL(world.api.origin).host });
     expect(got.frames.at(-1)).toEqual({
       type: "done",
       cached: false,
@@ -610,7 +610,7 @@ describe("the model part of the view", () => {
       askEffort: "low",
       guideEffort: "medium",
       hunks: 21,
-      chars: 26479,
+      chars: 26497,
       maxContextChars: 240_000,
       today: { tokens: 0, limit: 1_000_000 },
       host: new URL(world.api.origin).host,

@@ -69,7 +69,7 @@ describe("GenerateGuide", () => {
       <GenerateGuide unitRef={UNIT_REF} model={MODEL} hasGuide={false} api={api} onDone={onDone} />,
     );
 
-    expect(screen.getByText("Sends 12 hunks to the Claude API.")).toBeTruthy();
+    expect(screen.getByText("Sends 12 hunks and the PR description to the Claude API.")).toBeTruthy();
     const firstBtn = screen.getByRole("button", { name: "Write guide with Claude" });
     await user.click(firstBtn);
     expect(requests[0]?.body).toEqual({ ref: UNIT_REF, regenerate: false, writer: WRITER.choice });

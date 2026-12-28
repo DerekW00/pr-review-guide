@@ -72,7 +72,7 @@ const label = (pr: number, login: string) =>
   `Description of #${pr}, opened by ${login}. A person, an agent or a bot may have written it. prg did not check it against the code.`;
 
 const NOT_SENT =
-  "prg does not send the description or this output to a model. It cannot see what your command does.";
+  "prg does not send this output to a model. A guide request sends the description. prg cannot see what your command does.";
 
 const detailsOf = (summary: string) =>
   [...document.querySelectorAll("details")].find((each) => each.querySelector("summary")?.textContent === summary);

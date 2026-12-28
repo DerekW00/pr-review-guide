@@ -61,6 +61,21 @@ describe("withGuide", () => {
     });
   });
 
+  it("shows the reason and the answer line, and is outdated when that line is gone", () => {
+    const [stop] = stored.stops;
+    const at = (line: number): StoredGuide => ({
+      ...stored,
+      why: "It ends double charges.",
+      stops: [{ ...stop!, answer: { part: present, line } }],
+    });
+    expect(withGuide(unit, at(1)).guide).toMatchObject({
+      why: "It ends double charges.",
+      stops: [{ answer: { side: "old", line: 10, text: "-old" } }],
+    });
+    expect(withGuide(unit, at(9)).guide).toEqual({ state: "outdated" });
+    expect(withGuide(unit, { ...stored, why: null }).guide).not.toHaveProperty("why");
+  });
+
   it.each(["Skim", "Deep", "Critical"] as const)("is open with no mark on a %s unit, and tells where it came from", (depth) => {
     const origin = { route: "cli", model: "claude-opus-5-6", at: "2026-12-23T10:00:00Z" } as const;
     const deep: UnitView = { ...unit, depth, ruleDepth: depth };

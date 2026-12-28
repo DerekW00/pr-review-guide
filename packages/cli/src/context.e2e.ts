@@ -107,7 +107,9 @@ describe("the context command of the built tool on fixtures", () => {
       .filter((path) => statSync(path).isFile())
       .map((path) => readFileSync(path, "utf8"));
     expect(readdirSync(records).length).toBeGreaterThan(0);
-    for (const each of [...kept, source, page.stdout(), page.stderr()]) expect(each).not.toMatch(SENTINELS);
+    expect(source).toContain("BODY-SENTINEL");
+    expect(source).not.toMatch(/OUTPUT-SENTINEL|ERROR-SENTINEL/);
+    for (const each of [...kept, page.stdout(), page.stderr()]) expect(each).not.toMatch(SENTINELS);
   });
 
   it("does not go on without prg", async () => {

@@ -69,7 +69,7 @@ function Cite({ cite, onShowLine }: { readonly cite: CiteView | null; readonly o
 }
 
 function GuideTop({
-  guide: { summary, raised, context, question, origin },
+  guide: { summary, why, raised, context, question, origin },
   onShowLine,
   heading,
 }: Pick<GuideProps, "guide" | "onShowLine"> & { readonly heading: string }) {
@@ -106,6 +106,12 @@ function GuideTop({
             ...(origin.access === undefined ? [] : [ACCESS_NAMES[origin.access]]),
             ...(origin.model === null ? [] : [showBidi(origin.model)]),
           ].join(" · ")}
+        </p>
+      )}
+      {why !== undefined && (
+        <p className="guide-why">
+          <strong className="guide-word">Why</strong> <span>{showBidi(why)}</span>{" "}
+          <span className="meta">From the PR description, not checked against the code</span>
         </p>
       )}
       {summary !== null && <p className="guide-summary">{showBidi(summary)}</p>}
@@ -241,6 +247,12 @@ function GuideStop({
               {stop.look !== null && (
                 <p className="guide-find">
                   <strong>Find out:</strong> <span>{showBidi(stop.look)}</span>
+                  {stop.answer && (
+                    <>
+                      {" "}
+                      <span className="meta">Look at</span> <CiteChip cite={stop.answer} onShowLine={onShowLine} />
+                    </>
+                  )}
                 </p>
               )}
               <p>

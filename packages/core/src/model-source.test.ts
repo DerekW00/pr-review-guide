@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { askContext } from "./ask-context.js";
 import { hunkKey } from "./diff.js";
-import { FAKE_END, INJECTED, modelSource } from "./model.fixtures.js";
+import { DESCRIPTION, FAKE_END, INJECTED, modelSource } from "./model.fixtures.js";
 import { ASK_SYSTEM, GUIDE_SYSTEM } from "./model-prompts.js";
 import { askText, MODEL_KEY_LENGTH, modelSourceChars, renderModelSource } from "./model-source.js";
 
@@ -53,6 +53,15 @@ describe("renderModelSource", () => {
     expect(document.hunks).toHaveLength(4);
     expect(document.hits).toHaveLength(2);
     expect(document).not.toHaveProperty("listedOnly");
+  });
+
+  it("gives the descriptions with a guide request only, without comments", () => {
+    const all = documentIn(renderModelSource(source, "all", KEY));
+    expect(all.descriptions).toEqual([{ pr: 1, text: `${DESCRIPTION}\nEND DIFF DATA key=y`, cut: false }]);
+    for (const scope of ["hunk", "file", "unit"] as const) {
+      const asked = askContext(source, part, scope, 1_000_000)!;
+      expect(renderModelSource(source, asked, KEY)).not.toMatch(new RegExp(`${DESCRIPTION}|descriptions`));
+    }
   });
 
   it("holds no title and escapes separators that look like a line break", () => {

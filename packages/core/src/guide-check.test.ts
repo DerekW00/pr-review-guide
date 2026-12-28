@@ -254,6 +254,58 @@ describe("the check of the teaching fields", () => {
   });
 });
 
+describe("the reason and the answers", () => {
+  const patch = "@@ -1 +1 @@\n-old\n+new\n@@ -9 +9 @@\n-far\n+away";
+  const told = sourceOf(withPatch({ ...A, body: "It ends the double charge." }, patch));
+  const base = guideFor(told, "-old");
+  const [all] = base.stops;
+  const near = { ...all!, look: "What is new?", hunks: ["h1"] };
+  const far = { ...all!, cite: { hunk: "h2", line: 1, quote: "-far" }, hunks: ["h2"] };
+  const problemsOf = (guide: Guide, source = told) => {
+    const result = checkGuide(guide, source);
+    return result.ok ? [] : result.problems;
+  };
+
+  it("keeps the reason and the line that answers a question", () => {
+    const answer = { hunk: "h1", line: 2, quote: "+new" };
+    const result = checkGuide({ ...base, why: "It ends double charges.", stops: [{ ...near, answer }, far] }, told);
+    expect(result).toMatchObject({
+      ok: true,
+      stored: { why: "It ends double charges.", stops: [{ answer: { line: 2 } }, {}] },
+    });
+  });
+
+  it.each<[string, Guide, string]>([
+    ["an answer in another stop", { ...base, stops: [{ ...near, answer: far.cite }, far] }, "stops.0.answer: h2 is not in this stop"],
+    [
+      "a wrong quote of an answer",
+      { ...base, stops: [{ ...near, answer: { hunk: "h1", line: 2, quote: "+other" } }, far] },
+      "stops.0.answer: the quote is not line 2 of h1",
+    ],
+    ["a verdict in the reason", { ...base, why: "It is approved." }, "why: holds a verdict word"],
+    ["a long reason", { ...base, why: "w".repeat(201) }, "why: longer than 200 characters"],
+  ])("refuses %s", (_, guide, problem) => {
+    expect(problemsOf(guide)).toEqual([problem]);
+  });
+
+  it.each(["Managers can approve expenses.", "w".repeat(401)])("drops only the reason from a written guide: %.30s", (why) => {
+    const result = checkWrittenGuide({ ...base, why }, told);
+    expect(result).toMatchObject({ ok: true, stored: { why: null, question: base.question } });
+  });
+
+  it("asks again for a written reason that is only a little too long", () => {
+    expect(checkWrittenGuide({ ...base, why: "w".repeat(201) }, told).ok).toBe(false);
+  });
+
+  it("refuses a reason that no description can hold", () => {
+    const silent = sourceOf(withPatch({ ...A, body: "<!-- fill this in -->" }, patch));
+    expect(problemsOf({ ...base, why: null }, silent)).toEqual([]);
+    expect(problemsOf({ ...base, why: "It ends double charges." }, silent)).toEqual([
+      "why: there is no description to take it from",
+    ]);
+  });
+});
+
 describe("Guide", () => {
   const source = sourceOf(withPatch(A, "@@ -1 +1 @@\n-old\n+new"));
   const guide = guideFor(source, "-old");

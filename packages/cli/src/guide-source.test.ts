@@ -21,8 +21,8 @@ function json(path: string): unknown {
 }
 
 const pack = parseRulePack(json("rules/default.json"));
-const bottom = json("fixtures/prs/stack-bottom-auth.json") as PrInfo;
-const top = json("fixtures/prs/stack-top.json") as PrInfo;
+const bottom = { ...(json("fixtures/prs/stack-bottom-auth.json") as PrInfo), body: null };
+const top = { ...(json("fixtures/prs/stack-top.json") as PrInfo), body: null };
 
 function sourceOf(prs: PrInfo[]): GuideSource {
   const layers = prs.map((pr) => {
@@ -48,7 +48,7 @@ describe("guide export of the fixture stack", () => {
     const output = renderGuideExport(source);
     const document = JSON.parse(output);
 
-    expect(Object.keys(document)).toEqual(["unit", "commits", "depth", "hits", "notChecked", "hunks"]);
+    expect(Object.keys(document)).toEqual(["unit", "commits", "depth", "hits", "notChecked", "descriptions", "hunks"]);
     expect(document.commits).toEqual([
       { pr: 13094, commit: bottom.headSha },
       { pr: 13095, commit: top.headSha },

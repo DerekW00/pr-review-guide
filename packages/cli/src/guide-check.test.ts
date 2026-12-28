@@ -23,9 +23,9 @@ function json(path: string): unknown {
 }
 
 const pack = parseRulePack(json("rules/default.json"));
-const bottom = json("fixtures/prs/stack-bottom-auth.json") as PrInfo;
-const top = json("fixtures/prs/stack-top.json") as PrInfo;
-const docs = json("fixtures/prs/docs-only.json") as PrInfo;
+const bottom = { ...(json("fixtures/prs/stack-bottom-auth.json") as PrInfo), body: null };
+const top = { ...(json("fixtures/prs/stack-top.json") as PrInfo), body: null };
+const docs = { ...(json("fixtures/prs/docs-only.json") as PrInfo), body: null };
 
 function sourceOf(prs: PrInfo[]): GuideSource {
   const layers = prs.map((pr) => {
