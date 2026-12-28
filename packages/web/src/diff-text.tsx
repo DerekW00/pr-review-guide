@@ -44,6 +44,7 @@ interface DiffTextProps {
   readonly newRange?: LineRange;
   readonly wrap?: boolean;
   readonly cited?: CitedLine | null;
+  readonly headerAbove?: boolean;
 }
 
 export const DiffText = memo(function DiffText({
@@ -53,6 +54,7 @@ export const DiffText = memo(function DiffText({
   newRange,
   wrap = false,
   cited = null,
+  headerAbove = false,
 }: DiffTextProps) {
   const ranges =
     oldRange || newRange ? { ...(oldRange ? { oldRange } : {}), ...(newRange ? { newRange } : {}) } : undefined;
@@ -79,7 +81,7 @@ export const DiffText = memo(function DiffText({
   return (
     <pre className={wrap ? "diff diff-wrap" : "diff"} tabIndex={0} aria-label={showBidi(`Diff of ${path}`)}>
       {lines.map((line, index) => {
-        if (isHidden(index)) return null;
+        if (isHidden(index) || (headerAbove && index === 0 && line.kind === "header")) return null;
         const block = blocks.get(index);
         const folded = hidden.has(index);
         return (

@@ -300,6 +300,7 @@ describe("folding marked hunks", () => {
     expect(screen.queryByLabelText("Diff of src/session.ts")).toBeNull();
     expect(hunk.textContent).toContain("src/session.ts");
     expect(hunk.textContent).toContain("lines 10–13");
+    expect(hunk.textContent).not.toContain("@@");
     expect(hunk.textContent).toContain("I can explain this");
 
     const actionsBefore = unitActions.length;

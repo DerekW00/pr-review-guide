@@ -4,7 +4,6 @@
   padding: var(--s-4);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
   border-radius: var(--r-md);
   overflow-wrap: anywhere;
 }
@@ -178,8 +177,6 @@
   margin: 0;
   font-size: var(--text-xs);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--ink);
 }
 

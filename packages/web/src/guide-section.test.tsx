@@ -195,8 +195,7 @@ describe("guide on the unit page", () => {
   it("keeps the diffs and buttons out from under a model heading", async () => {
     const { user } = await open(guided);
     await user.click(button(/^2\. Then the lifetime/));
-    expect(screen.queryByRole("heading", { name: MODEL_LABEL })).toBeNull();
-    expect(screen.queryByRole("region", { name: MODEL_LABEL })).toBeNull();
+    expect(within(section()).getAllByText(MODEL_LABEL)).toHaveLength(1);
     const blocks = new Set(
       [
         "Sessions end sooner now",

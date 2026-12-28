@@ -10,12 +10,16 @@
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--s-4);
-  padding-bottom: var(--s-4);
-  border-bottom: 1px solid var(--border);
-  margin-bottom: var(--s-5);
+  margin-bottom: var(--s-3);
 }
 
 .queue-head-main {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2) var(--s-3);
   min-width: 0;
 }
 
@@ -28,7 +32,6 @@
 }
 
 .queue-sub-row {
-  margin-top: var(--s-2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -57,7 +60,6 @@
   max-width: none;
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--mark-gap-border);
-  border-left: 3px solid var(--mark-gap-ink);
   border-radius: var(--r-md);
   background: var(--mark-gap-bg);
   color: var(--mark-gap-ink);
@@ -108,7 +110,6 @@
 .queue-row {
   position: relative;
   border-bottom: 1px solid var(--border);
-  border-left: 3px solid transparent;
   cursor: pointer;
   transition: background-color 120ms ease;
 }

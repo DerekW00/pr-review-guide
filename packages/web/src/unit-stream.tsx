@@ -1,4 +1,4 @@
-import { DEPTHS, END_STATE_LABELS, showBidi, type CardAction, type Depth, type HunkView, type UnitView } from "@prg/core";
+import { DEPTHS, END_STATE_LABELS, minutesText, showBidi, type CardAction, type Depth, type HunkView, type UnitView } from "@prg/core";
 import { formatLines } from "./live-format.js";
 import { AskBox } from "./ask-box.js";
 import { skipWith } from "./card-panel.js";
@@ -323,38 +323,43 @@ export function UnitStream({
             <DepthBars depth={view.depth} />
             <span className="meta">
               {view.depth}
-              {view.override && " (changed by you)"} · {readAllText(view)}
+              {view.override && " (changed by you)"} · {minutesText(view.minutes)}
             </span>
           </span>
-          <span className="unit-id mono">{showBidi(view.id)}</span>
           {singleLayer && (
-            <span className="unit-commit mono">
-              #{singleLayer.ref.number} · commit {singleLayer.commit.slice(0, 7)}
+            <span className="pr-ref mono">
+              #{singleLayer.ref.number} <PrLinkList number={singleLayer.ref.number} links={singleLayer.links} />
             </span>
           )}
-          {singleLayer && <PrLinkList number={singleLayer.ref.number} links={singleLayer.links} />}
+          {isStack && (
+            <ul className="stack-prs" aria-label="Pull requests in this stack">
+              {view.layers.map((layer) => (
+                <li key={layer.ref.number} className="pr-ref mono">
+                  #{layer.ref.number} <PrLinkList number={layer.ref.number} links={layer.links} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <details className="unit-more">
+            <summary>Details</summary>
+            <p>{readAllText(view)}</p>
+            <p className="mono">{showBidi(view.id)}</p>
+            <ul aria-label="Commits">
+              {view.layers.map((layer) => (
+                <li key={layer.ref.number}>
+                  <span className="mono">
+                    #{layer.ref.number} · commit {layer.commit.slice(0, 7)}
+                  </span>
+                  {showsStackTitles && <span className="stack-title"> {showBidi(layer.title)}</span>}
+                </li>
+              ))}
+            </ul>
+          </details>
           {!hasShortTitle && readingLine}
         </div>
 
         {state.error?.place === READING_LINE_PLACE && (
           <InlineError message={state.error.message} onDismiss={state.dismissError} />
-        )}
-
-        {isStack && (
-          <ul className="stack-prs" aria-label="Pull requests in this stack">
-            {view.layers.map((layer) => (
-              <li key={layer.ref.number} className="stack-pr-row mono">
-                #{layer.ref.number}
-                {showsStackTitles && <span className="stack-title"> {showBidi(layer.title)}</span>}
-                <span className="stack-commit">
-                  {" "}
-                  · {!showsStackTitles && <span className="stack-commit-word">commit </span>}
-                  {layer.commit.slice(0, 7)}
-                </span>{" "}
-                <PrLinkList number={layer.ref.number} links={layer.links} />
-              </li>
-            ))}
-          </ul>
         )}
 
         {view.override && (

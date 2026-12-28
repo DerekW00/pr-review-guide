@@ -78,7 +78,6 @@ function GuideTop({
     <div className="guide-top" data-model-text="summary">
       <div className="guide-head">
         <h2 id={heading}>Guide</h2>
-        {origin?.provider === undefined && <span className="model-label">{MODEL_LABEL}</span>}
         {raised && (
           <details className="guide-more guide-raised">
             <summary>{showBidi(`${raised.depth}, ${RAISED_LABEL}`)}</summary>
@@ -99,16 +98,16 @@ function GuideTop({
             </ul>
           </details>
         )}
-      </div>
-      {origin?.provider !== undefined && (
-        <p className="meta">
-          {[
-            `Written by ${PROVIDER_NAMES[origin.provider]}`,
-            ...(origin.access === undefined ? [] : [ACCESS_NAMES[origin.access]]),
-            ...(origin.model === null ? [] : [showBidi(origin.model)]),
-          ].join(" · ")}
+        <p className="meta guide-origin">
+          {origin?.provider === undefined
+            ? MODEL_LABEL
+            : [
+                `Written by ${PROVIDER_NAMES[origin.provider]}`,
+                ...(origin.access === undefined ? [] : [ACCESS_NAMES[origin.access]]),
+                ...(origin.model === null ? [] : [showBidi(origin.model)]),
+              ].join(" · ")}
         </p>
-      )}
+      </div>
       {why !== undefined && (
         <p className="guide-why">
           <strong className="guide-word">Why</strong> <span>{showBidi(why)}</span>{" "}
