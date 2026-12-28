@@ -18,34 +18,34 @@
   --s-6: 32px;
   --s-7: 48px;
 
-  --r-sm: 3px;
-  --r-md: 5px;
+  --r-sm: 5px;
+  --r-md: 8px;
   --topbar-h: 44px;
-  --rail-w: 220px;
+  --rail-w: 240px;
   --companion-w: 320px;
 
-  --bg: #f6f5f1;
+  --bg: #f8f9fa;
   --surface: #ffffff;
-  --surface-subtle: #efede7;
-  --surface-hover: #e7e4dc;
-  --border: #ddd8ce;
-  --border-strong: #b5afa3;
+  --surface-subtle: #f2f3f5;
+  --surface-hover: #e9ebee;
+  --border: #e3e5e9;
+  --border-strong: #b4b9c2;
 
-  --ink: #181715;
-  --ink-2: #48453f;
-  --ink-muted: #615d55;
+  --ink: #17191e;
+  --ink-2: #434852;
+  --ink-muted: #5f6570;
 
-  --accent: #1b4d89;
-  --accent-hover: #143b6b;
-  --accent-tint: #eaf1fa;
+  --accent: #3553c8;
+  --accent-hover: #2841a3;
+  --accent-tint: #eef2fe;
   --accent-on: #ffffff;
-  --focus: #1b4d89;
+  --focus: #3553c8;
 
-  --diff-add-bg: #e8f4eb;
-  --diff-add-gutter: #d4ebd9;
+  --diff-add-bg: #eaf7ee;
+  --diff-add-gutter: #d8f0df;
   --diff-add-ink: #185b2c;
-  --diff-del-bg: #faeceb;
-  --diff-del-gutter: #f4d5d3;
+  --diff-del-bg: #fdeeee;
+  --diff-del-gutter: #fadcdb;
   --diff-del-ink: #8b221f;
 
   --code-keyword: #7c2d92;
@@ -53,7 +53,7 @@
   --code-value: #0b5c86;
   --code-name: #1f4fa8;
   --code-type: #0f5f63;
-  --code-comment: #5f5b53;
+  --code-comment: #5f6570;
 
   --mark-read-ink: #1a5934;
   --mark-read-bg: #eaf4ed;
@@ -61,9 +61,9 @@
   --mark-gap-ink: #784900;
   --mark-gap-bg: #fcf2e1;
   --mark-gap-border: #e5c793;
-  --mark-skip-ink: #545049;
-  --mark-skip-bg: #eceae4;
-  --mark-skip-border: #cbc6bc;
+  --mark-skip-ink: #4d525c;
+  --mark-skip-bg: #eef0f2;
+  --mark-skip-border: #c9cdd4;
 
   --error-ink: #8b221f;
   --error-bg: #faeceb;
@@ -72,22 +72,22 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #131518;
-    --surface: #1a1d21;
-    --surface-subtle: #22262c;
-    --surface-hover: #2b3038;
-    --border: #3a424d;
-    --border-strong: #586272;
+    --bg: #101114;
+    --surface: #16181c;
+    --surface-subtle: #1e2025;
+    --surface-hover: #282b31;
+    --border: #2a2d34;
+    --border-strong: #4d535e;
 
-    --ink: #eceae3;
-    --ink-2: #bdbab1;
-    --ink-muted: #9a978e;
+    --ink: #ecedf0;
+    --ink-2: #bbbfc8;
+    --ink-muted: #949aa6;
 
-    --accent: #7ab4f5;
-    --accent-hover: #9bc7f8;
-    --accent-tint: #1b2b40;
-    --accent-on: #0e1722;
-    --focus: #7ab4f5;
+    --accent: #93a8ff;
+    --accent-hover: #b0c0ff;
+    --accent-tint: #1e2542;
+    --accent-on: #0f1326;
+    --focus: #93a8ff;
 
     --diff-add-bg: #15281c;
     --diff-add-gutter: #1c3726;
@@ -101,7 +101,7 @@
     --code-value: #7fcfe3;
     --code-name: #94bff8;
     --code-type: #7ed3c4;
-    --code-comment: #a6a39a;
+    --code-comment: #9da3ae;
 
     --mark-read-ink: #8ad49e;
     --mark-read-bg: #16291d;
@@ -109,9 +109,9 @@
     --mark-gap-ink: #e8ba6d;
     --mark-gap-bg: #2b2213;
     --mark-gap-border: #594520;
-    --mark-skip-ink: #aba8a0;
-    --mark-skip-bg: #252930;
-    --mark-skip-border: #434a57;
+    --mark-skip-ink: #aab0ba;
+    --mark-skip-bg: #23262c;
+    --mark-skip-border: #434954;
 
     --error-ink: #f29b96;
     --error-bg: #2d191a;
@@ -325,7 +325,7 @@ input[readonly] {
   gap: var(--s-2);
   min-height: 34px;
   padding: 0 var(--s-3);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--surface);
   color: var(--ink);
@@ -411,7 +411,7 @@ kbd {
   min-width: 20px;
   height: 20px;
   padding: 0 5px;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--r-sm);
   background: var(--surface-subtle);
   color: var(--ink-2);
@@ -493,7 +493,7 @@ kbd {
   overflow-y: hidden;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
-  line-height: 1.45;
+  line-height: 1.55;
   tab-size: 2;
   background: var(--surface);
 }
@@ -511,8 +511,7 @@ kbd {
   gap: 0.5ch;
   padding: 0 var(--s-2);
   margin-right: var(--s-2);
-  border-right: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--surface);
   color: var(--ink-muted);
   text-align: right;
   font-size: var(--text-xs);

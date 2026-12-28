@@ -156,7 +156,7 @@ describe("AskBox", () => {
     expect(screen.getByText(/to proxy\.example\.test\./)).toBeTruthy();
   });
 
-  it("streams sent counts, plain text, cites, bad cites, removed notes, model label and no token counts", async () => {
+  it("streams sent counts, plain text, cites, bad cites, removed notes, no model label and no token counts", async () => {
     const user = userEvent.setup();
     const { fetcher, streams } = controlledFetch();
     const api = createLiveApi("tok", fetcher);
@@ -197,7 +197,7 @@ describe("AskBox", () => {
 
     expect(screen.getByText("Sent this hunk (14 of 212 hunks)")).toBeTruthy();
     expect(screen.getByText("The paths and line ranges of 198 more hunks were sent, not their code.")).toBeTruthy();
-    expect(screen.getByText(new RegExp(MODEL_LABEL))).toBeTruthy();
+    expect(screen.queryByText(new RegExp(MODEL_LABEL))).toBeNull();
     expect(screen.getByText(/It shortens ttl with <b>no html<\/b>/)).toBeTruthy();
     expect(document.querySelector("b")).toBeNull();
     expect(screen.getByText("+const ttl = 30;")).toBeTruthy();

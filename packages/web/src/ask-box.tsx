@@ -1,6 +1,5 @@
 import {
   ASK_LIMITS,
-  MODEL_LABEL,
   showBidi,
   type AskScope,
   type CiteView,
@@ -150,7 +149,6 @@ function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onS
   const refused = error?.code === "model_refused";
   const hasModelContent = sent !== null || parts.length > 0;
   const showAnswer = !refused && (hasModelContent || status === "stopped");
-  const modelHeading = model ? `${MODEL_LABEL} (${showBidi(model)})` : MODEL_LABEL;
   const listedOnlyLine = sent ? formatListedOnlyLine(sent.listedOnly) : null;
   const paragraphs = groupParagraphs(parts);
 
@@ -161,7 +159,7 @@ function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onS
         <div className="live-answer">
           {hasModelContent && (
             <div className="live-answer-head">
-              <span className="live-model-label">{modelHeading}</span>
+              {model && <span className="live-model-label">{showBidi(model)}</span>}
               {sent && <span className="live-sent">{formatSentLine(sent, requestedScope)}</span>}
             </div>
           )}

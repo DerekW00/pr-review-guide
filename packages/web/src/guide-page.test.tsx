@@ -123,17 +123,14 @@ describe("the unit page with an open guide", () => {
     expect(page().queryByRole("button", { name: /^Supporting changes/ })).toBeNull();
   });
 
-  it("labels the summary, each section and each concept as written by a model", async () => {
+  it("says once, at the top of the guide, that a model wrote it", async () => {
     const { user } = await openApp(guidedView);
     await user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
     await user.click(page().getByRole("button", { name: "1. Start at the callers" }));
     await user.click(page().getByRole("button", { name: "1. Start at the callers" }));
-    for (const text of [guide.summary ?? "", "They show what the keys are for", "Who notices when the end moves?"]) {
-      const block = page().getByText(text).closest("[data-model-text]");
-      expect(block?.textContent).toContain(MODEL_LABEL);
-    }
-    expect(panel().getByText(MODEL_LABEL)).toBeDefined();
-    expect(rail().getByText(MODEL_LABEL)).toBeDefined();
+    expect(page().getByText("Who notices when the end moves?")).toBeDefined();
+    expect(screen.getAllByText(MODEL_LABEL)).toHaveLength(1);
+    expect(page().getByText(guide.summary ?? "").closest(".guide-top")?.textContent).toContain(MODEL_LABEL);
   });
 
   it("starts at the first hunk of the guide with no mark, in a supporting section too", async () => {
@@ -355,7 +352,6 @@ describe("a concept", () => {
     const answer = ["Open sessions keep their old end", CONCEPT_LABEL, explains, "In this change"];
     expect(concept.getByText("Who notices when the end moves?")).toBeDefined();
     expect(concept.getByText("Answer in your head first.")).toBeDefined();
-    expect(concept.getByText(MODEL_LABEL)).toBeDefined();
     for (const text of answer) expect(concept.queryByText(text)).toBeNull();
     const show = concept.getByRole("button", { name: "Show the answer" });
     expect(show.getAttribute("aria-expanded")).toBe("false");
@@ -379,8 +375,12 @@ describe("a concept", () => {
     await user.click(concept.getByRole("button", { name: "Show the answer" }));
     await user.click(hunkEl(use));
     expect(currentPath()).toBe("src/use.ts");
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
     await user.click(concept.getByRole("button", { name: "session.ts:12" }));
     expect(currentPath()).toBe("src/session.ts");
+    expect(scroll).toHaveBeenLastCalledWith({ block: "center" });
+    expect(scroll.mock.contexts.at(-1)).toBe(hunkEl(session).querySelector(".is-cited"));
+    scroll.mockRestore();
     const cited = hunkEl(session).querySelectorAll(".is-cited");
     expect([...cited].map((each) => each.querySelector(".diff-code")?.textContent)).toEqual(["+const ttl = 30;"]);
   });

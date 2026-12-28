@@ -1,4 +1,4 @@
-import { CONCEPT_LABEL, MODEL_LABEL, showBidi, type GuideConceptView, type ReadingView } from "@prg/core";
+import { CONCEPT_LABEL, showBidi, type GuideConceptView, type ReadingView } from "@prg/core";
 import { useId, useState } from "react";
 import { CiteChip, type CiteTarget } from "./cite-chip.js";
 
@@ -15,10 +15,7 @@ export function ConceptBlock({ concept, explained, onShowLine }: ConceptBlockPro
   const answer = useId();
   return (
     <section className="concept" aria-labelledby={heading} data-model-text="concept">
-      <div className="concept-head">
-        <h4 id={heading}>{showBidi(name)}</h4>
-        <span className="model-label">{MODEL_LABEL}</span>
-      </div>
+      <h4 id={heading}>{showBidi(name)}</h4>
       <p className="concept-question">{showBidi(question)}</p>
       <div className="concept-ask">
         <span className="meta">

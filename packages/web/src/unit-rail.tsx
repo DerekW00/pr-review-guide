@@ -1,4 +1,4 @@
-import { MODEL_LABEL, showBidi, type CardsView, type UnitView } from "@prg/core";
+import { showBidi, type CardsView, type UnitView } from "@prg/core";
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { openGuideOf, partsOf, type GuidePart } from "./guide-parts.js";
 import { hasRealRect } from "./hunk-geometry.js";
@@ -181,9 +181,6 @@ interface GuideTreeProps {
 function GuideTree({ parts, readPart, groups, activeHunk, cards, onSelectPlace, onGoToSection }: GuideTreeProps) {
   return (
     <>
-      <p className="outline-model">
-        <span className="model-label">{MODEL_LABEL}</span>
-      </p>
       {parts.map(({ number, stop }, index) => {
         const here = readPart.stop.id === stop.id;
         const files = here ? (groups.find(({ id }) => id === stop.id)?.files ?? []) : [];

@@ -188,7 +188,7 @@ You choose with `modelRoute` how a repository gets its guides:
 
 `cli` and `api` both mean that live calls are allowed. They differ only in the writer that the page starts with: `cli` starts with Claude and your plan sign-in, `api` with Claude and an API key.
 
-A program checks each guide before you see it. Each hunk must be in exactly one section, each cited line must be in the diff, and verdict words are refused. A concept that breaks one of these rules is left out, and the rest of the guide stays. The check cannot tell if an explanation is correct. The page labels the text "Written by a model". A guide can raise a depth with a cited line. It cannot lower one. When the pull request changes, the old guide is outdated and is not shown.
+A program checks each guide before you see it. Each hunk must be in exactly one section, each cited line must be in the diff, and verdict words are refused. A concept that breaks one of these rules is left out, and the rest of the guide stays. The check cannot tell if an explanation is correct. The page says once, below the summary, who wrote the guide. A guide can raise a depth with a cited line. It cannot lower one. When the pull request changes, the old guide is outdated and is not shown.
 
 An older guide, without a summary and concepts, still opens.
 

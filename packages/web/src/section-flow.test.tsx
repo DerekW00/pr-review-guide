@@ -1,4 +1,4 @@
-import { MODEL_LABEL, type GuideView, type PartKey, type UnitAction, type UnitView } from "@prg/core";
+import type { GuideView, PartKey, UnitAction, UnitView } from "@prg/core";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SETTLE_MS } from "./current-hunk.js";
@@ -408,7 +408,7 @@ describe("the end of a section", () => {
   it("asks the question of the guide again where the unit ends, and only when there is a guide", async () => {
     const form = () => within(screen.getByRole("form", { name: "End this unit" }));
     const app = await openApp(flow);
-    expect(form().getByText(guide.question).closest("[data-model-text]")?.textContent).toContain(MODEL_LABEL);
+    expect(form().getByText(guide.question).closest("[data-model-text]")).not.toBeNull();
     app.unmount();
     await openApp(stackView);
     expect(form().queryByText("Can you answer this?")).toBeNull();

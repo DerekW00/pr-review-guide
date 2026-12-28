@@ -1038,7 +1038,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       return () => {
         setCited(cite);
         jumpToHunk(target);
-        document.getElementById(target)?.querySelector(".is-cited")?.scrollIntoView({ block: "nearest" });
+        document.getElementById(target)?.querySelector(".is-cited")?.scrollIntoView({ block: "center" });
       };
     },
     [jumpToHunk, places],
