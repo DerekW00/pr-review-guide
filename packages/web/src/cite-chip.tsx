@@ -1,5 +1,5 @@
 import { showBidi, type CiteView } from "@prg/core";
-import { citeFileName } from "./live-format.js";
+import { citeFileName, formatCitePlace, formatCiteLines } from "./live-format.js";
 import "./live.css";
 
 export type CiteTarget = (cite: CiteView) => (() => void) | null;
@@ -11,8 +11,8 @@ export function CiteChip({
   readonly cite: CiteView;
   readonly onShowLine: CiteTarget | undefined;
 }) {
-  const label = showBidi(`${citeFileName(cite.path)}:${cite.line}`);
-  const place = showBidi(`#${cite.pr} ${cite.path}, ${cite.side} line ${cite.line}`);
+  const label = showBidi(`${citeFileName(cite.path)}:${formatCiteLines(cite)}`);
+  const place = formatCitePlace(cite);
   const show = onShowLine?.(cite) ?? null;
   if (show) {
     return (

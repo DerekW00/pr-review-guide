@@ -545,36 +545,65 @@ describe("a guide and the pages that wait for it", () => {
     expect(world.api.calls).toHaveLength(1);
   });
 
-  it("waits for the guide of another unit, and then starts", async () => {
+  it("runs beside the guide of another unit, and Stop ends only its own", async () => {
     const slow = held(written);
-    world.api.answer(slow.reply, stream(start(), end("refusal")));
+    world.api.answer(slow.reply, open(start(), text(0, "{")));
     const first = world.opened();
     await vi.waitFor(() => expect(world.api.calls).toHaveLength(1));
     const second = world.opened(SKIM);
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(world.api.calls).toHaveLength(1);
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(2));
+    await world.stopGuide(SKIM);
+    expect((await second).frames.at(-1)).toEqual({ type: "stopped" });
     slow.finish();
     expect((await first).frames.at(-1)).toMatchObject({ type: "done" });
-    const { frames, error } = await second;
-    expect(frames[0]).toEqual({ type: "progress", phase: "waiting", chars: 0 });
-    expect(error?.code).toBe("model_refused");
-    expect(world.api.calls).toHaveLength(2);
-  });
-
-  it("starts nothing for a page that left while it waited", async () => {
-    const slow = held(written);
-    world.api.answer(slow.reply);
-    const first = world.opened();
-    await vi.waitFor(() => expect(world.api.calls).toHaveLength(1));
-    await leave(SKIM);
-    slow.finish();
-    await first;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(world.api.calls).toHaveLength(1);
   });
 });
 
-describe("one at a time", () => {
+describe("more units than guides at the same time", () => {
+  const refOfUnit = (number: number) => `honojs/hono#${number}`;
+  const writing = () => open(start(), text(0, "{"));
+
+  beforeEach(async () => {
+    const base = world.prs.find((pr) => pr.ref.number === 5527)!;
+    world.prs = [1, 2, 3, 4, 5].map((number) => ({
+      ...base,
+      ref: { ...base.ref, number },
+      headRef: `b${number}`,
+      headSha: String(number).repeat(40),
+    }));
+    await world.choose();
+  });
+
+  it("the fourth waits, and starts once for two pages when one ends", async () => {
+    world.api.answer(writing(), writing(), writing(), writing());
+    const running = [1, 2, 3].map((number) => world.opened(refOfUnit(number)));
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(3));
+    const waiting = [4, 4].map((number) => world.opened(refOfUnit(number)));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(world.api.calls).toHaveLength(3);
+    await world.stopGuide(refOfUnit(2));
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(4));
+    for (const number of [1, 3, 4]) await world.stopGuide(refOfUnit(number));
+    const pages = await Promise.all([...running, ...waiting]);
+    for (const { frames } of pages) expect(frames.at(-1)).toEqual({ type: "stopped" });
+    expect(pages[3]?.frames[0]).toEqual({ type: "progress", phase: "waiting", chars: 0 });
+    expect(world.api.calls).toHaveLength(4);
+  });
+
+  it("starts nothing for a page that left while it waited", async () => {
+    world.api.answer(writing(), writing(), writing());
+    const running = [1, 2, 3].map((number) => world.opened(refOfUnit(number)));
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(3));
+    await leave(refOfUnit(4));
+    await world.stopGuide(refOfUnit(1));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(world.api.calls).toHaveLength(3);
+    for (const number of [2, 3]) await world.stopGuide(refOfUnit(number));
+    await Promise.all(running);
+  });
+});
+
+describe("one at a time for a unit", () => {
   it("holds for guides over the second try, and a question may run beside", async () => {
     world.api.answer(wrote(longTitle), open(start(), text(0, "{")));
     const first = world.guide();
@@ -607,7 +636,7 @@ describe("the model part of the view", () => {
         chosen: false,
       },
       model: "claude-opus-5-6",
-      askEffort: "low",
+      askEffort: "medium",
       guideEffort: "medium",
       hunks: 21,
       chars: 26497,

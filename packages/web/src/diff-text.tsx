@@ -1,13 +1,14 @@
-import { memo, useMemo, useState } from "react";
+import { Fragment, memo, useMemo, useState } from "react";
 import { showBidi, type CiteView, type LineRange } from "@prg/core";
 import { codeBlocks, type CodeBlock } from "./code-blocks.js";
 import { diffLines, type DiffLine } from "./diff-lines.js";
 import { colorDiff, type CodeToken } from "./syntax-color.js";
 
-export type CitedLine = Pick<CiteView, "side" | "line">;
+export type CitedLine = Pick<CiteView, "side" | "line" | "lastLine">;
 
 function isCited({ oldNumber, newNumber }: DiffLine, cited: CitedLine | null): boolean {
-  return cited !== null && (cited.side === "old" ? oldNumber : newNumber) === cited.line;
+  const at = cited?.side === "old" ? oldNumber : newNumber;
+  return cited !== null && at !== null && at >= cited.line && at <= (cited.lastLine ?? cited.line);
 }
 
 function CodeLine({ text, tokens }: { readonly text: string; readonly tokens: readonly CodeToken[] }) {
@@ -82,7 +83,8 @@ export const DiffText = memo(function DiffText({
         const block = blocks.get(index);
         const folded = hidden.has(index);
         return (
-          <span key={index} className={isCited(line, cited) ? `${line.kind} is-cited` : line.kind}>
+          <Fragment key={index}>
+          <span className={isCited(line, cited) ? `diff-row ${line.kind} is-cited` : `diff-row ${line.kind}`}>
             {numbered && (
               <span className="diff-gutter" aria-hidden="true">
                 <span className="diff-num">{line.oldNumber ?? ""}</span>
@@ -106,17 +108,21 @@ export const DiffText = memo(function DiffText({
             <span className="diff-code">
               <CodeLine text={line.text} tokens={colored.get(index) ?? []} />
             </span>
-            {folded && block && (
-              <button type="button" className="diff-hidden"
-                onClick={(event) => {
-                  event.currentTarget.parentElement?.querySelector<HTMLElement>(".diff-fold button")?.focus({ preventScroll: true });
-                  toggle(index);
-                }}
-              >
-                {hiddenLabel(block)}
-              </button>
-            )}
           </span>
+          {folded && block && (
+            <button
+              type="button"
+              className="diff-hidden"
+              onClick={(event) => {
+                const opener = event.currentTarget.previousElementSibling;
+                opener?.querySelector<HTMLElement>(".diff-fold button")?.focus({ preventScroll: true });
+                toggle(index);
+              }}
+            >
+              {hiddenLabel(block)}
+            </button>
+          )}
+          </Fragment>
         );
       })}
     </pre>

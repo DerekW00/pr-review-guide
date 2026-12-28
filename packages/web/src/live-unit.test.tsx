@@ -272,7 +272,7 @@ describe("AskBox on the unit page", () => {
     expect(codePane?.contains(wideAnswer)).toBe(true);
     expect(companion.contains(wideAnswer)).toBe(false);
     expect(within(companion).getByText("Your questions are below the hunk.")).toBeDefined();
-    expect(screen.getByText("Sent this hunk (1 of 3 hunks) to proxy.example.test")).toBeDefined();
+    expect(screen.getByText("Sent this hunk only (1 of 3 hunks) to proxy.example.test. The whole unit is too large for one question.")).toBeDefined();
 
     expect(document.querySelectorAll('[role="status"][aria-live="polite"]')).toHaveLength(1);
     await waitFor(() =>
@@ -299,14 +299,14 @@ describe("AskBox on the unit page", () => {
 
     const codePane = document.querySelector<HTMLElement>(".code-pane");
     expect(screen.queryByRole("complementary", { name: "Current hunk companion" })).toBeNull();
-    const askBtn = screen.getByRole("button", { name: "Ask about this hunk" });
+    const askBtn = screen.getByRole("button", { name: /^Ask about this hunk, / });
     expect(codePane?.contains(askBtn)).toBe(true);
 
     await user.click(askBtn);
     const field = screen.getByRole("textbox", { name: "Your question" });
     expect(codePane?.contains(field)).toBe(true);
     await user.click(screen.getByRole("button", { name: "Close" }));
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Ask about this hunk" }));
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: /^Ask about this hunk, / }));
   });
 
   it("skips a pending area or card question on hint and re-asks", async () => {

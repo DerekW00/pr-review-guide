@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   contentHash,
-  MODEL_LABEL,
   type AskFrame,
   type LineRange,
   type ModelView,
@@ -49,7 +48,7 @@ const SENT_1: AskFrame = {
   type: "sent",
   thread: "aaaaaaaaaaaaaaaaaaaaaa",
   turn: 1,
-  scope: "hunk",
+  scope: "unit",
   hunks: 14,
   listedOnly: 198,
   chars: 4200,
@@ -137,7 +136,7 @@ describe("AskBox", () => {
       />,
     );
 
-    expect(screen.getByText("Sends this hunk's code and your question to the Claude API.")).toBeTruthy();
+    expect(screen.getByText("Sends the whole unit's code and your question to the Claude API.")).toBeTruthy();
     expect(screen.getByText(/claude-opus-5-6/)).toBeTruthy();
     expect(document.body.textContent).not.toContain("Today:");
 
@@ -183,9 +182,11 @@ describe("AskBox", () => {
 
     const stream = streams[0];
     expect(stream).toBeDefined();
+    expect(screen.getByText("Sending your question")).toBeTruthy();
+    await act(async () => stream?.push(SENT_1));
+    expect(screen.getByText("Reading the code and thinking")).toBeTruthy();
 
     await act(async () => {
-      stream?.push(SENT_1);
       stream?.push({ type: "text", text: "It shortens ttl with <b>no html</b> " });
       stream?.push({
         type: "cite",
@@ -195,17 +196,18 @@ describe("AskBox", () => {
       stream?.push({ type: "removed", reason: "holds a verdict word" });
     });
 
-    expect(screen.getByText("Sent this hunk (14 of 212 hunks)")).toBeTruthy();
+    expect(screen.getByText("Sent the whole unit (14 of 212 hunks)")).toBeTruthy();
     expect(screen.getByText("The paths and line ranges of 198 more hunks were sent, not their code.")).toBeTruthy();
-    expect(screen.getByText(new RegExp(MODEL_LABEL))).toBeTruthy();
+    expect(screen.getByText("Answered by claude-opus-5-6")).toBeTruthy();
     expect(screen.getByText(/It shortens ttl with <b>no html<\/b>/)).toBeTruthy();
     expect(document.querySelector("b")).toBeNull();
     expect(screen.getByText("+const ttl = 30;")).toBeTruthy();
     expect(screen.getByText("#7 src/session.ts, new line 12")).toBeTruthy();
-    expect(screen.getByText("cited a line that was not sent or does not exist (h99:3)")).toBeTruthy();
+    expect(screen.getByText("h99:3")).toBeTruthy();
     expect(screen.getByText("1 citation could not be checked")).toBeTruthy();
     expect(screen.getByText("One sentence hidden: it holds a verdict word.")).toBeTruthy();
     expect(status.textContent).toBe("Asking the model…");
+    expect(screen.getByText("Still writing")).toBeTruthy();
 
     await act(async () => {
       stream?.push(DONE_1);
@@ -213,6 +215,7 @@ describe("AskBox", () => {
     });
 
     await waitFor(() => expect(status.textContent).toBe("Answer complete."));
+    expect(document.querySelector(".live-wait")).toBeNull();
     expect(document.body.textContent).not.toMatch(/\d\s*(tokens|characters)/);
   });
 
@@ -280,12 +283,12 @@ describe("AskBox", () => {
     await screen.findByText("Second hunk answer.");
 
     expect(requests).toEqual([
-      { ref: UNIT_REF, thread: null, part: PART_A, scope: "hunk", question: "First question", writer: WRITER.choice },
+      { ref: UNIT_REF, thread: null, part: PART_A, scope: "unit", question: "First question", writer: WRITER.choice },
       {
         ref: UNIT_REF,
         thread: "aaaaaaaaaaaaaaaaaaaaaa",
         part: PART_A,
-        scope: "hunk",
+        scope: "unit",
         question: "Follow-up question",
         writer: WRITER.choice,
       },
@@ -538,7 +541,7 @@ describe("AskBox", () => {
           ref: UNIT_REF,
           thread: null,
           part: PART_A,
-          scope: "hunk",
+          scope: "unit",
           question: "jk1234no?\nsecond line",
           writer: WRITER.choice,
         },
@@ -575,7 +578,7 @@ describe("AskBox", () => {
     );
 
     await user.type(screen.getByRole("textbox", { name: "Your question" }), "Where did this go?{Enter}");
-    expect(await screen.findByText("Sent this hunk (14 of 212 hunks) to proxy.example.test\\u202E")).toBeTruthy();
+    expect(await screen.findByText("Sent the whole unit (14 of 212 hunks) to proxy.example.test\\u202E")).toBeTruthy();
     expect(document.body.innerHTML).not.toContain("\u202E");
   });
 
@@ -621,7 +624,7 @@ describe("AskBox", () => {
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
 
-  it("shows the real narrowed scope, listedOnly disclosure, and starts a new thread when wider scope can open later", async () => {
+  it("shows the real narrowed scope, listedOnly disclosure, and continues the thread that was narrowed", async () => {
     const user = userEvent.setup();
     const { fetcher, requests } = immediateFetch([
       () =>
@@ -644,16 +647,16 @@ describe("AskBox", () => {
         ndjsonResponse([
           {
             type: "sent",
-            thread: "fullunitthread22222222",
-            turn: 1,
-            scope: "unit",
-            hunks: 21,
-            listedOnly: 0,
-            chars: 9000,
+            thread: "narrowedthread11111111",
+            turn: 2,
+            scope: "file",
+            hunks: 3,
+            listedOnly: 18,
+            chars: 2100,
             model: "claude-opus-5-6",
             effort: "low",
           },
-          { type: "text", text: "Whole unit sent." },
+          { type: "text", text: "The file again." },
           DONE_1,
         ]),
     ]);
@@ -681,17 +684,14 @@ describe("AskBox", () => {
     ).toBeTruthy();
     expect(screen.getByText("The paths and line ranges of 18 more hunks were sent, not their code.")).toBeTruthy();
 
-    await user.type(field, "Now check the whole unit{Enter}");
-    await screen.findByText("Whole unit sent.");
+    await user.type(field, "And after that{Enter}");
+    await screen.findByText("The file again.");
 
     expect(requests).toEqual([
       { ref: UNIT_REF, thread: null, part: PART_A, scope: "unit", question: "How does the unit connect?", writer: WRITER.choice },
-      { ref: UNIT_REF, thread: null, part: PART_A, scope: "unit", question: "Now check the whole unit", writer: WRITER.choice },
+      { ref: UNIT_REF, thread: "narrowedthread11111111", part: PART_A, scope: "unit", question: "And after that", writer: WRITER.choice },
     ]);
-    const heads = [...document.querySelectorAll(".live-thread-head")].map((el) => el.textContent);
-    expect(heads[0]).toContain("This file");
-    expect(heads[0]).not.toContain("The whole unit");
-    expect(heads[1]).toContain("The whole unit");
+    expect(document.querySelectorAll(".live-thread")).toHaveLength(1);
   });
 
   it("says hidden sentence, unresolved cite, and follow-up resend once in the first line", async () => {
@@ -724,7 +724,7 @@ describe("AskBox", () => {
 
     await user.type(screen.getByRole("textbox", { name: "Your question" }), "Check it{Enter}");
     await screen.findByText("One sentence hidden: it holds a verdict word.");
-    expect(screen.getByText("cited a line that was not sent or does not exist (h99:3)")).toBeTruthy();
+    expect(screen.getByText("h99:3")).toBeTruthy();
     expect(screen.getAllByText(/earlier questions and full answers/i)).toHaveLength(1);
   });
 
@@ -874,7 +874,12 @@ describe("AskBox", () => {
     const rest = () => screen.getByText("What else is sent").closest("details");
     expect(rest()?.open).toBe(false);
     expect(rest()?.textContent).toContain("The record keeps only that you asked.");
+    expect(line().textContent).toContain("the whole unit's code");
+    expect(rest()?.textContent).toContain("PR description");
+
+    await user.click(screen.getByRole("radio", { name: "This hunk" }));
     expect(line().textContent).toContain("this hunk's code");
+    expect(rest()?.textContent).not.toContain("PR description");
     expect(rest()?.textContent).toContain("paths and line ranges of the unit's other hunks");
     expect(rest()?.textContent).toContain("files that were not checked");
     expect(rest()?.textContent).not.toContain("open question");
@@ -928,9 +933,10 @@ describe("AskBox", () => {
     );
 
     const field = screen.getByRole("textbox", { name: "Your question" });
+    await user.click(screen.getByRole("radio", { name: "This hunk" }));
     await user.type(field, "First{Enter}");
     await act(async () => {
-      streams[0]?.push(SENT_1);
+      streams[0]?.push({ ...SENT_1, scope: "hunk" });
       streams[0]?.push({ type: "text", text: "One." });
       streams[0]?.push(DONE_1);
       streams[0]?.close();

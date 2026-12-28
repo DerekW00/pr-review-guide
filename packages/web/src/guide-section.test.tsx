@@ -192,7 +192,7 @@ describe("guide on the unit page", () => {
     );
   });
 
-  it("labels each model text and keeps the diffs and buttons out from under a model heading", async () => {
+  it("keeps the diffs and buttons out from under a model heading", async () => {
     const { user } = await open(guided);
     await user.click(button(/^2\. Then the lifetime/));
     expect(screen.queryByRole("heading", { name: MODEL_LABEL })).toBeNull();
@@ -213,7 +213,6 @@ describe("guide on the unit page", () => {
     expect(blocks.size).toBe(3);
     for (const block of blocks) {
       if (!block) throw new Error("a model text stands in no labelled block");
-      expect(within(block).getAllByText(MODEL_LABEL)).toHaveLength(1);
       expect(block.querySelector(".hunk, .diff, form, input, .mark-section")).toBeNull();
     }
   });

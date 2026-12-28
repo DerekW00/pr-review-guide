@@ -7,6 +7,7 @@ export const GUIDE_LIMITS = {
   title: 50,
   reason: 150,
   look: 140,
+  says: 220,
   summary: 280,
   why: 200,
   stops: 30,
@@ -14,6 +15,7 @@ export const GUIDE_LIMITS = {
   contextText: 170,
   hereText: 170,
   closingQuestion: 130,
+  closingAnswer: 260,
   raiseReason: 120,
   concepts: 3,
   conceptName: 50,
@@ -30,6 +32,7 @@ export const GUIDE_OUTER_LIMITS: GuideLimits = {
   title: 80,
   reason: 500,
   look: 240,
+  says: 400,
   summary: 600,
   why: 400,
   stops: 30,
@@ -37,6 +40,7 @@ export const GUIDE_OUTER_LIMITS: GuideLimits = {
   contextText: 300,
   hereText: 300,
   closingQuestion: 300,
+  closingAnswer: 500,
   raiseReason: 300,
   concepts: 3,
   conceptName: 60,
@@ -59,7 +63,7 @@ export type Cite = z.infer<typeof Cite>;
 export const StopKind = z.enum(["core", "supporting"]);
 export type StopKind = z.infer<typeof StopKind>;
 
-const stopText = { title: text, kind: StopKind.optional(), reason: text, look: text.optional() };
+const stopText = { title: text, kind: StopKind.optional(), reason: text, look: text.optional(), says: text.optional() };
 const conceptText = { name: text, explains: text, question: text, points: z.array(text) };
 
 export const Guide = z.strictObject({
@@ -73,6 +77,7 @@ export const Guide = z.strictObject({
   concepts: z.array(z.strictObject({ ...conceptText, here: z.strictObject({ text, cite: Cite }) })).optional(),
   context: z.array(z.strictObject({ text, cite: Cite.nullable() })),
   question: text,
+  answer: z.strictObject({ text, cite: Cite }).optional(),
   raiseDepth: z.strictObject({ depth, reason: text, cite: Cite }).optional(),
 });
 export type Guide = z.infer<typeof Guide>;
@@ -100,6 +105,7 @@ export const StoredGuide = z.strictObject({
   concepts: z.array(z.strictObject({ ...conceptText, here: z.strictObject({ text, cite: StoredCite }) })).optional(),
   context: z.array(z.strictObject({ text, cite: StoredCite.nullable() })),
   question: text,
+  answer: z.strictObject({ text, cite: StoredCite }).optional(),
   raiseDepth: z.strictObject({ depth, reason: text, cite: StoredCite }).nullable(),
   origin: GuideOrigin.optional(),
 });

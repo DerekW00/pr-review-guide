@@ -204,11 +204,6 @@
   font-weight: 600;
 }
 
-.unit .outline-model {
-  margin: 0;
-  padding: 0 var(--s-2) var(--s-2);
-}
-
 .unit .outline-section {
   width: 100%;
   min-height: 28px;
@@ -972,7 +967,7 @@
 
 .unit .hunk-chevron {
   width: 1em;
-  color: var(--ink-muted);
+  color: var(--accent);
 }
 
 .unit .file-toggle {
@@ -981,6 +976,7 @@
   gap: var(--s-1);
   max-width: 100%;
   min-height: 24px;
+  margin-block: -4px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -991,7 +987,7 @@
 .unit .file-toggle::before {
   content: "▸" / "";
   width: 1em;
-  color: var(--ink-muted);
+  color: var(--accent);
 }
 
 .unit .file-toggle[aria-expanded="true"]::before {
@@ -1774,10 +1770,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.unit .dock-guide .section-note-label {
-  grid-area: 1 / 2;
 }
 
 .unit .dock-guide .guide-look {

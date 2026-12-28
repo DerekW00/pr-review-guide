@@ -523,27 +523,29 @@ kbd {
 
 .diff-fold {
   flex: none;
-  width: 18px;
+  width: 24px;
   -webkit-user-select: none;
   user-select: none;
 }
 
 .diff-fold button {
-  width: 18px;
-  height: 1lh;
+  width: 24px;
+  height: calc(var(--text-sm) * 1.45);
   min-height: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ink-muted);
-  line-height: inherit;
+  color: var(--accent);
+  font-size: 1.15em;
+  line-height: 1;
 }
 
 .diff-hidden {
-  align-self: center;
-  flex: none;
+  position: sticky;
+  left: var(--s-6);
+  display: block;
   min-height: 0;
-  margin-right: var(--s-2);
+  margin: 2px 0 2px var(--s-6);
   padding: 0 var(--s-2);
   border-color: var(--border);
   background: var(--surface-subtle);

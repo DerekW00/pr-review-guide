@@ -13,7 +13,7 @@ const FAILURES: Readonly<Record<ModelErrorCode, readonly [status: number, text: 
     409,
     'The change is larger than "model.maxContextChars" in the settings file. Raise it, or import a guide from your agent.',
   ],
-  busy: [409, "Another call of this kind is still running. Wait for it or stop it."],
+  busy: [409, "This question has to wait. One about the same code, or three others, still run."],
   thread_ended: [409, "This thread has ended. Ask again to start a new one."],
   model_unknown: [409, 'The provider does not know this model. For Claude, check "model.id" in the settings file.'],
   request_refused: [

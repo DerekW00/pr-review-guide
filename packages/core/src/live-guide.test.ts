@@ -18,11 +18,12 @@ const wire = {
   summary: "Two files change together.",
   why: null,
   stops: [
-    { title: "All", kind: "core", reason: "Every change.", look: "The new call.", cite, answer: { hunk: "h2", line: 2, quote: "+new b" }, hunks: ["h1", "h2", "h3", "h4"] },
+    { title: "All", kind: "core", reason: "Every change.", look: "The new call.", says: "It is new.", cite, answer: { hunk: "h2", line: 2, quote: "+new b" }, hunks: ["h1", "h2", "h3", "h4"] },
   ],
   concepts: [concept],
   context: [{ text: "Part of the change is missing.", cite: null }],
   question: "What happens when the call fails?",
+  answer: { text: "It runs again.", cite },
   raiseDepth: null,
 };
 
@@ -36,13 +37,13 @@ describe("WireGuide", () => {
     expect(WireGuide.safeParse({ ...wire, unit: "me/tool#1" }).success).toBe(false);
   });
 
-  it.each(["summary", "why", "concepts"] as const)("needs the field %s", (field) => {
+  it.each(["summary", "why", "concepts", "answer"] as const)("needs the field %s", (field) => {
     const { [field]: _, ...rest } = wire;
     expect(WireGuide.safeParse(rest).success).toBe(false);
   });
 
-  it("needs the answer of each stop", () => {
-    const [{ answer: _, ...stop }] = wire.stops as [(typeof wire.stops)[number]];
+  it.each(["answer", "says"] as const)("needs the field %s of each stop", (field) => {
+    const [{ [field]: _, ...stop }] = wire.stops as [(typeof wire.stops)[number]];
     expect(WireGuide.safeParse({ ...wire, stops: [stop] }).success).toBe(false);
   });
 
@@ -50,7 +51,7 @@ describe("WireGuide", () => {
     const text = JSON.stringify(z.toJSONSchema(WireGuide));
     expect(text).not.toMatch(/"(pattern|minimum|maximum|minItems|minLength|exclusiveMinimum)"/);
     expect(text.match(/"type":"object"/g)).toHaveLength(text.match(/"additionalProperties":false/g)!.length);
-    expect(z.toJSONSchema(WireGuide)).toMatchObject({ required: ["summary", "why", "stops", "concepts", "context", "question", "raiseDepth"] });
+    expect(z.toJSONSchema(WireGuide)).toMatchObject({ required: ["summary", "why", "stops", "concepts", "context", "question", "answer", "raiseDepth"] });
   });
 });
 
@@ -63,7 +64,8 @@ describe("fromWire", () => {
         commits: source.commits,
         raiseDepth: null,
         summary: wire.summary,
-        stops: [{ kind: "core", look: "The new call.", answer: { part: { path: "src/a.ts" }, line: 2 } }],
+        answer: { text: "It runs again.", cite: { part: { path: "src/a.ts" }, line: 2 } },
+        stops: [{ kind: "core", look: "The new call.", says: "It is new.", answer: { part: { path: "src/a.ts" }, line: 2 } }],
         concepts: [{ ...concept, here: { text: concept.here.text, cite: { part: { path: "src/a.ts" }, line: 2 } } }],
       },
     });

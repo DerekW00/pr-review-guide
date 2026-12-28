@@ -91,6 +91,20 @@ describe("the unit page with an open guide", () => {
     ).not.toBe(0);
   });
 
+  it("keeps the answer to each question closed until it is asked for", async () => {
+    const [first, callers, lifetime] = guide.stops;
+    const cite = lifetime!.cite;
+    const stops = [first!, { ...callers!, says: "The key goes in first." }, lifetime!];
+    await openApp({ ...guidedView, guide: { ...guide, stops, answer: { text: "They keep their old end.", cite } } });
+    const folds = [...document.querySelectorAll<HTMLDetailsElement>(".hidden-answer")];
+    expect(folds.map(({ open }) => open)).toEqual([false, false, false]);
+    expect(folds.map(({ textContent }) => /keep their old end|goes in first/.exec(textContent)?.[0])).toEqual([
+      "keep their old end",
+      "goes in first",
+      "keep their old end",
+    ]);
+  });
+
   it("hides and shows all code of a section with F, and of one file with its name", async () => {
     const sibling = { ...session, part: { ...session.part, contentHash: util.part.contentHash } };
     const layers = guidedView.layers.map((layer) => ({
@@ -142,17 +156,10 @@ describe("the unit page with an open guide", () => {
     expect(page().queryByRole("button", { name: /^Supporting changes/ })).toBeNull();
   });
 
-  it("labels the summary, each section and each concept as written by a model", async () => {
-    const { user } = await openApp(guidedView);
-    await user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
-    await user.click(page().getByRole("button", { name: "1. Start at the callers" }));
-    await user.click(page().getByRole("button", { name: "1. Start at the callers" }));
-    for (const text of [guide.summary ?? "", "They show what the keys are for", "Who notices when the end moves?"]) {
-      const block = page().getByText(text).closest("[data-model-text]");
-      expect(block?.textContent).toContain(MODEL_LABEL);
-    }
-    expect(panel().getByText(MODEL_LABEL)).toBeDefined();
-    expect(rail().getByText(MODEL_LABEL)).toBeDefined();
+  it("says once that a model wrote the guide", async () => {
+    await openApp(guidedView);
+    expect(screen.getAllByText(MODEL_LABEL)).toHaveLength(1);
+    expect(page().getByText(MODEL_LABEL)).toBeDefined();
   });
 
   it("starts at the first hunk of the guide with no mark, in a supporting section too", async () => {
@@ -374,7 +381,6 @@ describe("a concept", () => {
     const answer = ["Open sessions keep their old end", CONCEPT_LABEL, explains, "In this change"];
     expect(concept.getByText("Who notices when the end moves?")).toBeDefined();
     expect(concept.getByText("Answer in your head first.")).toBeDefined();
-    expect(concept.getByText(MODEL_LABEL)).toBeDefined();
     for (const text of answer) expect(concept.queryByText(text)).toBeNull();
     const show = concept.getByRole("button", { name: "Show the answer" });
     expect(show.getAttribute("aria-expanded")).toBe("false");

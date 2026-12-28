@@ -16,6 +16,7 @@ export const WireGuide = z.strictObject({
       cite,
       answer: cite,
       look: z.string(),
+      says: z.string(),
       hunks: z.array(z.string()),
     }),
   ),
@@ -30,6 +31,7 @@ export const WireGuide = z.strictObject({
   ),
   context: z.array(z.strictObject({ text: z.string(), cite: cite.nullable() })),
   question: z.string(),
+  answer: z.strictObject({ text: z.string(), cite }),
   raiseDepth: z.strictObject({ depth: z.enum(DEPTHS), reason: z.string(), cite }).nullable(),
 });
 export type WireGuide = z.infer<typeof WireGuide>;

@@ -38,7 +38,7 @@ const settingsShape = z.strictObject({
         .string()
         .regex(/^claude-[a-z0-9-]+$/)
         .default("claude-opus-5-6"),
-      askEffort: Effort.default("low"),
+      askEffort: Effort.default("medium"),
       guideEffort: Effort.default("medium"),
       dailyTokens: z.int().min(0).max(50_000_000).default(1_000_000),
       maxContextChars: z.int().min(20_000).max(2_000_000).default(240_000),

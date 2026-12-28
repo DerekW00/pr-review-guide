@@ -78,18 +78,19 @@ function parseDayUsage(value: unknown): DayUsage | null {
 
 function parseCiteView(value: unknown): CiteView | null {
   if (!isRecord(value)) return null;
-  const { pr, path, side, line, text } = value;
+  const { pr, path, side, line, lastLine, text } = value;
   const parsedSide = pick(CITE_SIDES, side);
   if (
     !isNonNegNumber(pr) ||
     typeof path !== "string" ||
     parsedSide === null ||
     !isNonNegNumber(line) ||
+    (lastLine !== undefined && !isNonNegNumber(lastLine)) ||
     typeof text !== "string"
   ) {
     return null;
   }
-  return { pr, path, side: parsedSide, line, text };
+  return { pr, path, side: parsedSide, line, ...(lastLine !== undefined && { lastLine }), text };
 }
 
 function parseModelError(value: Record<string, unknown>): ModelError | null {

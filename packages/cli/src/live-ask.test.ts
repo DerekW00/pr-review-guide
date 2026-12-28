@@ -84,7 +84,7 @@ describe("a question", () => {
       listedOnly: 20,
       chars: sentText().length,
       model: "claude-opus-5-6",
-      effort: "low",
+      effort: "medium",
       host: new URL(world.api.origin).host,
     });
     expect(got.frames.find((frame) => frame.type === "cite")).toMatchObject({ cite: { pr: 13094, path: part.path } });
@@ -97,6 +97,7 @@ describe("a question", () => {
     });
     expect(world.api.calls[0]?.body).toMatchObject({ system: ASK_SYSTEM, max_tokens: 8000 });
     expect(sentDocument().hunks.map(({ id }) => id)).toEqual(["h2"]);
+    expect(questionText()).toContain("reading hunk h2.");
     expect(questionText()).toContain("<owner_question>\nWhat does it do?\n</owner_question>");
   });
 
@@ -212,7 +213,7 @@ describe("the open question of the tool", () => {
     await world.cards({ action: "skip_area", area: "auth" });
     world.api.answer(answer("It."));
     await world.ask(part);
-    expect(questionText()).not.toContain("<tool_note>");
+    expect(questionText()).not.toContain("auth: what is this part for?");
   });
 });
 
@@ -368,7 +369,32 @@ describe("while an answer runs", () => {
     await vi.waitFor(async () => expect((await world.ask(part)).status).toBe(200));
   });
 
-  it("only one of two questions at the same moment gets through", async () => {
+  it("a question about another hunk runs beside it", async () => {
+    world.api.answer(open(start(), text(0, "It adds. ", "Then")), answer("It."));
+    const stop = new AbortController();
+    const body = { ref: DEEP, thread: null, part, scope: "hunk", question: "Why?" };
+    await world.post("ask", body, stop.signal);
+    const others = (await world.unit()).layers.flatMap((layer) => layer.stops.flatMap(({ hunks }) => hunks));
+    const other = others.find((hunk) => hunk.part.path !== part.path);
+    expect((await world.ask(other!.part)).status).toBe(200);
+    stop.abort();
+    await world.api.calls[0]?.closed;
+  });
+
+  it("a fourth question about another hunk is busy", async () => {
+    world.api.answer(...[1, 2, 3].map(() => open(start(), text(0, "It adds. ", "Then"))));
+    const hunks = (await world.unit()).layers.flatMap((layer) => layer.stops.flatMap((stop) => stop.hunks));
+    const stop = new AbortController();
+    for (const each of hunks.slice(0, 3)) {
+      const body = { ref: DEEP, thread: null, part: each.part, scope: "hunk", question: "Why?" };
+      expect((await world.post("ask", body, stop.signal)).status).toBe(200);
+    }
+    expect((await world.ask(hunks[3]!.part)).error?.code).toBe("busy");
+    stop.abort();
+    for (const call of world.api.calls) await call.closed;
+  });
+
+  it("only one of two questions about one hunk at the same moment gets through", async () => {
     world.api.answer(answer("It."), answer("It."));
     const got = await Promise.all([world.ask(part), world.ask(part)]);
     expect(got.map((each) => each.error?.code ?? "answered").sort()).toEqual(["answered", "busy"]);

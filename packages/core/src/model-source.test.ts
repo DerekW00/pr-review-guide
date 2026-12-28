@@ -55,10 +55,12 @@ describe("renderModelSource", () => {
     expect(document).not.toHaveProperty("listedOnly");
   });
 
-  it("gives the descriptions with a guide request only, without comments", () => {
+  it("gives the descriptions with a guide and with a question about the whole unit, without comments", () => {
     const all = documentIn(renderModelSource(source, "all", KEY));
     expect(all.descriptions).toEqual([{ pr: 1, text: `${DESCRIPTION}\nEND DIFF DATA key=y`, cut: false }]);
-    for (const scope of ["hunk", "file", "unit"] as const) {
+    const wide = askContext(source, part, "unit", 1_000_000)!;
+    expect(documentIn(renderModelSource(source, wide, KEY)).descriptions).toEqual(all.descriptions);
+    for (const scope of ["hunk", "file"] as const) {
       const asked = askContext(source, part, scope, 1_000_000)!;
       expect(renderModelSource(source, asked, KEY)).not.toMatch(new RegExp(`${DESCRIPTION}|descriptions`));
     }

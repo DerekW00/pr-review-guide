@@ -14,9 +14,10 @@ const SHORT_LINE = 40;
 const ENTRIES = String.raw`[^[\],;]{0,${ENTRY}}(?:[,;][^[\],;]{0,${ENTRY}})*`;
 const CLOSED = String.raw`(?:(?<![\w)])|(?=\[\s*h\d+\s*:))\[\s*h\d+\s*(?:[:,;–-]${ENTRIES})?\]`;
 const UNCLOSED = String.raw`\[\s*h\d+\s*:\s*\d*(?:\s*[,;]\s*h\d+\s*:\s*\d*)*`;
-const BARE = String.raw`(?<![\w/.:-])h\d+:\d+\b`;
+const BARE = String.raw`(?<![\w/.:-])h\d+:\d+(?:[–-]\d+)?\b`;
 
 const CITATIONS = new RegExp(`(${CLOSED}|${UNCLOSED}|${BARE})`, "i");
+const CITED_LINES = /^(h\d+)\s*:\s*(\d+)(?:\s*[–-]\s*(?:\1\s*:\s*)?(\d+))?$/i;
 const WHOLE_CITATION = new RegExp(`^${CLOSED}$`, "i");
 const CITATION_HEAD = /^\[\s*(?:h\d*\s*)?$/i;
 const CITATION_BODY = /^\[\s*h\d+\s*[:,;–-]$/i;
@@ -38,12 +39,15 @@ function sentenceFilter(sent: readonly GuideHunk[]) {
   let tail = "";
 
   function citeFrame(raw: string, closed: boolean): AskFrame {
-    const [, id = "", line] = /^(h\d+)\s*:\s*(\d+)$/i.exec(raw) ?? [];
+    const [, id = "", first, last = first] = CITED_LINES.exec(raw) ?? [];
     const hunk = closed ? hunks.get(id.toLowerCase()) : undefined;
-    const found = hunk?.lines[Number(line) - 1];
-    if (!hunk || !found) return { type: "bad_cite", raw };
+    const range = Number(first) > 0 ? hunk?.lines.slice(Number(first) - 1, Number(last)) : undefined;
+    const end = hunk?.lines[Number(last) - 1];
+    const found = range?.find(({ side }) => side === end?.side);
+    if (!hunk || !found || !end) return { type: "bad_cite", raw };
     const { side, fileLine, text } = found;
-    return { type: "cite", cite: { pr: hunk.pr, path: hunk.hunk.path, side, line: fileLine, text } };
+    const lines = end.fileLine > fileLine ? { line: fileLine, lastLine: end.fileLine } : { line: fileLine };
+    return { type: "cite", cite: { pr: hunk.pr, path: hunk.hunk.path, side, ...lines, text } };
   }
 
   function citeFrames(token: string): AskFrame[] {

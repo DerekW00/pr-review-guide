@@ -13,6 +13,7 @@ import {
 import { useId, type ReactNode } from "react";
 import { CiteChip, type CiteTarget } from "./cite-chip.js";
 import { ConceptBlock } from "./concept-block.js";
+import { HiddenAnswer } from "./hidden-answer.js";
 import {
   countUnmarked,
   endText,
@@ -69,7 +70,7 @@ function Cite({ cite, onShowLine }: { readonly cite: CiteView | null; readonly o
 }
 
 function GuideTop({
-  guide: { summary, why, raised, context, question, origin },
+  guide: { summary, why, raised, context, question, answer, origin },
   onShowLine,
   heading,
 }: Pick<GuideProps, "guide" | "onShowLine"> & { readonly heading: string }) {
@@ -77,7 +78,7 @@ function GuideTop({
     <div className="guide-top" data-model-text="summary">
       <div className="guide-head">
         <h2 id={heading}>Guide</h2>
-        <span className="model-label">{MODEL_LABEL}</span>
+        {origin?.provider === undefined && <span className="model-label">{MODEL_LABEL}</span>}
         {raised && (
           <details className="guide-more guide-raised">
             <summary>{showBidi(`${raised.depth}, ${RAISED_LABEL}`)}</summary>
@@ -118,6 +119,7 @@ function GuideTop({
       <p className="guide-question">
         <strong className="guide-word">Read to answer</strong> <span>{showBidi(question)}</span>
       </p>
+      {answer && <HiddenAnswer text={answer.text} cite={answer.cite} onShowLine={onShowLine} />}
     </div>
   );
 }
@@ -255,10 +257,10 @@ function GuideStop({
                   )}
                 </p>
               )}
+              {stop.look !== null && stop.says !== undefined && <HiddenAnswer text={stop.says} onShowLine={onShowLine} />}
               <p>
                 <span className="guide-does">{showBidi(stop.reason)}</span>{" "}
-                <CiteChip cite={stop.cite} onShowLine={onShowLine} />{" "}
-                <span className="model-label">{MODEL_LABEL}</span>
+                <CiteChip cite={stop.cite} onShowLine={onShowLine} />
               </p>
             </div>
             <StopFiles stop={{ id: stop.id, title: stop.title, hunks }} unitHunks={unitHunks} {...slots} />

@@ -177,7 +177,7 @@ A guide has these parts:
 
 - One sentence on why the change exists, when the pull request description says it. The page labels it, because nobody checked it against the code.
 - A summary: what the whole change does and which part depends on which.
-- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section names one thing to find out, with a link to the line that answers it, then says what the code does. One section is open at a time. Its end names the next section on a button, with or without marks, and says that you can stop there. After its last mark, the page goes to that end.
+- Sections in reading order. The core code comes first. Tests, changesets, generated files, renames and docs come after it as supporting sections. Each section names one thing to find out, with a link to the line that answers it and a folded answer, then says what the code does. One section is open at a time. Its end names the next section on a button, with or without marks, and says that you can stop there. After its last mark, the page goes to that end.
 - Up to 3 concepts: general engineering knowledge that this change is an example of. Each one stands at the end of a section and asks you a question first. "Show the answer" gives a few points to compare your answer with, then what the idea is, when it fails and where this change shows it. The explanation is general. It is not a fact about the repository.
 - Context, and one question about the whole change. The page asks it at the top, and again where you end the unit.
 
@@ -192,7 +192,7 @@ You choose with `modelRoute` how a repository gets its guides:
 
 `cli` and `api` both mean that live calls are allowed. They differ only in the writer that the page starts with: `cli` starts with Claude and your plan sign-in, `api` with Claude and an API key.
 
-A program checks each guide before you see it. Each hunk must be in exactly one section, each cited line must be in the diff, and verdict words are refused. A concept that breaks one of these rules is left out, and the rest of the guide stays. The check cannot tell if an explanation is correct. The page labels the text "Written by a model". A guide can raise a depth with a cited line. It cannot lower one. When the pull request changes, the old guide is outdated and is not shown.
+A program checks each guide before you see it. Each hunk must be in exactly one section, each cited line must be in the diff, and verdict words are refused. A concept that breaks one of these rules is left out, and the rest of the guide stays. The check cannot tell if an explanation is correct. The page says once, at the top of the guide, that a model wrote it. A guide can raise a depth with a cited line. It cannot lower one. When the pull request changes, the old guide is outdated and is not shown.
 
 An older guide, without a summary and concepts, still opens.
 
@@ -202,7 +202,7 @@ With the route `cli` or `api`, you can let a model write the guide on the page. 
 
 The first time, nothing is sent until you press "Write guide with …", save a writer or ask a question. After you press that button or save a writer, **opening a unit of that repository that has no guide, or an outdated one, sends its changed code and its descriptions to the model.** A unit that you have ended starts nothing by itself.
 
-The guide goes on when you close or reload the page, and it is stored when it is ready. "Stop" ends it, and so do the end of `prg` and a route that you turn off. A second page of the same unit follows the same guide. The guide of another unit waits for its turn. For one set of commits, the page starts at most one guide by itself. A reload, a second tab or a restart of `prg` does not ask again, also when the first guide was stopped or failed. `guide-starts.jsonl` in the config folder keeps this. A call that the model did not accept does not count. The page asks again when you press the button, or when the pull request gets new commits.
+The guide goes on when you close or reload the page, and it is stored when it is ready. "Stop" ends it, and so do the end of `prg` and a route that you turn off. A second page of the same unit follows the same guide. Guides of up to three units are written at the same time, and the next one waits. For one set of commits, the page starts at most one guide by itself. A reload, a second tab or a restart of `prg` does not ask again, also when the first guide was stopped or failed. `guide-starts.jsonl` in the config folder keeps this. A call that the model did not accept does not count. The page asks again when you press the button, or when the pull request gets new commits.
 
 ### Choose the writer
 
@@ -235,11 +235,11 @@ With a command line, the tool starts it once for each guide try and each questio
 
 For every writer:
 
-- What is sent: the changed code of the hunk, the file or the unit that you ask about, the file paths, commit ids and line numbers, the rule hits, and your question. The paths and line ranges of the other hunks go too. So do the earlier turns of the same thread, and the text of a question that the tool has asked you and that is still open. A guide sends the whole unit and the first 4,000 characters of each pull request description. The first line of an answer says how much was sent.
+- What is sent: the changed code of the whole unit, or of the file or the hunk if you choose that or the unit is too large, the file paths, commit ids and line numbers, the rule hits, and your question. The paths and line ranges of the other hunks go too. So do the earlier turns of the same thread, and the text of a question that the tool has asked you and that is still open. A guide, and a question about the whole unit, also send the first 4,000 characters of each pull request description. "What was sent", below each answer, says how much.
 - The model gives no verdict. The page hides a sentence that holds a verdict word, and it marks a cited line that was not sent. A follow-up question sends the earlier answers in full, hidden sentences too.
 - What is kept: the record gets one event for each question, with the place, the scope and the turn. It holds no question and no answer. A thread is only in the memory of `prg`. It ends after 8 answers, after 30 minutes without a question, when the pull request changes, or when you stop `prg`. A guide that passes the check is stored in the config folder, like an imported one.
 - A guide has length limits for each text. A guide that fails the check gets one more try. On that second try, a guide that is only too long is accepted, up to a wider limit, for example 600 characters for the summary instead of 280. If the second answer cannot be used, the first guide is kept when it was only too long. Otherwise nothing is stored and the page says why. `guide import` uses the shorter limits only.
-- Daily limit: `model.dailyTokens` counts the tokens of calls with an API key. If the provider reports none, the tool counts an estimate. For a plan sign-in, the limit of the provider applies. `prg` cannot see paid extra usage or credits on a plan. `0` blocks every call, with a plan too. One question and one guide can run at the same time. The tool does not cut a running call, so one call can pass the limit. If a question and a guide start together, they can pass it by one more call.
+- Daily limit: `model.dailyTokens` counts the tokens of calls with an API key. If the provider reports none, the tool counts an estimate. For a plan sign-in, the limit of the provider applies. `prg` cannot see paid extra usage or credits on a plan. `0` blocks every call, with a plan too. Up to three questions about different code and three guides of different units run at the same time. The tool does not cut a running call, so the calls that run at that moment can pass the limit.
 
 ## Settings
 
@@ -279,7 +279,7 @@ To allow live guides and questions for one repository, starting with your plan s
   - If GitHub has renamed or moved the repository, the entry of the old name does not count. The tool tells you the new name.
 - `model` is only for the routes `cli` and `api`. All its fields are optional.
   - `id`: the model for Claude, when you choose no other on the page. The default is `claude-opus-5-6`. This model needs 30-day data retention. If your organization has zero data retention, use `claude-opus-5-5`. The models of Codex and Antigravity come from their command lines.
-  - `askEffort` (default `low`) and `guideEffort` (default `medium`): `low`, `medium`, `high`, `xhigh` or `max`. If the model does not have that effort, the tool uses a lower one.
+  - `askEffort` (default `medium`) and `guideEffort` (default `medium`): `low`, `medium`, `high`, `xhigh` or `max`. If the model does not have that effort, the tool uses a lower one.
   - `dailyTokens`: the limit of calls with an API key for one local day, default 1,000,000. The tool checks it before each call. `0` blocks all calls, with a plan too.
   - `maxContextChars`: the most characters of code in one call, default 240,000.
   - `fallback`: with `default`, the API can use another model when this one declines. `off` stops that. Only for Claude with an API key.

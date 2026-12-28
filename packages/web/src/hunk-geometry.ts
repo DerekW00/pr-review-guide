@@ -25,6 +25,15 @@ export function readFreeSpan(): Span {
   };
 }
 
+const CITED_LINE_AT = 0.4;
+
+export function scrollToLine(line: Element): void {
+  const free = readFreeSpan();
+  const { top, height } = line.getBoundingClientRect();
+  const wanted = free.top + (free.bottom - free.top - height) * CITED_LINE_AT;
+  window.scrollBy({ top: top - wanted, behavior: "instant" });
+}
+
 export function readRegion(id: string): Region | null {
   const hunk = document.getElementById(id);
   if (!hunk) return null;

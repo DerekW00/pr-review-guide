@@ -94,9 +94,10 @@ export function writtenGuide(): Guide {
   return Guide.parse(JSON.parse(readFileSync(new URL(`guides/${STORED}`, fixtures), "utf8")));
 }
 
-export function wireOf({ unit: _unit, commits: _commits, why, stops, raiseDepth, ...written }: Guide): string {
-  const cited = stops.map((stop) => ({ answer: stop.cite, ...stop }));
-  return JSON.stringify({ ...written, why: why ?? null, stops: cited, raiseDepth: raiseDepth ?? null });
+export function wireOf({ unit: _unit, commits: _commits, why, stops, answer, raiseDepth, ...written }: Guide): string {
+  const cited = stops.map((stop) => ({ answer: stop.cite, says: "The cited line says it.", ...stop }));
+  const closing = stops[0] && { text: "The cited line says it.", cite: stops[0].cite };
+  return JSON.stringify({ ...written, why: why ?? null, stops: cited, answer: answer ?? closing, raiseDepth: raiseDepth ?? null });
 }
 
 export function refOf(text: string): PrRef {

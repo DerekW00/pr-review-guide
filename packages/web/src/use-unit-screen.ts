@@ -45,7 +45,7 @@ import {
   type OpenSections,
   type ReadingOrder,
 } from "./guide-parts.js";
-import { readFocus, readFreeSpan, readIdOnLine, readIdsNotPassed, readRegion, readRegions, readSpan } from "./hunk-geometry.js";
+import { readFocus, readFreeSpan, scrollToLine, readIdOnLine, readIdsNotPassed, readRegion, readRegions, readSpan } from "./hunk-geometry.js";
 import { stopKey } from "./layer-section.js";
 import type { LiveApi } from "./live-stream.js";
 import {
@@ -67,6 +67,7 @@ import { READING_PLACE } from "./reading-time.js";
 import { hasField, labelOf, type UnsavedText } from "./unsaved-words.js";
 import { useUnitAsks } from "./use-ask.js";
 import { isDialogOpen, useKeys } from "./use-keys.js";
+import { useSteadyFolds } from "./use-steady-folds.js";
 import { useReadingClock } from "./use-reading-clock.js";
 
 const SERVER_STOPPED = "The prg server does not answer. Start it again with prg open.";
@@ -931,6 +932,8 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     [places],
   );
 
+  useSteadyFolds();
+
   const foldHunks = useCallback((hunks: readonly HunkView[], folded: boolean) => {
     flushSync(() => {
       setFolds((prev) => new Map([...prev, ...hunks.map(({ part }) => [hunkId(part), folded] as const)]));
@@ -1095,7 +1098,8 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       return () => {
         setCited({ ...cite });
         jumpToHunk(target);
-        document.getElementById(target)?.querySelector(".is-cited")?.scrollIntoView({ block: "nearest" });
+        const line = document.getElementById(target)?.querySelector(".is-cited");
+        if (line) scrollToLine(line);
       };
     },
     [jumpToHunk, places],
