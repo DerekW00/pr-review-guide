@@ -33,7 +33,7 @@ const returned = (fields: Partial<ReadingView> = {}, base = view): UnitView => (
 const CALLERS = "1. Start at the callers";
 const LIFETIME = "2. Then the lifetime";
 const HELPER = "3. Rename in the helper";
-const KEPT = /^prg keeps your reading time in/;
+const KEPT = /^prg keeps your reading time on/;
 const NOT_READ = /^Not read to the end:/;
 
 beforeEach(() => {
@@ -71,6 +71,8 @@ async function readOn(stopId: string): Promise<void> {
   await frame();
 }
 
+const details = () => within(document.querySelector<HTMLElement>(".unit-more")!);
+
 describe("the time to read a unit", () => {
   it.each<[Depth, number, string]>([
     ["Skim", 0, "about 30 min to read all of it · from size"],
@@ -82,18 +84,18 @@ describe("the time to read a unit", () => {
 
   it("shows it in the header in place of the range", async () => {
     await openApp({ ...view, minutes: { shown: "over_90", units: 0 } });
-    expect(screen.getByText("Critical · more than 90 min to read all of it · from size")).toBeDefined();
+    expect(document.querySelector(".depth-tag")?.textContent).toBe("Critical · more than 90 min");
+    expect(details().getByText("more than 90 min to read all of it · from size")).toBeDefined();
     expect(screen.queryByText(/\d+ to \d+ min/)).toBeNull();
   });
 });
 
 describe("the titles of a stack", () => {
   const titles = () =>
-    within(screen.getByRole("list", { name: "Pull requests in this stack" }))
-      .getAllByRole("listitem")
+    [...document.querySelectorAll(".unit-more li")]
       .map((row) => row.querySelector(".stack-title")?.textContent?.trim());
 
-  it("are in the header of a unit with a guide, with control characters as text", async () => {
+  it("are in the details of a unit with a guide, with control characters as text", async () => {
     const [bottom, ...above] = view.layers;
     if (!bottom) throw new Error("a stack is expected");
     await openApp({ ...view, layers: [{ ...bottom, title: "a\u2066b" }, ...above] });
@@ -390,7 +392,7 @@ describe("where the time is kept", () => {
   it("is in the header until a section of any unit was read to the end", async () => {
     const app = await openApp(view);
     expect(screen.getByText(KEPT).textContent).toBe(
-      "prg keeps your reading time in ~/pr-records/widgets on my-server. Turn off",
+      "prg keeps your reading time on my-server. Turn off",
     );
     app.unmount();
     await openApp({ ...view, reading: { ...reading, readBefore: true } });
@@ -565,6 +567,7 @@ describe("the rules for the new texts", () => {
     await openApp(returned({ flagged, explained: [{ conceptId: "c1", day: "2026-12-11", unit: "octo/widgets#47" }] }));
     const texts = [
       document.querySelector(".unit-header .depth-tag")?.textContent,
+      document.querySelector(".unit-more")?.textContent,
       screen.getByText(KEPT).textContent,
       backAt()?.textContent,
       document.querySelector(".section-end-next")?.textContent,

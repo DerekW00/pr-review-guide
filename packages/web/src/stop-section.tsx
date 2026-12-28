@@ -1,5 +1,6 @@
 import { showBidi, type CiteView, type HunkView, type PartKey, type StopView } from "@prg/core";
 import { useId, useState, type ReactNode } from "react";
+import { hunkContext } from "./diff-lines.js";
 import { DiffText } from "./diff-text.js";
 import { isFirstClick } from "./mark-buttons.js";
 import {
@@ -58,6 +59,7 @@ function Hunk({
   const current = currentHunk === id;
   const folded = isFolded(folds, hunk);
   const rangeText = lineLabel(oldRange, newRange);
+  const context = hunkContext(text);
   const markText = STATUS_WORDS[status];
   const sign = STATUS_SIGNS[status];
   const place = markPlace(id);
@@ -92,6 +94,7 @@ function Hunk({
               </span>
             )}
             <span className="hunk-range">{rangeText}</span>
+            {!folded && context !== "" && <code className="hunk-context">{showBidi(context)}</code>}
           </div>
           <div className="hunk-bar-right">
             {status !== "open" && (
@@ -121,6 +124,7 @@ function Hunk({
             oldRange={oldRange}
             newRange={newRange}
             wrap={wrapLines}
+            headerAbove
             cited={cited !== null && hunkAtLine([hunk], cited) !== null ? cited : null}
           />
         )}

@@ -19,10 +19,10 @@ interface ReadingLineProps {
   readonly onTurnOff: () => void;
 }
 
-export function ReadingLine({ keptIn: { folder, host }, busy, onTurnOff }: ReadingLineProps) {
+export function ReadingLine({ keptIn: { host }, busy, onTurnOff }: ReadingLineProps) {
   return (
     <span className="reading-line">
-      {showBidi(`prg keeps your reading time in ${folder} on ${host}.`)}{" "}
+      {showBidi(`prg keeps your reading time on ${host}.`)}{" "}
       <button
         type="button"
         className="reading-switch"

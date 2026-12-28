@@ -16,6 +16,13 @@ export interface DiffRanges {
 
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
+export function hunkContext(text: string): string {
+  const end = text.search(/\r?\n|$/);
+  const first = text.slice(0, end);
+  const header = HUNK_HEADER.exec(first);
+  return header ? first.slice(header[0].length).trim() : "";
+}
+
 export function diffLines(text: string, ranges?: DiffRanges): DiffLine[] {
   if (text === "") return [];
   let oldLine: number | null = ranges?.oldRange?.start ?? null;

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { diffLines } from "./diff-lines.js";
+import { diffLines, hunkContext } from "./diff-lines.js";
 import { DiffText } from "./diff-text.js";
 import { codeLines } from "./layout.fixtures.js";
 
@@ -101,5 +101,17 @@ describe("DiffText", () => {
     expect(diffRule).toContain("overflow-y: hidden;");
     const gutterRule = /\n\.diff-gutter \{([^}]*)\}/.exec(css)?.[1];
     expect(gutterRule).toContain("user-select: none;");
+  });
+});
+
+describe("hunkContext", () => {
+  it.each([
+    ["@@ -10,3 +20,4 @@ function f()\n keep", "function f()"],
+    ["@@ -10,3 +20,4 @@\n keep", ""],
+    ["@@ -1 +1 @@ class A {\r\n keep", "class A {"],
+    [" keep", ""],
+    ["", ""],
+  ])("takes the text after the line numbers of %j", (text, context) => {
+    expect(hunkContext(text)).toBe(context);
   });
 });
