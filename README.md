@@ -1,8 +1,21 @@
-# pr-review-guide
+# readyourdiff
 
-A local tool that helps you read your own pull requests. The command is `prg`.
+**Learn from the code that AI writes for you.** A local page that guides you through a pull request, and asks you to explain it.
 
-It is for an early-career engineer who wants to understand what they ship while AI writes much of the code. You do not have time to read every change closely. The tool shows which changes need your time, keeps a record of what you read, and teaches the engineering decisions behind the changes.
+![A sample pull request: read a section, mark each change, answer a question, then return to the queue](docs/demo.gif)
+
+```sh
+npx readyourdiff demo
+```
+
+This opens a sample pull request in a local page. It needs Node 22.12 or later. It needs no GitHub sign-in and no API key, and it calls no model. The command prints an address: open it in your browser.
+
+- **A reading order.** The core code comes first. Each section names one thing to find out.
+- **Four honest marks.** You say "I can explain this" or "I have a gap" for each change. The tool keeps the record.
+- **Questions before answers.** Each concept asks you first, then shows the answer with a link to the line.
+- **A ranked queue.** It says what to read next, why, and for about how long.
+
+It is for an early-career engineer who wants to understand what they ship while AI writes much of the code. The command is `prg`.
 
 ## What it does not do
 
@@ -15,12 +28,29 @@ It is for an early-career engineer who wants to understand what they ship while 
 ## Requirements
 
 - Node 22.12 or later.
-- pnpm. We use pnpm 12. The project does not pin a pnpm version.
-- The GitHub CLI `gh`, signed in (`gh auth login`). You do not need it to try the fixtures.
+- The GitHub CLI `gh`, signed in (`gh auth login`). You do not need it for the demo.
+- To work on the source: pnpm. We use pnpm 12. The project does not pin a pnpm version.
 
 ## Install and first run
 
-Get the source. Then run these commands in its folder.
+```sh
+npm install -g readyourdiff
+prg demo
+```
+
+The demo uses sample data and keeps your marks in a new temporary folder. It does not read or change your own settings. The guides of the demo were written by hand, although the page says that a model wrote them.
+
+For your own pull requests, make `~/.config/prg/settings.json`. It says where to keep the record of each repository:
+
+```json
+{ "recordDirs": { "your-name/your-repo": "~/pr-records/your-repo" } }
+```
+
+Then run `prg queue`, or `prg open` for the page. For a guide, see "Model guide" and "Settings".
+
+### From the source
+
+The other examples in this file use the source. There, `pnpm -s prg` replaces `prg`. Get the source. Then run these commands in its folder.
 
 ```sh
 pnpm install
@@ -47,6 +77,7 @@ A unit is one pull request, or one stack of pull requests. With `queue`, `open`,
 
 | Command | What it does | Example |
 | --- | --- | --- |
+| `demo` | Opens a sample unit with a guide. It uses no settings of yours. | `pnpm -s prg demo` |
 | `queue` | Lists your open units, with the reason for the place of each and rough minutes. See "The order of the queue". It counts the units that you hid. | `pnpm -s prg queue` |
 | `open [owner/repo#number]` | Starts the local page, at the queue or at one unit. | `pnpm -s prg open` |
 | `study` | Starts the local page at a study session. | `pnpm -s prg study` |
@@ -420,6 +451,10 @@ The output of `guide export` does contain code and the descriptions. So can the 
 - Check your employer's rules before you use `agent`, `cli` or `api` on work code.
 - Opening a unit of a repository with a `contextCommand` runs that program. It gets the titles, descriptions, authors, branches, commit ids and file paths. `prg` does not limit what it does with them. Check your employer's rules first.
 - `prg` does not send the output of your command to a model. It does not write that output or the description to disk. The guide on disk can hold one sentence that a model wrote from the description.
+
+## Publishing
+
+`pnpm -s package` builds the npm package in `npm/`. `npm publish ./npm` sends it. The version is in `package.json`.
 
 ## State of the project
 

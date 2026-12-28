@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
+import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseCommand, USAGE, type Command } from "./args.js";
 import { clockFrom } from "./clock.js";
+import { DEMO_FIXTURES, prepareDemo } from "./demo.js";
 import { describeFailure } from "./errors.js";
 import { fixturesRunner } from "./fixtures-runner.js";
 import { ghRunner, type Runner } from "./gh.js";
@@ -25,6 +27,11 @@ async function runnerFor(fixtures: string | undefined): Promise<Runner> {
 
 async function execute(command: Command): Promise<Outcome> {
   switch (command.name) {
+    case "demo": {
+      const { configDir, ref } = await prepareDemo(tmpdir());
+      const opened = await execute({ name: "open", ref, fixtures: DEMO_FIXTURES, configDir });
+      return { ...opened, note: `Sample data only. Your marks go to ${dirname(configDir)}.\nPress Ctrl-C to stop.` };
+    }
     case "tune":
       return runTune(ghRunner, command);
     case "queue": {
