@@ -487,12 +487,12 @@ describe("a stored guide", () => {
         markErrors={new Map()}
         onDismissMarkError={() => {}}
         currentHunk={null}
-        unfolded={new Set<string>()}
-        wrapLines={false}
+        folds={new Map<string, boolean>()}
+        wrapLines
         cited={null}
         locked={false}
         onSelect={() => {}}
-        onToggleFold={() => {}}
+        onFold={() => {}}
         onMarkFile={() => {}}
         afterHunk={() => null}
       />,

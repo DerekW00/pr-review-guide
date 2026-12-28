@@ -133,6 +133,8 @@ After a mark, the page goes to the next hunk with no mark. With a guide, it stay
 
 You can take a mark back with `u` or "Undo". The record is append-only: it keeps the mark and adds that you took it back.
 
+Click the bar of a hunk to hide or show its code. The bar stays at the top while you scroll in a long hunk. Click the name of a file to hide or show all its hunks in the section. An arrow at the start of a function or another block hides the lines of that block. `prg` finds blocks from the indentation, so this works without braces too. The hidden block says how many lines it has and how many of them changed. Long lines wrap; "Wrap lines" turns that off.
+
 Code has syntax colors, in light and dark mode. A file type that `prg` does not know, a very large hunk or one with a very long line stays plain. A hunk shows only a part of a file, so a color can be wrong when the hunk starts inside a long text.
 
 | Key | What it does |
@@ -141,6 +143,8 @@ Code has syntax colors, in light and dark mode. A file type that `prg` does not 
 | `n` | Next hunk with no mark |
 | `1` `2` `3` `4` | The four marks, in the order above |
 | `u` | Take back a mark |
+| `f` | Hide or show the code of the current hunk |
+| `F` | Hide or show all code of the current section |
 | `o` | Open or close the card |
 | `a` | Ask about this hunk (only with the route `cli` or `api`) |
 | `g` | Open the pull request of the current hunk on GitHub |

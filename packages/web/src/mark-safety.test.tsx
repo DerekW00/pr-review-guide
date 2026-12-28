@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "./api.js";
 import { SETTLE_MS } from "./current-hunk.js";
+import { guidedView } from "./guide.fixtures.js";
 import { setRect } from "./layout.fixtures.js";
 import {
   currentPath,
@@ -79,6 +80,82 @@ describe("a citation", () => {
     await askWithCites(page, cite(session));
     await page.user.click(screen.getByRole("button", { name: "session.ts:12" }));
     expect(hunkEl(session).classList.contains("is-folded")).toBe(false);
+  });
+});
+
+describe("hidden code", () => {
+  const code = () => screen.queryByLabelText("Diff of src/session.ts");
+  const bar = () => hunkEl(session).querySelector(".hunk-bar")!;
+
+  it("hides and shows a hunk with no mark by its bar, its button and the key", async () => {
+    const page = await openApp(live);
+    await page.user.click(bar());
+    expect(code()).toBeNull();
+    await page.user.click(screen.getByRole("button", { name: "Show code" }));
+    expect(code()).not.toBeNull();
+    await page.user.keyboard("f");
+    expect(code()).toBeNull();
+    await page.user.keyboard("f");
+    expect(code()).not.toBeNull();
+    expect(page.marks()).toEqual([]);
+  });
+
+  it("shows itself again before a mark is taken", async () => {
+    const { time, now } = clock();
+    const page = await openApp(live, { now });
+    await page.user.keyboard("f1");
+    expect(code()).not.toBeNull();
+    expect(page.marks()).toEqual([]);
+    expect(panel().getByText("This code was hidden. It shows now. Press again to mark.")).toBeDefined();
+    await act(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    time.at += SETTLE_MS;
+    await page.user.keyboard("1");
+    expect(page.marks()).toHaveLength(1);
+  });
+
+  it("is shown first when a whole section is marked", async () => {
+    const page = await openApp(guidedView);
+    await page.user.keyboard("f");
+    await page.user.click(screen.getByRole("button", { name: "I can explain this section" }));
+    expect(screen.getByLabelText("Diff of src/use.ts")).toBeDefined();
+    expect(page.marks()).toEqual([]);
+    expect(page.actions.filter(({ action }) => action === "mark_parts")).toEqual([]);
+  });
+
+  it("opens again on a second click of the same citation", async () => {
+    const range = { start: 10, count: 4 };
+    const text = "@@ -10,4 +10,4 @@\n if (a) {\n   one();\n   two();\n }";
+    const long = { ...session, text, oldRange: range, newRange: range };
+    const layers = live.layers.map((layer) => ({
+      ...layer,
+      stops: layer.stops.map((stop) => ({ ...stop, hunks: stop.hunks.map((hunk) => (hunk === session ? long : hunk)) })),
+    }));
+    const page = await openApp({ ...live, layers });
+    await askWithCites(page, cite(session));
+    for (let click = 0; click < 2; click++) {
+      await page.user.click(screen.getByRole("button", { name: "session.ts:12" }));
+      expect(document.querySelectorAll(".is-cited")).toHaveLength(1);
+      await page.user.click(screen.getByRole("button", { name: "Hide block at line 10" }));
+      expect(document.querySelectorAll(".is-cited")).toHaveLength(0);
+    }
+  });
+
+  it("does not move the page when it is shown", async () => {
+    const page = await openApp(guidedView);
+    setRect(hunkEl(use), -4000, 3000);
+    const scrolled = vi.spyOn(hunkEl(use), "scrollIntoView");
+    await page.user.keyboard("f");
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    await page.user.keyboard("f");
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the bar of a long hunk in view when it is hidden from its middle", async () => {
+    const page = await openApp(live);
+    setRect(hunkEl(session), -4000, 3000);
+    const scrolled = vi.spyOn(hunkEl(session), "scrollIntoView");
+    await page.user.click(bar());
+    expect(scrolled).toHaveBeenCalledWith({ block: "start" });
   });
 });
 

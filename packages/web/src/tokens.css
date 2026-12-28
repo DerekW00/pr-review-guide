@@ -521,6 +521,39 @@ kbd {
   user-select: none;
 }
 
+.diff-fold {
+  flex: none;
+  width: 18px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.diff-fold button {
+  width: 18px;
+  height: 1lh;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  line-height: inherit;
+}
+
+.diff-hidden {
+  align-self: center;
+  flex: none;
+  min-height: 0;
+  margin-right: var(--s-2);
+  padding: 0 var(--s-2);
+  border-color: var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .diff-num {
   min-width: 3ch;
 }

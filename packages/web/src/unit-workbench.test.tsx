@@ -496,10 +496,11 @@ describe("responsive widths: 1024 px drawer and 390 px bottom dock", () => {
     expect(dock.querySelector(".dock-after-marks")).toBeNull();
 
     const wrapSwitch = screen.getByRole("switch", { name: "Wrap lines" });
-    expect(wrapSwitch.getAttribute("aria-checked")).toBe("false");
-    await user.click(wrapSwitch);
     expect(wrapSwitch.getAttribute("aria-checked")).toBe("true");
     expect(screen.getByLabelText("Diff of src/session.ts").className).toContain("diff-wrap");
+    await user.click(wrapSwitch);
+    expect(wrapSwitch.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByLabelText("Diff of src/session.ts").className).not.toContain("diff-wrap");
   });
 });
 

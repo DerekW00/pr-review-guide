@@ -12,6 +12,7 @@ import {
   STATUS_WORDS,
   type Mark,
 } from "./marks.js";
+import { isFolded, type Folds } from "./folds.js";
 import { byFile, hunkId, sameFile } from "./parts.js";
 import { PathText } from "./path-text.js";
 import { MarkState } from "./mark-notes.js";
@@ -24,12 +25,12 @@ export interface HunkSlots {
   readonly markErrors: PlaceErrors;
   readonly onDismissMarkError: (place: string) => void;
   readonly currentHunk: string | null;
-  readonly unfolded: ReadonlySet<string>;
+  readonly folds: Folds;
   readonly wrapLines: boolean;
   readonly cited: CiteView | null;
   readonly locked: boolean;
   readonly onSelect: (part: PartKey) => void;
-  readonly onToggleFold: (part: PartKey) => void;
+  readonly onFold: (hunks: readonly HunkView[], folded: boolean) => void;
   readonly onMarkFile: (fileKey: string, parts: readonly PartKey[], mark: Mark) => void;
   readonly beforeHunk?: ((hunk: HunkView) => ReactNode) | undefined;
   readonly afterHunk?: ((hunk: HunkView) => ReactNode) | undefined;
@@ -38,7 +39,7 @@ export interface HunkSlots {
 function Hunk({
   hunk,
   currentHunk,
-  unfolded,
+  folds,
   wrapLines,
   cited,
   locked,
@@ -46,7 +47,7 @@ function Hunk({
   markErrors,
   onDismissMarkError,
   onSelect,
-  onToggleFold,
+  onFold,
   beforeHunk,
   afterHunk,
 }: Omit<HunkSlots, "onMarkFile"> & {
@@ -55,7 +56,7 @@ function Hunk({
   const { part, oldRange, newRange, text, status } = hunk;
   const id = hunkId(part);
   const current = currentHunk === id;
-  const folded = status !== "open" && !unfolded.has(id);
+  const folded = isFolded(folds, hunk);
   const rangeText = lineLabel(oldRange, newRange);
   const markText = STATUS_WORDS[status];
   const sign = STATUS_SIGNS[status];
@@ -73,8 +74,18 @@ function Hunk({
         tabIndex={-1}
         data-current={current ? "true" : undefined}
       >
-        <div className="hunk-bar">
+        <div
+          className="hunk-bar"
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect(part);
+            onFold([hunk], !folded);
+          }}
+        >
           <div className="hunk-bar-left">
+            <span className="hunk-chevron" aria-hidden="true">
+              {folded ? "▸" : "▾"}
+            </span>
             {folded && (
               <span className="hunk-folded-path">
                 <PathText path={part.path} />
@@ -91,32 +102,9 @@ function Hunk({
                 {markText}
               </span>
             )}
-            {folded && (
-              <button
-                type="button"
-                className="btn btn-sm hunk-fold-btn"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onSelect(part);
-                  onToggleFold(part);
-                }}
-              >
-                Show code
-              </button>
-            )}
-            {!folded && status !== "open" && (
-              <button
-                type="button"
-                className="btn btn-sm hunk-fold-btn"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onSelect(part);
-                  onToggleFold(part);
-                }}
-              >
-                Hide code
-              </button>
-            )}
+            <button type="button" className="btn btn-sm btn-ghost hunk-fold-btn" aria-expanded={!folded}>
+              {folded ? "Show code" : "Hide code"}
+            </button>
           </div>
         </div>
         {readerIsElsewhere && (
@@ -226,11 +214,14 @@ interface FileProps extends HunkSlots {
 }
 
 function FileSection({ fileKey, hunks, elsewhere, named, ...slots }: FileProps) {
+  const folded = hunks.every((hunk) => isFolded(slots.folds, hunk));
   return (
     <div className="file">
       <div className="file-header">
         <h4 className="file-path">
-          <PathText path={named} />
+          <button type="button" className="file-toggle" aria-expanded={!folded} onClick={() => slots.onFold(hunks, !folded)}>
+            <PathText path={named} />
+          </button>
         </h4>
         {hunks.length > 1 && (
           <FileMarks

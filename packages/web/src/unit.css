@@ -807,6 +807,7 @@
 }
 
 .unit .diff .is-cited {
+  scroll-margin-top: calc(var(--topbar-h) + 48px);
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
@@ -927,6 +928,10 @@
 }
 
 .unit .hunk-bar {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 1;
+  cursor: pointer;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -963,6 +968,34 @@
   font-weight: 600;
   color: var(--ink);
   overflow-wrap: break-word;
+}
+
+.unit .hunk-chevron {
+  width: 1em;
+  color: var(--ink-muted);
+}
+
+.unit .file-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  max-width: 100%;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+
+.unit .file-toggle::before {
+  content: "▸" / "";
+  width: 1em;
+  color: var(--ink-muted);
+}
+
+.unit .file-toggle[aria-expanded="true"]::before {
+  content: "▾" / "";
 }
 
 .unit .hunk-range {
@@ -1960,7 +1993,6 @@
   .unit .hunk {
     margin-inline: calc(var(--s-2) * -1);
     border-radius: 0;
-    border-left-width: 2px;
     border-right: 0;
   }
 

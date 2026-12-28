@@ -183,8 +183,8 @@ export function fakeAgy(root: string): FakeAgy {
   const calls = () =>
     existsSync(log)
       ? readFileSync(log, "utf8")
-          .trimEnd()
           .split("\n")
+          .slice(0, -1)
           .map((line) => AgyCall.parse(JSON.parse(line)))
       : [];
   const agy: FakeAgy = {

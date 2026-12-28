@@ -61,6 +61,7 @@ interface Given {
   readonly isOn: boolean;
   readonly parts: readonly GuidePart[];
   readonly sections: OpenSections;
+  readonly hidesCode: () => boolean;
 }
 
 function start(given: Partial<Given> = {}, answer: () => Promise<ReadingView | null> = async () => reading) {
@@ -82,7 +83,7 @@ function start(given: Partial<Given> = {}, answer: () => Promise<ReadingView | n
   const onAnswer = vi.fn<(reading: ReadingView | null) => void>();
   const onFailure = vi.fn<() => void>();
   let renders = 0;
-  const all = { id: "octo/widgets#7", isOn: true, parts, sections: bothOpen, ...given };
+  const all = { id: "octo/widgets#7", isOn: true, parts, sections: bothOpen, hidesCode: () => false, ...given };
   const hook = renderHook(
     (props: Given) => {
       renders += 1;
@@ -260,6 +261,17 @@ describe("useReadingClock", () => {
     lay([-1100, 890], [890, 3000]);
     input(20);
     expect(page.sent.map(({ sections }) => sections)).toEqual([[{ first: use.part, seconds: 20, endSeen: true }]]);
+  });
+
+  it("does not take an end as seen while code of the section is hidden", () => {
+    const page = start({ hidesCode: () => true });
+    lay([-1100, 890], [890, 3000]);
+    input(10);
+    page.set({ hidesCode: () => false });
+    lay([-1100, 1200], [1200, 3000]);
+    input(20);
+    page.unmount();
+    expect(page.sent.flatMap(({ sections }) => sections).some(({ endSeen }) => endSeen)).toBe(false);
   });
 
   it("does not take an end as seen that a growing dock covers one frame later", () => {

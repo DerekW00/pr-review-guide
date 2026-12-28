@@ -91,6 +91,25 @@ describe("the unit page with an open guide", () => {
     ).not.toBe(0);
   });
 
+  it("hides and shows all code of a section with F, and of one file with its name", async () => {
+    const sibling = { ...session, part: { ...session.part, contentHash: util.part.contentHash } };
+    const layers = guidedView.layers.map((layer) => ({
+      ...layer,
+      stops: layer.stops.map((stop) => ({ ...stop, hunks: stop.hunks.map((hunk) => (hunk === util ? sibling : hunk)) })),
+    }));
+    const [, callers] = guide.stops;
+    const only = { ...callers!, hunks: [session.part, sibling.part, use.part] };
+    const { user } = await openApp({ ...guidedView, layers, guide: { ...guide, stops: [only], concepts: [] } });
+    const shown = () => screen.queryAllByLabelText(/^Diff of/).map((code) => code.getAttribute("aria-label"));
+    expect(shown()).toHaveLength(3);
+    await user.click(page().getByRole("button", { name: "#7 src/session.ts", expanded: true }));
+    expect(shown()).toEqual(["Diff of src/use.ts"]);
+    await user.keyboard("{Shift>}F{/Shift}");
+    expect(shown()).toEqual([]);
+    await user.keyboard("{Shift>}F{/Shift}");
+    expect(shown()).toHaveLength(3);
+  });
+
   it("goes from the summary straight to the first section, with the rules and the order in one closed line at the end", async () => {
     const { user } = await openApp(guidedView);
     const last = page().getByRole("button", { name: /^Supporting changes/ });
