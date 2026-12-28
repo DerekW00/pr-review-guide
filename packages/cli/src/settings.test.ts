@@ -40,7 +40,7 @@ describe("readSettings", () => {
       linearReview: [],
       model: {
         id: "claude-opus-5-6",
-        askEffort: "low",
+        askEffort: "medium",
         guideEffort: "medium",
         dailyTokens: 1_000_000,
         maxContextChars: 240_000,
@@ -53,7 +53,7 @@ describe("readSettings", () => {
     write('{"model":{"id":"claude-opus-5-5","dailyTokens":0}}');
     expect((await readSettings(configDir)).model).toEqual({
       id: "claude-opus-5-5",
-      askEffort: "low",
+      askEffort: "medium",
       guideEffort: "medium",
       dailyTokens: 0,
       maxContextChars: 240_000,

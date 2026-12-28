@@ -25,8 +25,8 @@ interface Field {
   readonly general?: boolean;
 }
 
-function fieldsOf({ summary, why, stops, concepts = [], context, question, raiseDepth }: Guide, limits: GuideLimits): Field[] {
-  const { title, reason, look, conceptName, explains, conceptQuestion, point } = limits;
+function fieldsOf({ summary, why, stops, concepts = [], context, question, answer, raiseDepth }: Guide, limits: GuideLimits): Field[] {
+  const { title, reason, look, says, conceptName, explains, conceptQuestion, point } = limits;
   return [
     ...(summary === undefined ? [] : [{ name: "summary", text: summary, limit: limits.summary }]),
     ...(why ? [{ name: "why", text: why, limit: limits.why }] : []),
@@ -34,6 +34,7 @@ function fieldsOf({ summary, why, stops, concepts = [], context, question, raise
       { name: `stops.${index}.title`, text: stop.title, limit: title },
       { name: `stops.${index}.reason`, text: stop.reason, limit: reason },
       ...(stop.look === undefined ? [] : [{ name: `stops.${index}.look`, text: stop.look, limit: look }]),
+      ...(stop.says === undefined ? [] : [{ name: `stops.${index}.says`, text: stop.says, limit: says }]),
     ]),
     ...concepts.flatMap((each, index) => [
       { name: `concepts.${index}.name`, text: each.name, limit: conceptName },
@@ -49,6 +50,7 @@ function fieldsOf({ summary, why, stops, concepts = [], context, question, raise
     ]),
     ...context.map((each, index) => ({ name: `context.${index}`, text: each.text, limit: limits.contextText })),
     { name: "question", text: question, limit: limits.closingQuestion },
+    ...(answer ? [{ name: "answer.text", text: answer.text, limit: limits.closingAnswer }] : []),
     ...(raiseDepth ? [{ name: "raiseDepth.reason", text: raiseDepth.reason, limit: limits.raiseReason }] : []),
   ];
 }
@@ -102,12 +104,13 @@ function placementProblems(guide: Guide, source: GuideSource): string[] {
   return [...unknown, ...source.hunks.flatMap((hunk) => misplaced.get(hunk.id) ?? [])];
 }
 
-function citesOf({ stops, concepts = [], context, raiseDepth }: Guide): (readonly [string, Cite])[] {
+function citesOf({ stops, concepts = [], context, answer, raiseDepth }: Guide): (readonly [string, Cite])[] {
   return [
     ...stops.map((stop, index) => [`stops.${index}.cite`, stop.cite] as const),
     ...stops.flatMap((stop, index) => (stop.answer ? [[`stops.${index}.answer`, stop.answer] as const] : [])),
     ...concepts.map(({ here }, index) => [`concepts.${index}.here.cite`, here.cite] as const),
     ...context.flatMap((each, index) => (each.cite ? [[`context.${index}.cite`, each.cite] as const] : [])),
+    ...(answer ? [["answer.cite", answer.cite] as const] : []),
     ...(raiseDepth ? [["raiseDepth.cite", raiseDepth.cite] as const] : []),
   ];
 }
@@ -215,6 +218,7 @@ function toStored(guide: Guide, source: GuideSource, hunks: ReadonlyMap<string, 
     concepts: guide.concepts?.map((each) => ({ ...each, here: { ...each.here, cite: stored(each.here.cite) } })),
     context: guide.context.map(({ text, cite }) => ({ text, cite: cite && stored(cite) })),
     question: guide.question,
+    ...(guide.answer && { answer: { text: guide.answer.text, cite: stored(guide.answer.cite) } }),
     raiseDepth: guide.raiseDepth ? { ...guide.raiseDepth, cite: stored(guide.raiseDepth.cite) } : null,
   };
 }

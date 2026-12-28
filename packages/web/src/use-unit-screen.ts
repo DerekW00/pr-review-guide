@@ -45,7 +45,7 @@ import {
   type OpenSections,
   type ReadingOrder,
 } from "./guide-parts.js";
-import { readFocus, readFreeSpan, readIdOnLine, readIdsNotPassed, readRegion, readRegions, readSpan } from "./hunk-geometry.js";
+import { readFocus, readFreeSpan, scrollToLine, readIdOnLine, readIdsNotPassed, readRegion, readRegions, readSpan } from "./hunk-geometry.js";
 import { stopKey } from "./layer-section.js";
 import type { LiveApi } from "./live-stream.js";
 import {
@@ -61,17 +61,20 @@ import {
   type MarkedPlace,
   type UnitCounts,
 } from "./marks.js";
+import { isFolded, type Folds } from "./folds.js";
 import { byFile, hunkId, samePart } from "./parts.js";
 import { READING_PLACE } from "./reading-time.js";
 import { hasField, labelOf, type UnsavedText } from "./unsaved-words.js";
 import { useUnitAsks } from "./use-ask.js";
 import { isDialogOpen, useKeys } from "./use-keys.js";
+import { useSteadyFolds } from "./use-steady-folds.js";
 import { useReadingClock } from "./use-reading-clock.js";
 
 const SERVER_STOPPED = "The prg server does not answer. Start it again with prg open.";
 
 const STILL_SAVING = "Still saving";
 const BROUGHT_INTO_VIEW = "Brought hunk into view. Press again to mark.";
+const CODE_WAS_FOLDED = "This code was hidden. It shows now. Press again to mark.";
 const BROUGHT_FOR_UNDO = "Brought hunk into view. Press again to take back its mark.";
 const NOTHING_TO_TAKE_BACK = "There is no mark to take back here.";
 const KEYS_PAUSED = "The text field closed. Click or press Tab to use the keys again.";
@@ -238,7 +241,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
   const [currentHunk, setCurrent] = useState<string | null>(null);
   const [endAt, setEndAt] = useState<string | null>(null);
   const [back, setBack] = useState<BackAt | null>(null);
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set<string>());
+  const [folds, setFolds] = useState<Folds>(new Map<string, boolean>());
   const [closedCards, setClosedCards] = useState<ReadonlySet<string>>(new Set<string>());
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [depthOpen, setDepthOpen] = useState(false);
@@ -744,6 +747,8 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     parts: guideParts,
     sections,
     linesOf: ({ stop }) => (view ? sectionLines(view, stop.hunks) : 0),
+    hidesCode: ({ stop }) =>
+      view !== null && guideHunks(stop, view.layers).some((hunk) => hunk.status === "open" && isFolded(folds, hunk)),
     now,
     isCovered,
     onAnswer: onReading,
@@ -858,10 +863,10 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       });
       const kept = goOn ? null : latest.activeHunk;
       flushSync(() => {
-        setUnfolded((prev) => {
-          const copy = new Set(prev);
+        setFolds((prev) => {
+          const copy = new Map(prev);
           for (const each of markedIds) copy.delete(each);
-          if (kept !== null && markedIds.includes(kept)) copy.add(kept);
+          if (kept !== null && markedIds.includes(kept)) copy.set(kept, false);
           return copy;
         });
         setLastMarked(remembered);
@@ -927,6 +932,33 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     [places],
   );
 
+  useSteadyFolds();
+
+  const foldHunks = useCallback((hunks: readonly HunkView[], folded: boolean) => {
+    flushSync(() => {
+      setFolds((prev) => new Map([...prev, ...hunks.map(({ part }) => [hunkId(part), folded] as const)]));
+    });
+    const at = latestRef.current.activeHunk;
+    const span = at === null ? null : readSpan(at);
+    const hidesCurrent = folded && hunks.some(({ part }) => hunkId(part) === at);
+    if (at !== null && hidesCurrent && span !== null && span.top < readFreeSpan().top) {
+      document.getElementById(at)?.scrollIntoView({ block: "start" });
+    }
+  }, []);
+
+  const foldCurrent = useCallback(
+    (whole: boolean) => {
+      if (!activePlace?.shown) return;
+      const hunks = whole
+        ? places.filter((place) => place.stopKey === activePlace.stopKey).map(({ hunk }) => hunk)
+        : [activePlace.hunk];
+      const folded = !hunks.every((hunk) => isFolded(folds, hunk));
+      foldHunks(hunks, folded);
+      announce(folded ? "Code hidden" : "Code shown");
+    },
+    [activePlace, announce, foldHunks, folds, places],
+  );
+
   const markCurrent = useCallback(
     (mark: Mark) => {
       if (!activePlace) return;
@@ -946,6 +978,13 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       const atCloseForm = document.activeElement !== null && document.activeElement === closeFormRef.current;
       if (atCloseForm && hunk.status !== "open" && (decision === "mark" || decision === "bring_into_view")) {
         refuse(markPlace(targetId), AT_CLOSE_FORM);
+        return;
+      }
+      if (hunk.status === "open" && isFolded(folds, hunk) && (decision === "mark" || decision === "bring_into_view")) {
+        foldHunks([hunk], false);
+        focusPlace(activePlace);
+        movedByItself(CODE_WAS_FOLDED);
+        refuse(markPlace(targetId), CODE_WAS_FOLDED);
         return;
       }
       switch (decision) {
@@ -970,7 +1009,20 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
         statusLabel: STATUS_ANNOUNCEMENT[markToStatus(mark)],
       });
     },
-    [activePlace, atEnd, focusPlace, inPlace, isSettling, locked, movedByItself, refuse, saveMark, waitsForSave],
+    [
+      activePlace,
+      atEnd,
+      focusPlace,
+      foldHunks,
+      folds,
+      inPlace,
+      isSettling,
+      locked,
+      movedByItself,
+      refuse,
+      saveMark,
+      waitsForSave,
+    ],
   );
 
   const markSeveral = useCallback(
@@ -986,6 +1038,14 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
         refuse(noteAt, autoMoveRef.current?.note ?? MOVED_TO_NEXT);
         return;
       }
+      const ids = new Set(marked.parts.map(hunkId));
+      const unseen = places.map(({ hunk }) => hunk).filter((hunk) => ids.has(hunkId(hunk.part)) && isFolded(folds, hunk));
+      if (unseen.length > 0) {
+        foldHunks(unseen, false);
+        movedByItself(CODE_WAS_FOLDED);
+        refuse(noteAt, CODE_WAS_FOLDED);
+        return;
+      }
       void saveMark(
         placeKey,
         { action: "mark_parts", parts: [...marked.parts], mark },
@@ -994,7 +1054,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
         { ...marked, statusLabel: STATUS_ANNOUNCEMENT[markToStatus(mark)] },
       );
     },
-    [activeHunk, isSettling, locked, refuse, saveMark, waitsForSave],
+    [activeHunk, foldHunks, folds, isSettling, locked, movedByItself, places, refuse, saveMark, waitsForSave],
   );
 
   const onMarkFile = useCallback(
@@ -1022,7 +1082,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     (targetId: string) => {
       const place = places.find(({ hunk }) => hunkId(hunk.part) === targetId);
       if (!place) return;
-      flushSync(() => setUnfolded((prev) => (prev.has(targetId) ? prev : new Set(prev).add(targetId))));
+      flushSync(() => setFolds((prev) => new Map(prev).set(targetId, false)));
       focusPlace(place);
     },
     [focusPlace, places],
@@ -1036,9 +1096,10 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       );
       if (target === null) return null;
       return () => {
-        setCited(cite);
+        setCited({ ...cite });
         jumpToHunk(target);
-        document.getElementById(target)?.querySelector(".is-cited")?.scrollIntoView({ block: "center" });
+        const line = document.getElementById(target)?.querySelector(".is-cited");
+        if (line) scrollToLine(line);
       };
     },
     [jumpToHunk, places],
@@ -1360,6 +1421,8 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       "3": () => markCurrent("skip"),
       "4": () => markCurrent("not_applicable"),
       u: undoLastMark,
+      f: () => foldCurrent(false),
+      F: () => foldCurrent(true),
       o: toggleCurrentCard,
       a: openAsk,
       g: () => openCurrent("github"),
@@ -1384,10 +1447,6 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [closeDrawer, drawerOpen]);
-
-  const toggleFold = useCallback((part: PartKey) => {
-    setUnfolded((prev) => flipped(prev, hunkId(part)));
-  }, []);
 
   const toggleCardFull = useCallback((cardId: string) => {
     setClosedCards((prev) => flipped(prev, cardId));
@@ -1420,7 +1479,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     readPart,
     notePart,
     cited,
-    unfolded,
+    folds,
     closedCards,
     drawerOpen,
     setDrawerOpen,
@@ -1474,7 +1533,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
     onMarkSection,
     selectHunk,
     selectFromRail,
-    toggleFold,
+    foldHunks,
     toggleCardFull,
     markCurrent,
     unsaved,

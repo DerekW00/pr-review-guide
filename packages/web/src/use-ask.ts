@@ -105,7 +105,7 @@ interface AskEntry {
 const EMPTY_ENTRY: AskEntry = {
   open: false,
   question: "",
-  scope: "hunk",
+  scope: "unit",
   threads: [],
   streaming: false,
   skipping: false,
@@ -150,7 +150,7 @@ function continuedThread(
   const last = threads.at(-1);
   if (!last || last.serverThreadId === null) return null;
   if (writer && !sameWriter(last.writer, writer)) return null;
-  return samePart(last.part, part) && last.requestedScope === scope && last.scope === scope ? last : null;
+  return samePart(last.part, part) && last.requestedScope === scope ? last : null;
 }
 
 interface StreamTarget {
@@ -342,7 +342,7 @@ export function useAsk({
 }: UseAskOptions): UseAskState {
   const draftActions = useDraftActions();
   const [question, setQuestionState] = useState("");
-  const [scope, setScope] = useState<AskScope>("hunk");
+  const [scope, setScope] = useState<AskScope>("unit");
   const [threads, setThreads] = useState<readonly AskThread[]>([]);
   const [streaming, setStreaming] = useState(false);
   const [skipping, setSkipping] = useState(false);

@@ -520,6 +520,41 @@ kbd {
   user-select: none;
 }
 
+.diff-fold {
+  flex: none;
+  width: 24px;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.diff-fold button {
+  width: 24px;
+  height: calc(var(--text-sm) * 1.55);
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 1.15em;
+  line-height: 1;
+}
+
+.diff-hidden {
+  position: sticky;
+  left: var(--s-6);
+  display: block;
+  min-height: 0;
+  margin: 2px 0 2px var(--s-6);
+  padding: 0 var(--s-2);
+  border-color: var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 .diff-num {
   min-width: 3ch;
 }

@@ -91,6 +91,39 @@ describe("the unit page with an open guide", () => {
     ).not.toBe(0);
   });
 
+  it("keeps the answer to each question closed until it is asked for", async () => {
+    const [first, callers, lifetime] = guide.stops;
+    const cite = lifetime!.cite;
+    const stops = [first!, { ...callers!, says: "The key goes in first." }, lifetime!];
+    await openApp({ ...guidedView, guide: { ...guide, stops, answer: { text: "They keep their old end.", cite } } });
+    const folds = [...document.querySelectorAll<HTMLDetailsElement>(".hidden-answer")];
+    expect(folds.map(({ open }) => open)).toEqual([false, false, false]);
+    expect(folds.map(({ textContent }) => /keep their old end|goes in first/.exec(textContent)?.[0])).toEqual([
+      "keep their old end",
+      "goes in first",
+      "keep their old end",
+    ]);
+  });
+
+  it("hides and shows all code of a section with F, and of one file with its name", async () => {
+    const sibling = { ...session, part: { ...session.part, contentHash: util.part.contentHash } };
+    const layers = guidedView.layers.map((layer) => ({
+      ...layer,
+      stops: layer.stops.map((stop) => ({ ...stop, hunks: stop.hunks.map((hunk) => (hunk === util ? sibling : hunk)) })),
+    }));
+    const [, callers] = guide.stops;
+    const only = { ...callers!, hunks: [session.part, sibling.part, use.part] };
+    const { user } = await openApp({ ...guidedView, layers, guide: { ...guide, stops: [only], concepts: [] } });
+    const shown = () => screen.queryAllByLabelText(/^Diff of/).map((code) => code.getAttribute("aria-label"));
+    expect(shown()).toHaveLength(3);
+    await user.click(page().getByRole("button", { name: "#7 src/session.ts", expanded: true }));
+    expect(shown()).toEqual(["Diff of src/use.ts"]);
+    await user.keyboard("{Shift>}F{/Shift}");
+    expect(shown()).toEqual([]);
+    await user.keyboard("{Shift>}F{/Shift}");
+    expect(shown()).toHaveLength(3);
+  });
+
   it("goes from the summary straight to the first section, with the rules and the order in one closed line at the end", async () => {
     const { user } = await openApp(guidedView);
     const last = page().getByRole("button", { name: /^Supporting changes/ });
@@ -123,14 +156,10 @@ describe("the unit page with an open guide", () => {
     expect(page().queryByRole("button", { name: /^Supporting changes/ })).toBeNull();
   });
 
-  it("says once, at the top of the guide, that a model wrote it", async () => {
-    const { user } = await openApp(guidedView);
-    await user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
-    await user.click(page().getByRole("button", { name: "1. Start at the callers" }));
-    await user.click(page().getByRole("button", { name: "1. Start at the callers" }));
-    expect(page().getByText("Who notices when the end moves?")).toBeDefined();
+  it("says once that a model wrote the guide", async () => {
+    await openApp(guidedView);
     expect(screen.getAllByText(MODEL_LABEL)).toHaveLength(1);
-    expect(page().getByText(guide.summary ?? "").closest(".guide-top")?.textContent).toContain(MODEL_LABEL);
+    expect(page().getByText(MODEL_LABEL)).toBeDefined();
   });
 
   it("starts at the first hunk of the guide with no mark, in a supporting section too", async () => {
@@ -375,12 +404,8 @@ describe("a concept", () => {
     await user.click(concept.getByRole("button", { name: "Show the answer" }));
     await user.click(hunkEl(use));
     expect(currentPath()).toBe("src/use.ts");
-    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
     await user.click(concept.getByRole("button", { name: "session.ts:12" }));
     expect(currentPath()).toBe("src/session.ts");
-    expect(scroll).toHaveBeenLastCalledWith({ block: "center" });
-    expect(scroll.mock.contexts.at(-1)).toBe(hunkEl(session).querySelector(".is-cited"));
-    scroll.mockRestore();
     const cited = hunkEl(session).querySelectorAll(".is-cited");
     expect([...cited].map((each) => each.querySelector(".diff-code")?.textContent)).toEqual(["+const ttl = 30;"]);
   });

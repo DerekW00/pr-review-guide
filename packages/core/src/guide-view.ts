@@ -13,7 +13,13 @@ export interface CiteView {
   readonly path: string;
   readonly side: "old" | "new";
   readonly line: number;
+  readonly lastLine?: number;
   readonly text: string;
+}
+
+export interface GuideAnswerView {
+  readonly text: string;
+  readonly cite: CiteView;
 }
 
 export interface GuideStopView {
@@ -24,6 +30,7 @@ export interface GuideStopView {
   readonly look: string | null;
   readonly cite: CiteView;
   readonly answer?: CiteView;
+  readonly says?: string;
   readonly hunks: readonly PartKey[];
 }
 
@@ -48,6 +55,7 @@ export type GuideView =
       readonly concepts: readonly GuideConceptView[];
       readonly context: readonly { readonly text: string; readonly cite: CiteView | null }[];
       readonly question: string;
+      readonly answer?: GuideAnswerView;
       readonly raised: { readonly depth: Depth; readonly reason: string; readonly cite: CiteView } | null;
       readonly origin?: GuideOrigin;
     };
@@ -76,12 +84,13 @@ function citeView(hunks: ReadonlyMap<string, HunkView>, { part, line }: StoredCi
   return { pr: part.pr, path: part.path, side: found.side, line: found.fileLine, text: found.text };
 }
 
-function citesOf({ stops, concepts = [], context, raiseDepth }: StoredGuide): StoredCite[] {
+function citesOf({ stops, concepts = [], context, answer, raiseDepth }: StoredGuide): StoredCite[] {
   return [
     ...stops.map((stop) => stop.cite),
     ...stops.flatMap((stop) => stop.answer ?? []),
     ...concepts.map(({ here }) => here.cite),
     ...context.flatMap((each) => each.cite ?? []),
+    ...(answer ? [answer.cite] : []),
     ...(raiseDepth ? [raiseDepth.cite] : []),
   ];
 }
@@ -95,7 +104,7 @@ function openGuide(view: UnitView, hunks: ReadonlyMap<string, HunkView>, stored:
   const cited = (cite: StoredCite) => citeView(hunks, cite)!;
   const { raiseDepth } = stored;
   const higher = raiseDepth && DEPTHS.indexOf(raiseDepth.depth) > DEPTHS.indexOf(view.ruleDepth);
-  const stops = stored.stops.map(({ title, kind = "core", reason, look = null, cite, answer, hunks: parts }, index) => ({
+  const stops = stored.stops.map(({ title, kind = "core", reason, look = null, says, cite, answer, hunks: parts }, index) => ({
     id: `g${index + 1}`,
     title,
     kind,
@@ -103,6 +112,7 @@ function openGuide(view: UnitView, hunks: ReadonlyMap<string, HunkView>, stored:
     look,
     cite: cited(cite),
     ...(answer && { answer: cited(answer) }),
+    ...(says !== undefined && { says }),
     hunks: parts,
   }));
   const stopIds = new Map(stops.flatMap(({ id, hunks: parts }) => parts.map((part) => [keyText(part), id] as const)));
@@ -119,6 +129,7 @@ function openGuide(view: UnitView, hunks: ReadonlyMap<string, HunkView>, stored:
     })),
     context: stored.context.map(({ text, cite }) => ({ text, cite: cite && cited(cite) })),
     question: stored.question,
+    ...(stored.answer && { answer: { text: stored.answer.text, cite: cited(stored.answer.cite) } }),
     raised: higher ? { depth: raiseDepth.depth, reason: raiseDepth.reason, cite: cited(raiseDepth.cite) } : null,
     ...(stored.origin && { origin: stored.origin }),
   };

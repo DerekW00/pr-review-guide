@@ -10,7 +10,7 @@ import {
   type PrRef,
   type WriterChoice,
 } from "@prg/core";
-import { askNotes } from "./ask-notes.js";
+import { askNotes, placeNote } from "./ask-notes.js";
 import { askedTurns, createAskThreads, type AskThread } from "./ask-threads.js";
 import type { DeskParts } from "./model-desk.js";
 import { liveSource, type ModelTurn } from "./model-client.js";
@@ -56,11 +56,12 @@ export function createLiveAsk({ workbench, configDir, now, kits, live, blockKey 
     const { writer } = await shownWriter(configDir, settings, ref, kits, request.writer);
     const { model, askEffort: effort } = writer;
     await live.check(ref, writer.choice.access);
-    if (!anchorHunk(unit.source, request.part)) throw new ModelRefusal("moved", PART_CHANGED);
+    const anchor = anchorHunk(unit.source, request.part);
+    if (!anchor) throw new ModelRefusal("moved", PART_CHANGED);
     if (signal.aborted) return;
     const { thread, scope, turn, notes } = await unit.asked(request.part, (moment) => {
       const thread = threadFor(unit, request, maxContextChars);
-      return { thread, scope: thread.context.scope, turn: askedTurns(thread) + 1, notes: askNotes(moment) };
+      return { thread, scope: thread.context.scope, turn: askedTurns(thread) + 1, notes: [placeNote(anchor.id), ...askNotes(moment)] };
     });
     const { sent, listedOnly, chars } = thread.context;
     const asked: ModelTurn = { role: "user", text: askText(notes, request.question) };

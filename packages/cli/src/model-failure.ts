@@ -5,7 +5,7 @@ const FAILURES: Readonly<Record<ModelErrorCode, readonly [status: number, text: 
   route_off: [409, "Live model calls are off for this repository."],
   no_key: [409, "prg found no usable API key. Set it where prg runs, then restart prg."],
   key_refused: [409, "The provider refused the key or the sign-in, or it may not use this model."],
-  daily_limit: [409, 'The daily limit is reached. You can change "model.dailyTokens" in the settings file.'],
+  daily_limit: [409, "The daily limit is reached."],
   spend_cap: [429, "The account has reached its spend limit or has a billing problem. See the billing page of the provider."],
   rate_limited: [429, "The provider limits the rate of requests now. Try again later."],
   overloaded: [503, "The provider is overloaded. Try again later."],
@@ -13,7 +13,7 @@ const FAILURES: Readonly<Record<ModelErrorCode, readonly [status: number, text: 
     409,
     'The change is larger than "model.maxContextChars" in the settings file. Raise it, or import a guide from your agent.',
   ],
-  busy: [409, "Another call of this kind is still running. Wait for it or stop it."],
+  busy: [409, "This question has to wait. One about the same code, or three others, still run."],
   thread_ended: [409, "This thread has ended. Ask again to start a new one."],
   model_unknown: [409, 'The provider does not know this model. For Claude, check "model.id" in the settings file.'],
   request_refused: [

@@ -194,7 +194,7 @@ export function App({
   const studySeq = useRef(0);
   const mountedRef = useRef(true);
   const [studyLabel, setStudyLabel] = useState<string | null>(null);
-  const [wrapLines, setWrapLines] = useState(false);
+  const [wrapLines, setWrapLines] = useState(true);
   const [keysOpen, setKeysOpen] = useState(false);
   const [status, setStatus] = useState("");
   const keysButtonRef = useRef<HTMLButtonElement>(null);

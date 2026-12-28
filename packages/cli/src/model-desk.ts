@@ -1,5 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { MODEL_KEY_LENGTH, type GuideSource, type PrRef } from "@prg/core";
+import { MODEL_KEY_LENGTH, refKey, type AskRequest, type GuideSource } from "@prg/core";
 import { createLiveAsk } from "./live-ask.js";
 import { createLiveGuide } from "./live-guide.js";
 import { createLiveModel, type LiveModel } from "./live-model.js";
@@ -20,19 +20,24 @@ export interface DeskParts extends ModelDeskOptions {
   blockKey(source: GuideSource): string;
 }
 
-type Answer<Request, Frame> = (ref: PrRef, request: Request, signal: AbortSignal) => AsyncIterable<Frame>;
+const QUESTIONS_AT_ONCE = 3;
 
-function oneAtATime<Request, Frame>(answer: Answer<Request, Frame>): Answer<Request, Frame> {
-  let running = false;
+function oneForEachPlace(answer: ModelDesk["ask"]): ModelDesk["ask"] {
+  const running = new Set<string>();
   return async function* (ref, request, signal) {
-    if (running) throw new ModelFailure("busy");
-    running = true;
+    const place = placeOf(refKey(ref), request);
+    if (running.has(place) || running.size >= QUESTIONS_AT_ONCE) throw new ModelFailure("busy");
+    running.add(place);
     try {
       yield* answer(ref, request, signal);
     } finally {
-      running = false;
+      running.delete(place);
     }
   };
+}
+
+function placeOf(ref: string, { part: { pr, path, contentHash, occurrence } }: AskRequest): string {
+  return JSON.stringify([ref, pr, path, contentHash, occurrence]);
 }
 
 export function createModelDesk(options: ModelDeskOptions): ModelDesk {
@@ -43,5 +48,5 @@ export function createModelDesk(options: ModelDeskOptions): ModelDesk {
     blockKey: ({ unit, commits }) =>
       createHmac("sha256", secret).update(JSON.stringify([unit, commits])).digest("hex").slice(0, MODEL_KEY_LENGTH),
   };
-  return { ask: oneAtATime(createLiveAsk(parts)), ...createLiveGuide(parts) };
+  return { ask: oneForEachPlace(createLiveAsk(parts)), ...createLiveGuide(parts) };
 }

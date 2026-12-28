@@ -7,9 +7,10 @@ import {
   type ModelView,
   type PartKey,
 } from "@prg/core";
-import { useCallback, useContext, useEffect, useId, useRef, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useContext, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { CiteChip, type CiteTarget } from "./cite-chip.js";
 import {
+  formatCitePlace,
   formatCount,
   formatLines,
   formatListedOnlyLine,
@@ -56,49 +57,30 @@ export interface AskBoxProps {
   readonly onClose?: (() => void) | undefined;
 }
 
-interface AnswerParagraph {
-  readonly items: readonly AnswerPart[];
-  readonly cites: readonly CiteView[];
-}
+type AnswerParagraph = readonly AnswerPart[];
 
 function citeKey(cite: CiteView): string {
-  return `${cite.pr}\0${cite.path}\0${cite.side}\0${cite.line}`;
+  return `${cite.pr}\0${cite.path}\0${cite.side}\0${cite.line}\0${cite.lastLine ?? ""}`;
 }
 
 function groupParagraphs(parts: readonly AnswerPart[]): readonly AnswerParagraph[] {
-  const groups: { items: AnswerPart[]; cites: CiteView[]; seen: Set<string> }[] = [
-    { items: [], cites: [], seen: new Set<string>() },
-  ];
-
+  const groups: AnswerPart[][] = [[]];
   for (const part of parts) {
-    if (part.kind === "text") {
-      const chunks = part.text.split(/\r?\n[ \t]*\r?\n/);
-      for (let index = 0; index < chunks.length; index += 1) {
-        if (index > 0) {
-          groups.push({ items: [], cites: [], seen: new Set<string>() });
-        }
-        const chunk = chunks[index];
-        if (chunk !== undefined && chunk !== "") {
-          groups.at(-1)?.items.push({ kind: "text", text: chunk });
-        }
-      }
+    if (part.kind !== "text") {
+      groups.at(-1)?.push(part);
       continue;
     }
-    const current = groups.at(-1);
-    if (!current) continue;
-    current.items.push(part);
-    if (part.kind === "cite") {
-      const key = citeKey(part.cite);
-      if (!current.seen.has(key)) {
-        current.seen.add(key);
-        current.cites.push(part.cite);
-      }
+    for (const [index, chunk] of part.text.split(/\r?\n[ \t]*\r?\n/).entries()) {
+      if (index > 0) groups.push([]);
+      if (chunk !== "") groups.at(-1)?.push({ kind: "text", text: chunk });
     }
   }
+  return groups.filter((group) => group.length > 0);
+}
 
-  return groups
-    .filter((group) => group.items.length > 0)
-    .map((group) => ({ items: group.items, cites: group.cites }));
+function citesOf(parts: readonly AnswerPart[]): readonly CiteView[] {
+  const cites = new Map(parts.flatMap((part) => (part.kind === "cite" ? [[citeKey(part.cite), part.cite]] : [])));
+  return [...cites.values()];
 }
 
 function AnswerPiece({
@@ -127,11 +109,46 @@ function AnswerPiece({
       return <CiteChip cite={part.cite} onShowLine={onShowLine} />;
     case "bad_cite":
       return (
-        <del className="live-bad-cite">{`cited a line that was not sent or does not exist (${showBidi(part.raw)})`}</del>
+        <del className="live-bad-cite" title="The answer cited a line that was not sent or does not exist">
+          {showBidi(part.raw)}
+        </del>
       );
     case "removed":
       return <span className="live-removed">{formatRemovedReason(part.reason)}</span>;
   }
+}
+
+type WaitPhase = "asking" | "thinking" | "writing";
+
+const WAIT_TEXT: Readonly<Record<WaitPhase, string>> = {
+  asking: "Sending your question",
+  thinking: "Reading the code and thinking",
+  writing: "Still writing",
+};
+
+function waitPhase({ sent, parts }: AskTurn): WaitPhase {
+  if (parts.length > 0) return "writing";
+  return sent === null ? "asking" : "thinking";
+}
+
+function AskWait({ phase }: { readonly phase: WaitPhase }) {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <p className="live-wait">
+      <span className="live-wait-dots" aria-hidden="true">
+        <span />
+        <span />
+        <span />
+      </span>
+      {WAIT_TEXT[phase]}
+      {seconds >= 3 && ` · ${formatCount(seconds)} s`}
+    </p>
+  );
 }
 
 interface TurnViewProps {
@@ -148,47 +165,48 @@ function TurnView({ turn, streaming, skipping, canSkipPending, pendingWords, onS
   const { sent, requestedScope, parts, badCites, model, error, status, isHint } = turn;
   const refused = error?.code === "model_refused";
   const hasModelContent = sent !== null || parts.length > 0;
-  const showAnswer = !refused && (hasModelContent || status === "stopped");
+  const showAnswer = !refused && (hasModelContent || status === "stopped" || status === "streaming");
   const listedOnlyLine = sent ? formatListedOnlyLine(sent.listedOnly) : null;
   const paragraphs = groupParagraphs(parts);
+  const cites = citesOf(parts);
+  const narrowed = sent !== null && sent.scope !== requestedScope;
 
   return (
     <article className="live-turn">
       <p className="live-question">{showBidi(turn.question)}</p>
       {showAnswer && (
         <div className="live-answer">
-          {hasModelContent && (
-            <div className="live-answer-head">
-              {model && <span className="live-model-label">{showBidi(model)}</span>}
-              {sent && <span className="live-sent">{formatSentLine(sent, requestedScope)}</span>}
-            </div>
-          )}
-          {listedOnlyLine && <p className="live-listed-only">{listedOnlyLine}</p>}
           {paragraphs.length > 0 && (
             <div className="live-answer-body">
               {paragraphs.map((paragraph, pIndex) => (
-                <div key={pIndex} className="live-paragraph">
-                  <p className="live-paragraph-text">
-                    {paragraph.items.map((piece, index) => (
-                      <AnswerPiece key={index} part={piece} onShowLine={onShowLine} />
-                    ))}
-                  </p>
-                  {paragraph.cites.length > 0 && (
-                    <div className="live-cite-lines">
-                      {paragraph.cites.map((cite) => (
-                        <div key={citeKey(cite)} className="live-cite-line">
-                          <span className="live-cite-place">
-                            {showBidi(`#${cite.pr} ${cite.path}, ${cite.side} line ${cite.line}`)}
-                          </span>
-                          <code className="live-cite-code">{showBidi(cite.text)}</code>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <p key={pIndex} className="live-paragraph-text">
+                  {paragraph.map((piece, index) => (
+                    <AnswerPiece key={index} part={piece} onShowLine={onShowLine} />
+                  ))}
+                </p>
               ))}
             </div>
           )}
+          {status === "streaming" && <AskWait phase={waitPhase(turn)} />}
+          {sent && (
+            <details className="live-meta">
+              <summary>{cites.length > 0 ? `Cited lines (${cites.length}) and what was sent` : "What was sent"}</summary>
+              {cites.length > 0 && (
+                <div className="live-cite-lines">
+                  {cites.map((cite) => (
+                    <div key={citeKey(cite)} className="live-cite-line">
+                      <span className="live-cite-place">{formatCitePlace(cite)}</span>
+                      <code className="live-cite-code">{showBidi(cite.text)}</code>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {model !== null && <p>{`Answered by ${showBidi(model)}`}</p>}
+              {!narrowed && <p>{formatSentLine(sent, requestedScope)}</p>}
+              {listedOnlyLine && <p>{listedOnlyLine}</p>}
+            </details>
+          )}
+          {sent && narrowed && <p className="live-sent">{formatSentLine(sent, requestedScope)}</p>}
           {badCites > 0 && (
             <p className="live-bad-cite-note">
               {`${formatCount(badCites)} ${badCites === 1 ? "citation" : "citations"} could not be checked`}

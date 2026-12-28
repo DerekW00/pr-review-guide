@@ -15,7 +15,9 @@ export function ConceptBlock({ concept, explained, onShowLine }: ConceptBlockPro
   const answer = useId();
   return (
     <section className="concept" aria-labelledby={heading} data-model-text="concept">
-      <h4 id={heading}>{showBidi(name)}</h4>
+      <div className="concept-head">
+        <h4 id={heading}>{showBidi(name)}</h4>
+      </div>
       <p className="concept-question">{showBidi(question)}</p>
       <div className="concept-ask">
         <span className="meta">

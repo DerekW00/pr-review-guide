@@ -155,8 +155,8 @@ function alive(pid: number): boolean {
 function callsIn(path: string): CliCall[] {
   if (!existsSync(path)) return [];
   return readFileSync(path, "utf8")
-    .trimEnd()
     .split("\n")
+    .slice(0, -1)
     .map((line) => CliCall.parse(JSON.parse(line)));
 }
 

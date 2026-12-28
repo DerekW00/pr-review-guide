@@ -574,11 +574,12 @@ describe("App", () => {
     window.location.hash = "#unit=octo%2Fwidgets%237";
     await screen.findByRole("heading", { name: "octo/widgets#7" });
     const wrap = screen.getByRole("switch", { name: "Wrap lines" });
-    expect(wrap.getAttribute("aria-checked")).toBe("false");
-    await user.click(wrap);
     expect(wrap.getAttribute("aria-checked")).toBe("true");
-    expect(document.querySelector(".app-shell")?.classList.contains("is-wrap-lines")).toBe(true);
-    expect(screen.getByLabelText("Diff of src/session.ts").className).toContain("diff-wrap");
+    expect((await screen.findByLabelText("Diff of src/session.ts")).className).toContain("diff-wrap");
+    await user.click(wrap);
+    expect(wrap.getAttribute("aria-checked")).toBe("false");
+    expect(document.querySelector(".app-shell")?.classList.contains("is-wrap-lines")).toBe(false);
+    expect(screen.getByLabelText("Diff of src/session.ts").className).not.toContain("diff-wrap");
 
     await user.click(screen.getByRole("button", { name: "Change the depth" }));
     const reasonInput = screen.getByRole("textbox", { name: "Reason" });
@@ -598,7 +599,7 @@ describe("App", () => {
     expect(document.querySelectorAll('[role="status"][aria-live="polite"]')).toHaveLength(1);
 
     await user.click(screen.getByRole("switch", { name: "Wrap lines" }));
-    expect(screen.getByLabelText("Diff of src/session.ts").className).toContain("diff-wrap");
+    expect(screen.getByLabelText("Diff of src/session.ts").className).not.toContain("diff-wrap");
   });
 
   it("keeps drafts in memory across screens, never in browser storage, and warns on beforeunload while non-empty", async () => {

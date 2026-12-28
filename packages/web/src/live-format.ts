@@ -1,4 +1,4 @@
-import { showBidi, type AskScope, type LineRange, type ModelView } from "@prg/core";
+import { showBidi, type AskScope, type CiteView, type LineRange, type ModelView } from "@prg/core";
 
 const NUMBER_FORMAT = new Intl.NumberFormat("en-US");
 
@@ -58,6 +58,7 @@ export function formatPreAsk(
     line: `Sends ${code} code and your question to ${formatDestination(model.host)}.`,
     more: [
       `${others}, the files that were not checked, rule hits${openQuestion}.`,
+      ...(scope === "unit" ? ["The start of each PR description."] : []),
       "The record keeps only that you asked.",
     ],
   };
@@ -100,6 +101,15 @@ export function formatRemovedReason(reason: string): string {
 export function citeFileName(path: string): string {
   const slash = path.lastIndexOf("/");
   return slash >= 0 ? path.slice(slash + 1) : path;
+}
+
+export function formatCiteLines({ line, lastLine }: CiteView): string {
+  return lastLine === undefined ? `${line}` : `${line}–${lastLine}`;
+}
+
+export function formatCitePlace(cite: CiteView): string {
+  const word = cite.lastLine === undefined ? "line" : "lines";
+  return showBidi(`#${cite.pr} ${cite.path}, ${cite.side} ${word} ${formatCiteLines(cite)}`);
 }
 
 export function splitBackticks(text: string): readonly TextSegment[] {

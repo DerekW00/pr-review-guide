@@ -1,4 +1,5 @@
 import { DEPTHS, END_STATE_LABELS, showBidi, type CardAction, type Depth, type HunkView, type UnitView } from "@prg/core";
+import { formatLines } from "./live-format.js";
 import { AskBox } from "./ask-box.js";
 import { skipWith } from "./card-panel.js";
 import { CardLinks } from "./card-links.js";
@@ -162,13 +163,14 @@ export function UnitStream({
         </div>
       );
     }
-    if (!isNarrow || hunkId(hunk.part) !== state.activeHunk) return null;
+    if (!isNarrow) return null;
     return (
       <div className="ask-inline-toggle">
         <button
-          ref={state.askButtonRef}
+          ref={hunkId(hunk.part) === state.activeHunk ? state.askButtonRef : undefined}
           type="button"
           className="btn btn-sm ask-open-btn"
+          aria-label={showBidi(`Ask about this hunk, ${hunk.part.path} ${formatLines(askLines)}`)}
           aria-expanded={false}
           onClick={() => state.asks.openAndFocus(hunk.part)}
         >
@@ -241,12 +243,12 @@ export function UnitStream({
     markErrors: state.markErrors,
     onDismissMarkError: state.dismissMarkError,
     currentHunk: state.activeHunk,
-    unfolded: state.unfolded,
+    folds: state.folds,
     wrapLines,
     cited: state.cited,
     locked,
     onSelect: state.selectHunk,
-    onToggleFold: state.toggleFold,
+    onFold: state.foldHunks,
     onMarkFile: state.onMarkFile,
     beforeHunk: renderBack,
     afterHunk: (hunk) => (
@@ -453,6 +455,8 @@ export function UnitStream({
               layers={view.layers}
               endState={view.endState}
               question={guide?.question ?? null}
+              answer={guide?.answer}
+              onShowLine={state.showLine}
               onClose={state.onClose}
               onFirstUnexplained={state.jumpFirstUnexplained}
             />

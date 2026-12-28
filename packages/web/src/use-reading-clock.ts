@@ -19,6 +19,7 @@ export interface ReadingClockOptions {
   readonly parts: readonly GuidePart[];
   readonly sections: OpenSections;
   readonly linesOf: (part: GuidePart) => number;
+  readonly hidesCode: (part: GuidePart) => boolean;
   readonly now: () => number;
   readonly isCovered: () => boolean;
   readonly onAnswer: (reading: ReadingView | null) => void;
@@ -90,7 +91,8 @@ export function useReadingClock({ id, api, isOn, ...options }: ReadingClockOptio
       const free = readFreeSpan();
       return open.filter(({ key, id, part }) => {
         const bottom = (readSpan(sectionNextId(part.stop.id)) ?? readSpan(id))?.bottom;
-        return !linesOfEnded.has(key) && bottom !== undefined && bottom > free.top && bottom <= free.bottom;
+        if (linesOfEnded.has(key) || latest.current.hidesCode(part)) return false;
+        return bottom !== undefined && bottom > free.top && bottom <= free.bottom;
       });
     }
 

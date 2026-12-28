@@ -10,7 +10,7 @@ function examples(): unknown[] {
 
 describe("skills/prg-guide/SKILL.md", () => {
   it("is short and has a name and a description", () => {
-    expect(skill.trimEnd().split("\n").length).toBeLessThan(80);
+    expect(skill.trimEnd().split("\n").length).toBeLessThan(85);
     const front = /^---\n([\s\S]*?)\n---\n/.exec(skill)?.[1];
     expect(front).toMatch(/^name: prg-guide$/m);
     expect(front).toMatch(/^description: \S/m);

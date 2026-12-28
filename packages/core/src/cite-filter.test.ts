@@ -127,13 +127,30 @@ describe("citeFilter", () => {
     ["a hunk that was only listed", "h3:1"],
     ["a line past the end", "h1:40"],
     ["line 0", "h1:0"],
-    ["a range", "h1:1-2"],
+    ["a range that ends before it starts", "h1:2-1"],
+    ["a range that ends after the hunk", "h1:1-99"],
+    ["a range that ends in another hunk", "h1:1-h2:2"],
+    ["a range that ends in no hunk", "h1:1–h99:2"],
+    ["a range that starts at no line", "h1:0-2"],
   ])("marks a citation of %s and keeps the sentence", (_, raw) => {
     expect(run(`It retries [${raw}].`)).toEqual([
       { type: "text", text: "It retries " },
       { type: "bad_cite", raw },
       { type: "text", text: "." },
     ]);
+  });
+
+  it.each(["[h1:1-2]", "[h1:1–h1:2]", "h1:1-2"])("takes the lines of the range %s", (raw) => {
+    const cites = run(`It retries ${raw}.`).filter((frame) => frame.type === "cite" || frame.type === "bad_cite");
+    expect(cites).toEqual([cite]);
+  });
+
+  it("gives the first and the last line of a range, on the side where it ends", () => {
+    const [first, ...others] = h1!.lines;
+    const lines = [first!, ...others, ...[2, 3].map((fileLine) => ({ ...first!, side: "new" as const, fileLine, text: `+${fileLine}` }))];
+    const filter = citeFilter([{ ...h1!, lines }]);
+    const frames = [...filter.push(`It retries [h1:1-${lines.length}].`), ...filter.end()];
+    expect(frames[1]).toEqual({ type: "cite", cite: { ...cite.cite, lastLine: 3 } });
   });
 
   it("checks each citation of a list", () => {

@@ -88,8 +88,11 @@ interface Asked {
   readonly left: AbortController;
 }
 
+const GUIDES_AT_ONCE = 3;
+
 interface WriterJob extends GuideJob {
   readonly writer: Writer;
+  readonly followed: Set<string>;
 }
 
 interface Unfinished {
@@ -125,8 +128,7 @@ export function createLiveGuide({
 }: DeskParts): Pick<ModelDesk, "guide" | "stopGuide" | "close"> {
   const asking = new Set<Asked>();
   const unfinished = new Map<string, Unfinished>();
-  const followed = new Set<string>();
-  let job: WriterJob | null = null;
+  const jobs = new Map<string, WriterJob>();
   let settled = 0;
 
   async function* write(
@@ -243,17 +245,20 @@ export function createLiveGuide({
     }
   }
 
+  function isFull(id: string): boolean {
+    return jobs.has(id) || jobs.size >= GUIDES_AT_ONCE;
+  }
+
   function start(unit: ModelUnit, settings: Settings, writer: Writer): WriterJob {
     const { unit: id, commits } = unit.source;
     const running = startGuideJob(id, (signal) =>
       remember(id, JSON.stringify(commits), write(unit, settings, writer, signal), signal),
     );
-    const started = { ...running, writer };
-    job = started;
-    followed.clear();
+    const started = { ...running, writer, followed: new Set<string>() };
+    jobs.set(id, started);
     void started.settled.then(() => {
       settled += 1;
-      job = null;
+      jobs.delete(id);
     });
     return started;
   }
@@ -278,9 +283,9 @@ export function createLiveGuide({
       if (signal.aborted) return;
       if (before !== settled) continue;
       const id = unit.source.unit;
-      if (job?.unit === id && job.running()) {
-        followed.add(refKey(ref));
-        const joined = job;
+      const joined = jobs.get(id);
+      if (joined?.running()) {
+        joined.followed.add(refKey(ref));
         if (!isDeepStrictEqual(joined.writer.choice, writer.choice)) yield joinedFrame(joined.writer);
         yield* joined.follow(signal);
         return;
@@ -295,25 +300,24 @@ export function createLiveGuide({
         yield kept.frame.type === "error" ? { ...kept.frame, today: await today() } : kept.frame;
         return;
       }
-      if (automatic && !job) {
+      if (automatic && !isFull(id)) {
         const startedBefore = await wasStarted(configDir, id, commits);
-        if (job || before !== settled) continue;
+        if (isFull(id) || before !== settled) continue;
         if (startedBefore) {
           yield { type: "error", usage: null, code: "api_error", error: STARTED_BEFORE, today: await today() };
           return;
         }
       }
       if (modelSourceChars(unit.source, "all") > maxContextChars) throw new ModelFailure("too_large");
-      const earlier = job;
-      if (!earlier) {
+      if (!isFull(id)) {
         const started = start(unit, settings, writer);
-        followed.add(refKey(ref));
+        started.followed.add(refKey(ref));
         yield* started.follow(signal);
         return;
       }
       if (!waited) yield { type: "progress", phase: "waiting", chars: 0 };
       waited = true;
-      await Promise.race([earlier.settled, aborted(signal)]);
+      await Promise.race([...[...jobs.values()].map((each) => each.settled), aborted(signal)]);
     }
   }
 
@@ -334,12 +338,12 @@ export function createLiveGuide({
     },
     stopGuide(ref) {
       const wanted = refKey(ref);
-      if (followed.has(wanted)) job?.stop();
+      for (const job of jobs.values()) if (job.followed.has(wanted)) job.stop();
       for (const asked of asking) if (asked.ref === wanted) asked.left.abort();
     },
     close() {
       for (const { left } of asking) left.abort();
-      job?.stop();
+      for (const job of jobs.values()) job.stop();
     },
   };
 }

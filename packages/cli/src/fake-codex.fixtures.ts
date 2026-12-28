@@ -238,8 +238,8 @@ export function fakeCodex(root: string): FakeCodex {
     calls: () =>
       existsSync(log)
         ? readFileSync(log, "utf8")
-            .trimEnd()
             .split("\n")
+            .slice(0, -1)
             .map((line) => CodexCall.parse(JSON.parse(line)))
         : [],
     sent: () => codex.calls().filter((call) => call.args[0] === "exec" && !isCheck(call)),

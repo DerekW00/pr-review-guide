@@ -57,14 +57,13 @@ describe("the line about follow-ups", () => {
     expect(screen.getByText(REPLAY)).toBeDefined();
     await page.user.click(screen.getByRole("radio", { name: "This file" }));
     expect(screen.queryByText(REPLAY)).toBeNull();
-    await page.user.click(screen.getByRole("radio", { name: "This hunk" }));
+    await page.user.click(screen.getByRole("radio", { name: "The whole unit" }));
     expect(screen.getByText(REPLAY)).toBeDefined();
   });
 
-  it("is not there after a stopped or a narrowed first question", async () => {
+  it("is not there after a stopped first question", async () => {
     const page = await askOnce("This file");
-    await page.asks[0]!.send(sentFrame("hunk"), doneFrame());
-    await page.asks[0]!.end();
+    await page.user.click(screen.getAllByRole("button", { name: "Stop" })[0]!);
     expect(screen.queryByText(REPLAY)).toBeNull();
   });
 });

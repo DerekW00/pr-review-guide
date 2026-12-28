@@ -6,6 +6,10 @@ function openQuestion({ cards }: AskMoment): string | null {
   return cards?.open?.asks && cards.open.state === "open" ? cards.open.question : null;
 }
 
+export function placeNote(hunk: string): string {
+  return `The owner asks this while reading hunk ${hunk}.`;
+}
+
 export function askNotes(moment: AskMoment): string[] {
   const question = openQuestion(moment);
   return question === null
