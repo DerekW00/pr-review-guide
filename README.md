@@ -133,6 +133,8 @@ After a mark, the page goes to the next hunk with no mark. With a guide, it stay
 
 You can take a mark back with `u` or "Undo". The record is append-only: it keeps the mark and adds that you took it back.
 
+Code has syntax colors, in light and dark mode. A file type that `prg` does not know, a very large hunk or one with a very long line stays plain. A hunk shows only a part of a file, so a color can be wrong when the hunk starts inside a long text.
+
 | Key | What it does |
 | --- | --- |
 | `j` / `k` | Next or previous hunk |

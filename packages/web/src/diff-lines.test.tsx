@@ -4,6 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { diffLines } from "./diff-lines.js";
 import { DiffText } from "./diff-text.js";
+import { codeLines } from "./layout.fixtures.js";
 
 describe("diffLines", () => {
   it("numbers header, context, removed and added lines from old and new ranges", () => {
@@ -80,16 +81,16 @@ describe("DiffText", () => {
       ["5", ""],
       ["", "9"],
     ]);
-    expect(screen.getByText("-old")).toBeDefined();
-    expect(screen.getByText("+new")).toBeDefined();
+    expect(codeLines("-old")).toHaveLength(1);
+    expect(codeLines("+new")).toHaveLength(1);
   });
 
   it("works when only text without numbers is known", () => {
     render(<DiffText path="src/case.ts" text={"-old\n+new"} />);
     const diff = screen.getByLabelText("Diff of src/case.ts");
     expect(diff.querySelectorAll(".diff-gutter")).toHaveLength(0);
-    expect(screen.getByText("-old")).toBeDefined();
-    expect(screen.getByText("+new")).toBeDefined();
+    expect(codeLines("-old")).toHaveLength(1);
+    expect(codeLines("+new")).toHaveLength(1);
   });
 
   it("never scrolls vertically and makes the gutter unselectable in tokens.css", () => {

@@ -16,3 +16,7 @@ export function unhurriedClock(): () => number {
   let at = 0;
   return () => (at += 1000);
 }
+
+export function codeLines(text: string): Element[] {
+  return [...document.querySelectorAll(".diff-code")].filter((line) => line.textContent === text);
+}

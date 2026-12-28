@@ -48,6 +48,13 @@
   --diff-del-gutter: #f4d5d3;
   --diff-del-ink: #8b221f;
 
+  --code-keyword: #7c2d92;
+  --code-string: #8a4708;
+  --code-value: #0b5c86;
+  --code-name: #1f4fa8;
+  --code-type: #0f5f63;
+  --code-comment: #5f5b53;
+
   --mark-read-ink: #1a5934;
   --mark-read-bg: #eaf4ed;
   --mark-read-border: #b7d9c2;
@@ -88,6 +95,13 @@
     --diff-del-bg: #2d191a;
     --diff-del-gutter: #412224;
     --diff-del-ink: #f29b96;
+
+    --code-keyword: #d3a6f3;
+    --code-string: #e8b47c;
+    --code-value: #7fcfe3;
+    --code-name: #94bff8;
+    --code-type: #7ed3c4;
+    --code-comment: #a6a39a;
 
     --mark-read-ink: #8ad49e;
     --mark-read-bg: #16291d;
@@ -515,6 +529,30 @@ kbd {
   padding-right: var(--s-3);
   white-space: pre;
   color: var(--ink);
+}
+
+.code-keyword {
+  color: var(--code-keyword);
+}
+
+.code-string {
+  color: var(--code-string);
+}
+
+.code-value {
+  color: var(--code-value);
+}
+
+.code-name {
+  color: var(--code-name);
+}
+
+.code-type {
+  color: var(--code-type);
+}
+
+.code-comment {
+  color: var(--code-comment);
 }
 
 .diff .added {

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { Api } from "./api.js";
 import { App } from "./app.js";
 import { cardText, compareCard, glanceCard } from "./cards.fixtures.js";
+import { codeLines } from "./layout.fixtures.js";
 import { isStudy, STUDY_HASH, takeToken } from "./location.js";
 import { createStudyApi, type StudyApi } from "./study-api.js";
 import { StudyPage } from "./study-page.js";
@@ -544,7 +545,7 @@ describe("an own item", () => {
     return { ...script, user };
   }
 
-  const newLines = () => screen.queryAllByText("+new line of this change");
+  const newLines = () => codeLines("+new line of this change");
 
   it("shows the new code once beside a comparison, with the commit of the view", async () => {
     await show(ownItem());
@@ -702,7 +703,7 @@ describe("a case", () => {
     expect(link.getAttribute("rel")).toBe("noreferrer");
     expect(pageText()).toContain("Repository octo/notes, license MIT");
     expect(pageText()).toContain("commit fedcba9");
-    expect(screen.getByText("+return notes.find(id);")).toBeDefined();
+    expect(codeLines("+return notes.find(id);")).toHaveLength(1);
     expect(field(CASE_QUESTION)).toBeDefined();
     expect(screen.queryByText(CHANGED)).toBeNull();
     expect(button("Skip this item")).toBeDefined();
