@@ -25,4 +25,24 @@ describe("takeToken", () => {
   it("gives nothing when there was never a token", () => {
     expect(takeToken(window)).toBeNull();
   });
+
+  it("falls back to memory without touching localStorage when sessionStorage throws", () => {
+    const blocked = new Proxy(window.sessionStorage, {
+      get() {
+        return () => {
+          throw new DOMException("blocked", "SecurityError");
+        };
+      },
+    });
+    const fakeWin = {
+      location: window.location,
+      history: window.history,
+      sessionStorage: blocked,
+    } as unknown as Window;
+    window.history.replaceState(null, "", "/#token=secret&unit=octo%2Fwidgets%237");
+    expect(takeToken(fakeWin)).toBe("secret");
+    expect(window.location.hash).toBe("#unit=octo%2Fwidgets%237");
+    expect(takeToken(fakeWin)).toBe("secret");
+    expect(window.localStorage.length).toBe(0);
+  });
 });

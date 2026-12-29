@@ -19,10 +19,22 @@ export function unitHash(id: string): string {
   return `#unit=${encodeURIComponent(id)}`;
 }
 
+let fallbackToken: string | null = null;
+
 export function takeToken(win: Window): string | null {
   const { token, unit } = readHash(win.location.hash);
-  if (token === null) return win.sessionStorage.getItem(TOKEN_KEY);
-  win.sessionStorage.setItem(TOKEN_KEY, token);
+  if (token === null) {
+    try {
+      return win.sessionStorage.getItem(TOKEN_KEY);
+    } catch {
+      return fallbackToken;
+    }
+  }
+  try {
+    win.sessionStorage.setItem(TOKEN_KEY, token);
+  } catch {
+    fallbackToken = token;
+  }
   const { pathname, search, hash } = win.location;
   const screen = isStudy(hash) ? STUDY_HASH : "";
   win.history.replaceState(null, "", `${pathname}${search}${unit === null ? screen : unitHash(unit)}`);

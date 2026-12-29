@@ -640,4 +640,24 @@ describe("a unit with no model route", () => {
     await openApp(guidedView);
     expect(screen.queryByRole("region", { name: "No guide" })).toBeNull();
   });
+
+  it("ignores a stale guide_shown response that resolves after a mark", async () => {
+    const app = await openApp(guidedView, {
+      slow: ["guide_shown"],
+      take: (view, action) =>
+        action.action === "guide_shown"
+          ? guidedView
+          : action.action === "mark"
+            ? withStatus(view, [action.part], action.mark === "skip" ? "skipped" : action.mark)
+            : view,
+    });
+    await app.user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
+    await app.user.click(hunkEl(use));
+    await app.user.keyboard("1");
+    await idle();
+    expect(app.marks()).toEqual([{ action: "mark", part: use.part, mark: "explained" }]);
+    await app.next();
+    await idle();
+    expect(within(hunkEl(use)).getByText("I can explain this")).toBeDefined();
+  });
 });

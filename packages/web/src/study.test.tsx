@@ -382,6 +382,33 @@ describe("a session", () => {
     expect(screen.getByText(/unsaved text/)).toBeDefined();
   });
 
+  it("clears session drafts after ending so starting a new session has no stale draft warning", async () => {
+    const over = running([itemLine(ownLine), itemLine(caseLine)], true, [caseLine]);
+    const { study } = scripted(two, [
+      reply(two, ownItem()),
+      reply(over),
+      reply(two),
+      reply(two, ownItem()),
+    ]);
+    const user = open(study);
+    await user.type(await screen.findByRole("textbox", { name: QUESTION }), "stale note");
+    await user.click(button("End the session"));
+    await user.click(button("End the session now"));
+    expect(await heading("What was done")).toBeDefined();
+    await user.click(button("Start another session"));
+    expect((await screen.findByRole<HTMLTextAreaElement>("textbox", { name: QUESTION })).value).toBe("");
+  });
+
+  it("warns about unsaved draft when points are ticked even without typed text", async () => {
+    const answered = ownItem({ state: "answered", points: cardText.points }, "answered");
+    const { study } = scripted(two, [reply(two, answered)]);
+    const user = open(study);
+    const box = (await screen.findAllByRole("checkbox"))[0]!;
+    await user.click(box);
+    await user.click(button("End the session"));
+    expect(screen.getByText(/unsaved text/)).toBeDefined();
+  });
+
   it("shows what was done when the session of today is over", async () => {
     const { study, sent } = scripted(running([itemLine(ownLine, "done", DONE)], true));
     open(study);

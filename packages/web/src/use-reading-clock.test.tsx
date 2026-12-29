@@ -418,4 +418,24 @@ describe("useReadingClock", () => {
     hide(4);
     expect(page.sent[0]?.sections[0]?.first).toEqual(session.part);
   });
+
+  it("retries immediately on the next input when a newlyRead send fails after sub-second endSeen", async () => {
+    let fails = true;
+    const page = start({}, async () => {
+      if (fails) throw new Error("offline");
+      return reading;
+    });
+    lay([-1000, 500], [500, 3000]);
+    input(0.4);
+    expect(page.sent).toEqual([]);
+    for (const at of [10, 20, 29]) input(at, "pointermove");
+    expect(page.sent).toHaveLength(1);
+    expect(page.sent[0]?.sections).toEqual([{ first: use.part, seconds: 29, endSeen: true }]);
+    await settled();
+    fails = false;
+    input(30, "pointermove");
+    await settled();
+    expect(page.sent).toHaveLength(2);
+    expect(page.sent[1]?.sections).toEqual([{ first: use.part, seconds: 30, endSeen: true }]);
+  });
 });

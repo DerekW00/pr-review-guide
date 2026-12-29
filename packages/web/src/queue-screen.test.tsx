@@ -567,7 +567,14 @@ describe("App", () => {
     expect(screen.queryByRole("switch", { name: "Wrap lines" })).toBeNull();
 
     await user.keyboard("?");
-    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeDefined();
+    const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(dialog).toBeDefined();
+    const close = within(dialog).getByRole("button", { name: /Close/ });
+    expect(document.activeElement).toBe(close);
+    await user.tab();
+    expect(document.activeElement).toBe(close);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(close);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
 
