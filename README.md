@@ -94,7 +94,7 @@ The two `guide` examples need `modelRoute` in `../prg-try/settings.json`. See "S
 
 ## Keeping the page on
 
-`open` makes a new secret address at each start. `serve` keeps one, so a bookmark still works after a restart. Set `port` in the settings file first, then let your system start `prg serve` (a systemd user service, or a launchd agent on a Mac). `prg url` prints the full address.
+`open` makes a new secret address at each start. `serve` keeps one, so a bookmark still works after a restart. Set `port` in the settings file first, then let your system start `prg serve` (a systemd user service, or a launchd agent on a Mac). Bookmark the full address printed by `prg url` (with `#token=...`), not the bare origin printed by `prg serve`.
 
 The secret is in `page-token` in the config folder, and only you can read that file. A person who has the address and can reach the port can use the page as you, so do not share it. To change it, stop `serve`, delete the file and start `serve` again. The page listens on this machine only.
 
@@ -297,7 +297,7 @@ To allow live guides and questions for one repository, starting with your plan s
 ```
 
 - `preset` is `ship` (no teaching), `learn` (default) or `study` (more prompts).
-- Six cards are active from the start. `activeCards` adds others.
+- Six cards are active from the start (`authz-which-rows`, `errors-swallowed-failure`, `idempotency-repeat-is-safe`, `migration-old-code-still-runs`, `retry-which-errors`, `timeout-on-outbound-call`). `activeCards` adds others (`compat-old-readers-and-writers`, `evals-evidence-for-prompt-change`, `race-check-then-write`, `rollout-how-to-stop`, `schema-lock-blocks-writes`, `test-what-would-fail`).
 - `linearReview` lists repositories as `"owner/repo"` names, and the page shows a link to the Linear review of their pull requests (the case of the name does not matter; the default is none).
 - `port` sets a fixed port for the local page. Use it when you reach the page through an SSH tunnel. Without it, the system picks a free port.
 - `contextCommand` names, for a repository, a program that adds sections to the page. See "Context command". The case of the name does not matter. If two entries name the same repository, none runs, also when they are equal. The tool refuses a settings file that has exactly the same key twice in `contextCommand`. If GitHub has renamed or moved the repository, or does not name it, the program does not run and the page says why. Update `prg` on every machine before you add this key: an older `prg` refuses a settings file that has it.
@@ -437,7 +437,7 @@ The output of `guide export` does contain code and the descriptions. So can the 
 - The tool reads from GitHub through `gh`, with GET requests only.
 - The local page listens on `127.0.0.1` and needs a token.
 - The tool calls a model only for a repository that you set to `cli` or `api`. It does so when you ask a question and when you ask for a guide. After you have pressed the guide button or saved a writer for that repository, it also does so when you open a unit that has no valid guide.
-- Then the changed code, the file paths, the rule hits and your questions go to the provider of the writer that the page names. A guide request also sends the first 4,000 characters of each pull request description, without its HTML comments. A question does not:
+- Then the changed code, the file paths, the rule hits and your questions go to the provider of the writer that the page names. A guide request and a unit-wide question also send the first 4,000 characters of each pull request description, without its HTML comments. A file or hunk question does not:
 
 | Provider | With a plan sign-in | With an API key |
 | --- | --- | --- |
@@ -461,8 +461,6 @@ The output of `guide export` does contain code and the descriptions. So can the 
 The project is early. The 12 cards are drafts until the project owner approves them. The page marks a draft card. Expect changes to commands and file formats.
 
 ## Licenses
-
-These are the proposed licenses.
 
 - Code: MIT, see [LICENSE](LICENSE).
 - Card texts: CC BY 4.0, see [cards/LICENSE](cards/LICENSE).

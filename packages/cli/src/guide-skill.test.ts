@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { Guide, GUIDE_LIMITS, wordingProblems } from "@prg/core";
+import { checkGuide, Guide, GUIDE_LIMITS, guideSource, parseFile, wordingProblems, type PrInfo } from "@prg/core";
 import { describe, expect, it } from "vitest";
 
 const skill = readFileSync(new URL("../../../skills/prg-guide/SKILL.md", import.meta.url), "utf8");
@@ -49,5 +49,44 @@ describe("skills/prg-guide/SKILL.md", () => {
     ];
     expect(texts).not.toContain("");
     expect(texts.flatMap(wordingProblems)).toEqual([]);
+  });
+
+  it("accepts raiseDepth: null and passes checkGuide on a matching source", () => {
+    const [example] = examples();
+    expect(Guide.parse({ ...(example as Record<string, unknown>), raiseDepth: null }).raiseDepth).toBeUndefined();
+    const pr: PrInfo = {
+      ref: { owner: "owner", repo: "repo", number: 12 },
+      title: "Session expiry",
+      author: "octocat",
+      body: "Stolen sessions stayed valid with no end.",
+      headOwner: "owner",
+      headBranch: "expiry",
+      baseBranch: "main",
+      headSha: "0123456789abcdef0123456789abcdef01234567",
+      state: "open",
+      createdAt: "2026-12-01T00:00:00Z",
+      mergedAt: null,
+      files: [
+        {
+          path: "src/session.ts",
+          previousPath: null,
+          status: "modified",
+          patch: "@@ -1,1 +1,3 @@\n+const SESSION_SECONDS = 3600;\n maxAge: 0,\n+  expiresIn: SESSION_SECONDS,",
+          additions: 2,
+          deletions: 0,
+        },
+        {
+          path: "src/signin.ts",
+          previousPath: null,
+          status: "modified",
+          patch: "@@ -1,1 +1,1 @@\n+  start(session);",
+          additions: 1,
+          deletions: 0,
+        },
+      ],
+    };
+    const source = guideSource("owner/repo#12", "Standard", [{ pr, hits: [], notChecked: ["a.png: no patch"] }]);
+    expect(parseFile(pr.files[0]!)).toHaveLength(1);
+    expect(checkGuide(Guide.parse(example), source).ok).toBe(true);
   });
 });
