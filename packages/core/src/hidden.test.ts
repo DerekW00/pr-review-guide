@@ -8,7 +8,7 @@ const ref = (number: number) => ({ owner: "Octo", repo: "Widgets", number });
 
 describe("isHidden", () => {
   it("follows the last choice of each pull request, in any letter case", () => {
-    const hidden = hiddenPrs([event(true, "octo/widgets#7", "octo/widgets#8"), event(false, "octo/widgets#8")]);
+    const hidden = hiddenPrs([event(true, "Octo/Widgets#7", "octo/widgets#8"), event(false, "OCTO/WIDGETS#8")]);
     expect(isHidden([ref(7)], hidden)).toBe(true);
     expect(isHidden([ref(8)], hidden)).toBe(false);
   });

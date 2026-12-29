@@ -32,8 +32,11 @@ describe("maskLine", () => {
     ["java", 'log("""retry""");', 'log(""" """);'],
     ["py", "x = a // retry  # retry", "x = a // retry"],
     ["py", '"""retry', '"""'],
-    ["sql", "SELECT 'it''s retry' -- retry", "SELECT ' '' '"],
+    ["sql", "SELECT 'it''s retry' -- retry", "SELECT ' '"],
+    ["sql", "SELECT '\\\\', retry FROM users WHERE role = 'admin'", "SELECT ' ', retry FROM users WHERE role = ' '"],
     ["sql", 'DROP TABLE "users" /* retry */', 'DROP TABLE "users"'],
+    ["mts", 'const a = "retry"; retry()', 'const a = " "; retry()'],
+    ["cts", "const a = 'retry'; retry()", "const a = ' '; retry()"],
   ])("masks %s: %s", (ext, line, expected) => {
     expect(words(line, ext)).toBe(expected);
   });

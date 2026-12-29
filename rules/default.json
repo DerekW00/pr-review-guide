@@ -16,7 +16,7 @@
       "skipTests": true,
       "paths": [
         "**/{auth,authn,authz,oauth,jwt,jwks,session,sessions,permissions,rbac}/**",
-        "**/{auth,authn,authz,oauth,session,sessions,permissions,rbac}.*"
+        "**/{auth,authn,authz,oauth,jwt,jwks,session,sessions,permissions,rbac}.*"
       ]
     },
     {
@@ -55,7 +55,7 @@
       "reason": "Schema or migration file changed",
       "paths": [
         "**/*.sql",
-        "**/{migrations,migrate}/**",
+        "**/{migrations,migrate,alembic}/**",
         "**/schema.prisma"
       ]
     },
@@ -75,8 +75,8 @@
       "label": "Likely",
       "reason": "Code that deletes or reshapes stored data changed",
       "skipTests": true,
-      "addedLine": "\\.(deleteMany|dropTable|dropColumn|alterTable|renameColumn)\\(",
-      "removedLine": "\\.(deleteMany|dropTable|dropColumn|alterTable|renameColumn)\\("
+      "addedLine": "\\.(deleteMany|dropTable|dropColumn|alterTable|renameColumn)\\(|\\bop\\.(?:drop_column|drop_table|rename_table)\\(",
+      "removedLine": "\\.(deleteMany|dropTable|dropColumn|alterTable|renameColumn)\\(|\\bop\\.(?:drop_column|drop_table|rename_table)\\("
     },
     {
       "id": "ci-file",
@@ -106,7 +106,7 @@
       "label": "Likely",
       "reason": "Export removed or changed in an index file",
       "paths": [
-        "**/index.{ts,js}"
+        "**/index.{ts,mts,cts,js,mjs,cjs}"
       ],
       "removedLine": "^\\s*export\\b"
     },
@@ -116,7 +116,7 @@
       "label": "Confirmed",
       "reason": "Test skipped or narrowed",
       "paths": [
-        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}",
+        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs,mts,cts}",
         "**/__tests__/**"
       ],
       "addedLine": "\\b(it|test|describe)\\.(skip|only|todo)\\b|\\b(xit|xdescribe)\\("
@@ -127,7 +127,7 @@
       "label": "Possible",
       "reason": "Assertion removed or changed",
       "paths": [
-        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}",
+        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs,mts,cts}",
         "**/__tests__/**"
       ],
       "removedLine": "\\b(expect|assert)\\w*\\s*[(.]"

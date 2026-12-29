@@ -11,9 +11,11 @@
         "js",
         "jsx",
         "mjs",
-        "cjs"
+        "cjs",
+        "mts",
+        "cts"
       ],
-      "addedLine": "\\bcatch\\s*(?:\\([^)]*\\))?\\s*\\{\\s*\\}|\\.catch\\(\\s*(?:\\(\\s*\\w*\\s*\\)|\\w+)\\s*=>\\s*(?:\\{\\s*\\}|null|undefined)\\s*\\)",
+      "addedLine": "\\bcatch\\s*(?:\\([^)]*\\)\\s*)?\\{\\s*\\}|\\.catch\\(\\s*(?:\\(\\s*(?:\\w+\\s*)?\\)|\\w+)\\s*=>\\s*(?:\\{\\s*\\}|null|undefined)\\s*\\)",
       "skipTests": true
     },
     {
@@ -28,9 +30,11 @@
         "jsx",
         "mjs",
         "cjs",
+        "mts",
+        "cts",
         "py"
       ],
-      "addedLine": "^\\s*\\}?\\s*catch\\s*(?:\\([^)]*\\))?\\s*\\{\\s*$|^\\s*except\\b[^:]*:",
+      "addedLine": "^\\s*(?:\\}\\s*)?catch\\s*(?:\\([^)]*\\)\\s*)?\\{\\s*$|^\\s*except\\b[^:]*:",
       "skipTests": true
     },
     {
@@ -45,6 +49,8 @@
         "jsx",
         "mjs",
         "cjs",
+        "mts",
+        "cts",
         "py",
         "go",
         "java",
@@ -66,6 +72,8 @@
         "jsx",
         "mjs",
         "cjs",
+        "mts",
+        "cts",
         "py",
         "go",
         "java",
@@ -99,6 +107,8 @@
         "jsx",
         "mjs",
         "cjs",
+        "mts",
+        "cts",
         "py",
         "go",
         "java",
@@ -128,6 +138,8 @@
         "js",
         "mjs",
         "cjs",
+        "mts",
+        "cts",
         "py"
       ],
       "addedLine": "\\.(?:dropColumn|dropColumns|dropTable|renameColumn|renameTable)\\(|\\bop\\.(?:drop_column|drop_table|rename_table)\\(",
@@ -145,6 +157,8 @@
         "jsx",
         "mjs",
         "cjs",
+        "mts",
+        "cts",
         "py",
         "go",
         "java",
@@ -216,13 +230,15 @@
         "jsx",
         "mjs",
         "cjs",
+        "mts",
+        "cts",
         "py",
         "go",
         "java",
         "rs"
       ],
-      "addedLine": "\\b(?:isFeatureEnabled|is_feature_enabled|getFeatureFlag|useFeatureFlag\\w*|useFlags?|boolVariation|stringVariation)\\(|\\b(?:featureFlags?|feature_flags?)\\.\\w+",
-      "removedLine": "\\b(?:isFeatureEnabled|is_feature_enabled|getFeatureFlag|useFeatureFlag\\w*|useFlags?|boolVariation|stringVariation)\\(|\\b(?:featureFlags?|feature_flags?)\\.\\w+",
+      "addedLine": "\\b(?:isFeatureEnabled|is_feature_enabled|getFeatureFlag|useFeatureFlag\\w*|useFlags?|boolVariation|stringVariation|getBooleanValue|getStringValue|getNumberValue|getObjectValue)\\(|\\b(?:featureFlags?|feature_flags?)\\.\\w+",
+      "removedLine": "\\b(?:isFeatureEnabled|is_feature_enabled|getFeatureFlag|useFeatureFlag\\w*|useFlags?|boolVariation|stringVariation|getBooleanValue|getStringValue|getNumberValue|getObjectValue)\\(|\\b(?:featureFlags?|feature_flags?)\\.\\w+",
       "skipTests": true
     },
     {
@@ -246,6 +262,8 @@
         "tsx",
         "js",
         "mjs",
+        "mts",
+        "cts",
         "py"
       ],
       "addedLine": "\\b(?:systemPrompt|system_prompt|SYSTEM_PROMPT|inputSchema|input_schema|toolChoice|tool_choice)\\b",
@@ -258,7 +276,7 @@
       "label": "Likely",
       "reason": "An added assertion passes for many wrong results",
       "paths": [
-        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}",
+        "**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs,mts,cts}",
         "**/__tests__/**"
       ],
       "addedLine": "\\.(?:toBeDefined|toBeTruthy|toBeFalsy|toMatchSnapshot|toHaveBeenCalled)\\(\\s*\\)|\\.not\\.toThrow\\(\\s*\\)"

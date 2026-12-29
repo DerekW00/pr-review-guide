@@ -21,8 +21,9 @@ export function hiddenPrs(events: readonly HiddenEvent[]): ReadonlySet<string> {
   const keys = new Set<string>();
   for (const { prs, hidden } of events) {
     for (const pr of prs) {
-      if (hidden) keys.add(pr);
-      else keys.delete(pr);
+      const key = pr.toLowerCase();
+      if (hidden) keys.add(key);
+      else keys.delete(key);
     }
   }
   return keys;

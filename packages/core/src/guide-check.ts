@@ -126,9 +126,10 @@ function citeProblems(guide: Guide, hunks: ReadonlyMap<string, GuideHunk>): stri
 }
 
 function answerProblems({ stops }: Guide): string[] {
-  return stops.flatMap(({ answer, hunks }, index) =>
-    answer && !hunks.includes(answer.hunk) ? [`stops.${index}.answer: ${answer.hunk} is not in this stop`] : [],
-  );
+  return stops.flatMap(({ cite, answer, hunks }, index) => [
+    ...(!hunks.includes(cite.hunk) ? [`stops.${index}.cite: ${cite.hunk} is not in this stop`] : []),
+    ...(answer && !hunks.includes(answer.hunk) ? [`stops.${index}.answer: ${answer.hunk} is not in this stop`] : []),
+  ]);
 }
 
 function whyProblems({ why }: Guide, { descriptions }: GuideSource): string[] {
@@ -143,9 +144,13 @@ function depthProblems({ raiseDepth }: Guide, source: GuideSource): string[] {
 function limitProblems(guide: Guide, fields: readonly Field[], limits: GuideLimits): string[] {
   const { stops, context, concepts, fewestPoints, points } = limits;
   const taught = guide.concepts ?? [];
+  const firstSupporting = guide.stops.findIndex(({ kind }) => kind === "supporting");
+  const coreAfterSupporting =
+    firstSupporting >= 0 && guide.stops.slice(firstSupporting + 1).some(({ kind }) => kind === "core");
   return [
     ...(guide.stops.length > stops ? [`stops: more than ${stops}`] : []),
     ...(guide.stops.every(({ kind }) => kind === "supporting") ? ["stops: none of them is core"] : []),
+    ...(coreAfterSupporting ? ["stops: a core stop comes after a supporting stop"] : []),
     ...(taught.length > concepts ? [`concepts: more than ${concepts}`] : []),
     ...taught.flatMap((each, index) =>
       each.points.length < fewestPoints || each.points.length > points
@@ -180,12 +185,26 @@ function copyProblems(fields: readonly Field[], source: GuideSource): string[] {
     .map(({ name }) => `${name}: copies a line of the diff`);
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function uncitedProblems({ context, concepts = [] }: Guide, source: GuideSource): string[] {
   const ids = new Set(source.hunks.map((hunk) => hunk.id));
   const paths = [...source.hunks.map((hunk) => hunk.hunk.path), ...source.hits.map((hit) => hit.path)];
-  const names = paths.map((path) => path.slice(path.lastIndexOf("/") + 1));
+  const matchers = paths.flatMap((path) => {
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const found: RegExp[] = [];
+    if (path.includes("/")) {
+      found.push(new RegExp(`(?<![\\w/.-])${escapeRegExp(path)}(?![\\w.-])`));
+    }
+    if (name.includes(".") || (name.length >= 4 && !/^[a-z]+$/.test(name))) {
+      found.push(new RegExp(`(?<![\\w/.-])${escapeRegExp(name)}(?![\\w.-])`));
+    }
+    return found;
+  });
   const namesChange = (text: string) =>
-    (text.match(/\bh\d+\b/g) ?? []).some((id) => ids.has(id)) || names.some((name) => text.includes(name));
+    (text.match(/\bh\d+\b/g) ?? []).some((id) => ids.has(id)) || matchers.some((pattern) => pattern.test(text));
   return [
     ...concepts.flatMap(({ explains }, index) =>
       namesChange(explains) ? [`concepts.${index}.explains: names a file or a hunk of this change`] : [],

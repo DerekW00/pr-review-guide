@@ -85,9 +85,12 @@ describe("triage", () => {
     expect(run([file(path, 900)], []).depth).toBe("Skim");
   });
 
-  it.each(["pkg/a_test.go", "app/test_a.py", "app/a_test.py"])("does not count the test file %s as size", (path) => {
-    expect(run([file(path, 900)], []).depth).toBe("Skim");
-  });
+  it.each(["pkg/a_test.go", "app/test_a.py", "app/a_test.py", "src/served.e2e.ts", "src/a.test.mts"])(
+    "does not count the test file %s as size",
+    (path) => {
+      expect(run([file(path, 900)], []).depth).toBe("Skim");
+    },
+  );
 
   it.each(["src/block.ts", "src/distance/a.ts", "app/latest_a.py", "src/generated.ts"])(
     "counts the source file %s as size",

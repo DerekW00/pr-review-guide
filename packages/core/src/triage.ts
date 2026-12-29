@@ -24,7 +24,7 @@ const DEEP_FROM_LINES = 800;
 export const NO_PATCH_NOTE = "no patch text from GitHub (binary, too large, or a rename with no change)";
 
 const TEST_PATH =
-  /(^|\/)(tests?|__tests__|e2e|fixtures?|mocks?)\/|\.(test|spec)\.[a-z]+$|_test\.(go|py)$|(^|\/)test_[^/]*\.py$/i;
+  /(^|\/)(tests?|__tests__|e2e|fixtures?|mocks?)\/|\.(test|spec|e2e)\.[a-z0-9]+$|_test\.(go|py)$|(^|\/)test_[^/]*\.py$/i;
 const GENERATED_PATH =
   /(^|\/)(dist|vendor)\/|(^|\/)(pnpm-lock\.yaml|package-lock\.json|go\.sum)$|\.(lock|snap|min\.js)$|\.generated\.[^/]+$/i;
 
