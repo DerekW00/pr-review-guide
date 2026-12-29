@@ -239,7 +239,7 @@ For every writer:
 - The model gives no verdict. The page hides a sentence that holds a verdict word, and it marks a cited line that was not sent. A follow-up question sends the earlier answers in full, hidden sentences too.
 - What is kept: the record gets one event for each question, with the place, the scope and the turn. It holds no question and no answer. A thread is only in the memory of `prg`. It ends after 8 answers, after 30 minutes without a question, when the pull request changes, or when you stop `prg`. A guide that passes the check is stored in the config folder, like an imported one.
 - A guide has length limits for each text. A guide that fails the check gets one more try. On that second try, a guide that is only too long is accepted, up to a wider limit, for example 600 characters for the summary instead of 280. If the second answer cannot be used, the first guide is kept when it was only too long. Otherwise nothing is stored and the page says why. `guide import` uses the shorter limits only.
-- Daily limit: `model.dailyTokens` counts the tokens of calls with an API key. If the provider reports none, the tool counts an estimate. For a plan sign-in, the limit of the provider applies. `prg` cannot see paid extra usage or credits on a plan. `0` blocks every call, with a plan too. Up to three questions about different code and three guides of different units run at the same time. The tool does not cut a running call, so the calls that run at that moment can pass the limit.
+- Daily limit: there is none unless you set `model.dailyTokens`. It counts the tokens of calls with an API key. If the provider reports none, the tool counts an estimate. For a plan sign-in, the limit of the provider applies. `prg` cannot see paid extra usage or credits on a plan. `0` blocks every call, with a plan too. Up to three questions about different code and three guides of different units run at the same time. The tool does not cut a running call, so the calls that run at that moment can pass the limit.
 
 ## Settings
 
@@ -261,7 +261,7 @@ To allow live guides and questions for one repository, starting with your plan s
 {
   "recordDirs": { "better-auth/better-auth": "~/pr-records/better-auth" },
   "modelRoute": { "better-auth/better-auth": "cli" },
-  "model": { "id": "claude-opus-5-6", "askEffort": "low", "guideEffort": "medium", "dailyTokens": 200000 }
+  "model": { "id": "claude-opus-5-6", "askEffort": "low", "guideEffort": "medium" }
 }
 ```
 
@@ -280,7 +280,7 @@ To allow live guides and questions for one repository, starting with your plan s
 - `model` is only for the routes `cli` and `api`. All its fields are optional.
   - `id`: the model for Claude, when you choose no other on the page. The default is `claude-opus-5-6`. This model needs 30-day data retention. If your organization has zero data retention, use `claude-opus-5-5`. The models of Codex and Antigravity come from their command lines.
   - `askEffort` (default `medium`) and `guideEffort` (default `medium`): `low`, `medium`, `high`, `xhigh` or `max`. If the model does not have that effort, the tool uses a lower one.
-  - `dailyTokens`: the limit of calls with an API key for one local day, default 1,000,000. The tool checks it before each call. `0` blocks all calls, with a plan too.
+  - `dailyTokens`: the most tokens for calls with an API key in one local day. Without it, there is no limit. The tool checks it before each call. `0` blocks all calls, with a plan too.
   - `maxContextChars`: the most characters of code in one call, default 240,000.
   - `fallback`: with `default`, the API can use another model when this one declines. `off` stops that. Only for Claude with an API key.
 - The settings file holds no API key, and the tool refuses one there. For Claude with an API key, the key comes from the environment or from your Anthropic profile: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. The SDK also follows its other variables, for example `ANTHROPIC_BASE_URL`, which changes where the code goes. The tool shows the host when it is not `api.anthropic.com`, and it refuses `http` except on this machine.

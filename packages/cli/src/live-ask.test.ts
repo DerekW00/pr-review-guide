@@ -93,7 +93,7 @@ describe("a question", () => {
       end: "complete",
       model: "claude-opus-5-6",
       usage: { input: 120, cacheRead: 30, cacheWrite: 40, output: 50 },
-      today: { tokens: 240, limit: 1_000_000 },
+      today: { tokens: 240, limit: null },
     });
     expect(world.api.calls[0]?.body).toMatchObject({ system: ASK_SYSTEM, max_tokens: 8000 });
     expect(sentDocument().hunks.map(({ id }) => id)).toEqual(["h2"]);

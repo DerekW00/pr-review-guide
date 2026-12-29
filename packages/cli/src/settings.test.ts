@@ -42,7 +42,6 @@ describe("readSettings", () => {
         id: "claude-opus-5-6",
         askEffort: "medium",
         guideEffort: "medium",
-        dailyTokens: 1_000_000,
         maxContextChars: 240_000,
         fallback: "default",
       },

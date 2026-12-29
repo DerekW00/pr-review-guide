@@ -72,7 +72,7 @@ function parseTokenUsage(value: unknown): TokenUsage | null {
 function parseDayUsage(value: unknown): DayUsage | null {
   if (!isRecord(value)) return null;
   const { tokens, limit } = value;
-  if (!isNonNegNumber(tokens) || !isNonNegNumber(limit)) return null;
+  if (!isNonNegNumber(tokens) || (limit !== null && !isNonNegNumber(limit))) return null;
   return { tokens, limit };
 }
 

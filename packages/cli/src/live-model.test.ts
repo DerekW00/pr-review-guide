@@ -19,7 +19,7 @@ import { breaks, fakeKit, says, USED, type Script } from "./fake-kit.fixtures.js
 import { createLiveModel, type LiveRequest } from "./live-model.js";
 import { liveSource, type ModelEvent } from "./model-client.js";
 import { ModelFailure } from "./model-failure.js";
-import { modelUsagePath } from "./model-usage.js";
+import { appendUsage, modelUsagePath } from "./model-usage.js";
 import { providerKits } from "./provider-kits.js";
 import { LiveRouteOff, readSettings } from "./settings.js";
 import { CLAUDE_KEY, CLAUDE_PLAN } from "./writers.fixtures.js";
@@ -113,6 +113,13 @@ describe("an earlier answer", () => {
 });
 
 describe("the daily limit", () => {
+  it("is off unless the settings name one, whatever the day has used", async () => {
+    settings({ "octo/widgets": "api" });
+    await appendUsage(configDir, now(), { input: 60_000_000, cacheRead: 0, cacheWrite: 0, output: 0, access: "key" });
+    api.answer(stream(start(), text(0, "It"), end("end_turn")));
+    expect((await gather(call(await request()))).at(-1)).toMatchObject({ type: "end" });
+  });
+
   it("blocks before the call once the day has used it", async () => {
     settings({ "octo/widgets": "api" }, { dailyTokens: 240 });
     const answer = stream(start(), text(0, "It"), end("end_turn"));

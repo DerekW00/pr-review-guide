@@ -47,7 +47,7 @@ async function collect<T>(frames: AsyncIterable<T>): Promise<T[]> {
 describe("createLiveApi", () => {
   it("posts JSON with x-prg-token and AbortSignal to the local model routes", async () => {
     const doneFrame: AskFrame = { type: "done", end: "complete", model: "claude-opus-5-6", usage: USAGE, today: TODAY };
-    const guideDone: GuideFrame = { type: "done", cached: true, model: null, usage: null, today: TODAY };
+    const guideDone: GuideFrame = { type: "done", cached: true, model: null, usage: null, today: { tokens: 135, limit: null } };
     const encoder = new TextEncoder();
     const fetcher = vi.fn<typeof fetch>(async (url) => {
       const payload = url === "/api/model/ask" ? doneFrame : guideDone;
