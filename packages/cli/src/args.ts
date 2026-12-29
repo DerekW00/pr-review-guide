@@ -5,6 +5,7 @@ import { z } from "zod";
 
 export type Command =
   | { readonly name: "tune"; readonly limit: number; readonly rules?: string; readonly configDir: string }
+  | { readonly name: "demo" }
   | { readonly name: "queue"; readonly fixtures?: string; readonly configDir: string }
   | {
       readonly name: "open";
@@ -43,6 +44,7 @@ export type Command =
 
 export const USAGE = [
   "Usage:",
+  "  prg demo",
   "  prg queue",
   "  prg open [owner/repo#number]",
   "  prg study",
@@ -55,6 +57,7 @@ export const USAGE = [
 ].join("\n");
 
 const FLAGS: Readonly<Record<Command["name"], readonly string[]>> = {
+  demo: [],
   tune: ["limit", "rules", "config-dir"],
   queue: ["fixtures", "config-dir"],
   open: ["fixtures", "now", "cards", "cases", "config-dir"],
@@ -67,7 +70,7 @@ const FLAGS: Readonly<Record<Command["name"], readonly string[]>> = {
 
 const isoTime = z.iso.datetime({ offset: true, local: true });
 
-const TARGETS: Readonly<Record<Command["name"], number>> = { tune: 0, queue: 0, open: 1, study: 0, serve: 0, url: 1, today: 0, guide: 2 };
+const TARGETS: Readonly<Record<Command["name"], number>> = { demo: 0, tune: 0, queue: 0, open: 1, study: 0, serve: 0, url: 1, today: 0, guide: 2 };
 
 const REF = /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/;
 
@@ -116,6 +119,8 @@ export function parseCommand(argv: readonly string[], home: string): Command | n
   const cards = values.cards === undefined ? {} : { cards: values.cards };
   const cases = values.cases === undefined ? {} : { cases: values.cases };
   switch (name) {
+    case "demo":
+      return { name };
     case "tune": {
       const limit = Number(values.limit ?? 100);
       if (!Number.isInteger(limit) || limit < 1) return null;

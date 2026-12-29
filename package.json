@@ -1,6 +1,20 @@
 {
-  "name": "pr-review-guide",
+  "name": "readyourdiff",
+  "version": "0.1.0",
   "private": true,
+  "description": "Learn from the code that AI writes for you. A local, read-only page that guides you through a pull request and gives no verdict.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DerekW00/pr-review-guide.git"
+  },
+  "keywords": [
+    "code-review",
+    "pull-requests",
+    "learning",
+    "developer-tools",
+    "ai-agents"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -10,11 +24,13 @@
     "e2e": "pnpm -s build && vitest run --project e2e",
     "typecheck": "tsc -b",
     "build": "pnpm -s --filter @prg/web build && tsc -b",
-    "prg": "pnpm -s build && node packages/cli/dist/main.js"
+    "prg": "pnpm -s build && node packages/cli/dist/main.js",
+    "package": "pnpm -s build && node scripts/npm-package.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "typescript": "^7.1.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vite": "^8.4.5"
   }
 }

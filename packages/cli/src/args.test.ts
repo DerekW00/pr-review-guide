@@ -10,6 +10,7 @@ function parse(line: string) {
 
 describe("parseCommand", () => {
   it.each([
+    ["demo", { name: "demo" }],
     ["queue", { name: "queue", configDir }],
     ["queue --fixtures dir --config-dir /tmp/c", { name: "queue", fixtures: "dir", configDir: "/tmp/c" }],
     ["open", { name: "open", ref: null, configDir }],
@@ -36,6 +37,8 @@ describe("parseCommand", () => {
 
   it.each([
     "",
+    "demo octo/widgets#7",
+    "demo --config-dir /tmp/c",
     "open octo/widgets",
     "open a/b#0",
     "open a/b#1 a/b#2",
