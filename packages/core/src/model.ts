@@ -44,7 +44,7 @@ export interface TokenUsage {
 
 export interface DayUsage {
   readonly tokens: number;
-  readonly limit: number;
+  readonly limit: number | null;
 }
 
 export interface WriterView {

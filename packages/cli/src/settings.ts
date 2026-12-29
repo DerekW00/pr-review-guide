@@ -40,7 +40,7 @@ const settingsShape = z.strictObject({
         .default("claude-opus-5-6"),
       askEffort: Effort.default("medium"),
       guideEffort: Effort.default("medium"),
-      dailyTokens: z.int().min(0).max(50_000_000).default(1_000_000),
+      dailyTokens: z.int().min(0).max(50_000_000).optional(),
       maxContextChars: z.int().min(20_000).max(2_000_000).default(240_000),
       fallback: z.enum(["default", "off"]).default("default"),
     })

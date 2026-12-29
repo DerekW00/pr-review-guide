@@ -65,7 +65,7 @@ describe("a live guide", () => {
       cached: false,
       model: "claude-opus-5-6",
       usage: { input: 120, cacheRead: 30, cacheWrite: 40, output: 50 },
-      today: { tokens: 240, limit: 1_000_000 },
+      today: { tokens: 240, limit: null },
     });
     expect(world.api.calls[0]?.body).toMatchObject({
       system: GUIDE_SYSTEM,
@@ -101,7 +101,7 @@ describe("a live guide", () => {
     await world.guide();
     const again = await world.guide();
     expect(again.frames).toEqual([
-      { type: "done", cached: true, model: null, usage: null, today: { tokens: 240, limit: 1_000_000 } },
+      { type: "done", cached: true, model: null, usage: null, today: { tokens: 240, limit: null } },
     ]);
     expect(world.api.calls).toHaveLength(1);
     const question = "What happens to a stored key without an algorithm?";
@@ -641,7 +641,7 @@ describe("the model part of the view", () => {
       hunks: 21,
       chars: 26497,
       maxContextChars: 240_000,
-      today: { tokens: 0, limit: 1_000_000 },
+      today: { tokens: 0, limit: null },
       host: new URL(world.api.origin).host,
     });
     vi.stubEnv("ANTHROPIC_BASE_URL", undefined);

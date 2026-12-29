@@ -50,6 +50,7 @@ export function createLiveModel(configDir: string, now: () => Date, kits: Kits):
   async function check(ref: PrRef, access: Access): Promise<void> {
     const { dailyTokens } = (await liveSettings(configDir, ref)).model;
     const { tokens, limit } = await usageToday(configDir, dailyTokens, now());
+    if (limit === null) return;
     const paid = [...running].filter((each) => each.access === "key");
     const reported = paid.reduce((sum, { usage }) => sum + (usage ? tokenTotal(usage) : 0), 0);
     if (limit === 0 || (access === "key" && tokens + reported >= limit)) throw new ModelFailure("daily_limit");

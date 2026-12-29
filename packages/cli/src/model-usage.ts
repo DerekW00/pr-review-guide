@@ -41,8 +41,8 @@ export async function appendUsage(configDir: string, at: Date, usage: CallUsage)
   await appendJsonLines(modelUsagePath(configDir), [UsageLine.parse({ at: localIso(at), ...usage })], OWNER_ONLY);
 }
 
-export async function usageToday(configDir: string, limit: number, now: Date): Promise<DayUsage> {
+export async function usageToday(configDir: string, limit: number | undefined, now: Date): Promise<DayUsage> {
   const today = dayOf(localIso(now));
   const lines = (await readUsage(configDir)).filter((line) => dayOf(line.at) === today && line.access !== "plan");
-  return { tokens: lines.reduce((sum, line) => sum + tokenTotal(line), 0), limit };
+  return { tokens: lines.reduce((sum, line) => sum + tokenTotal(line), 0), limit: limit ?? null };
 }
