@@ -4,6 +4,10 @@
   "private": true,
   "description": "Learn from the code that AI writes for you. A local, read-only page that guides you through a pull request and gives no verdict.",
   "license": "MIT",
+  "homepage": "https://derekderuiwang.me/#/projects/pr-review-guide",
+  "bugs": {
+    "url": "https://github.com/DerekW00/pr-review-guide/issues"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/DerekW00/pr-review-guide.git"
@@ -15,6 +19,7 @@
     "developer-tools",
     "ai-agents"
   ],
+  "packageManager": "pnpm@12.21.0",
   "type": "module",
   "engines": {
     "node": ">=22.12"
@@ -22,7 +27,7 @@
   "scripts": {
     "test": "vitest run --project node --project web",
     "e2e": "pnpm -s build && vitest run --project e2e",
-    "typecheck": "tsc -b",
+    "typecheck": "tsc -b && tsc -p tsconfig.scripts.json",
     "build": "pnpm -s --filter @prg/web build && tsc -b",
     "prg": "pnpm -s build && node packages/cli/dist/main.js",
     "package": "pnpm -s build && node scripts/npm-package.mjs"

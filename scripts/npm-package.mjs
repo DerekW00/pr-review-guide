@@ -1,6 +1,6 @@
 // Builds the folder `npm/`, which is what `npm publish ./npm` sends.
 // It keeps the folder layout of the repository, because the program finds its data files from its own place.
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
 
@@ -31,11 +31,12 @@ await build({
   },
 });
 
-const copied = ["packages/web/dist", "cards", "cases", "rules", "skills", "LICENSE", "README.md"];
+const copied = ["packages/web/dist", "cards", "cases", "rules", "skills", "docs/demo.gif", "LICENSE", "README.md"];
 const samples = ["prs", "guides", "threads", "licenses", "LICENSES.md", "README.md"].map((name) => `fixtures/${name}`);
 for (const name of [...copied, ...samples]) await cp(path(name), path(name, out), { recursive: true });
 
 const main = "packages/cli/dist/main.js";
+await chmod(path(main, out), 0o755);
 await writeFile(
   path("package.json", out),
   `${JSON.stringify(
@@ -44,6 +45,8 @@ await writeFile(
       version: repo.version,
       description: repo.description,
       license: repo.license,
+      homepage: repo.homepage,
+      bugs: repo.bugs,
       repository: repo.repository,
       keywords: repo.keywords,
       type: "module",

@@ -394,7 +394,7 @@ async function main(): Promise<void> {
       failures.push(`${id}: not started, it could pass the limit of $${limit}`);
       continue;
     }
-    let charge = cost;
+    let charge = 0;
     try {
       const response = await callApi(key, body);
       charge = actualCost(values.model, response.usage);
