@@ -1,9 +1,11 @@
 import {
+  githubPrUrl,
   minutesText,
   plainLine,
   queueReasonText,
   showBidi,
   type Depth,
+  type PrSummary,
   type QueueUnit,
   type QueueView,
 } from "@prg/core";
@@ -173,6 +175,31 @@ function HiddenUnits({ units, onHide }: { readonly units: readonly QueueUnit[]; 
   );
 }
 
+function StackPrs({ prs }: { readonly prs: readonly PrSummary[] }) {
+  const label = `Stack of ${prs.length} PRs, bottom first`;
+  return (
+    <div className="queue-stack" role="group" aria-label={label}>
+      <p className="queue-stack-label" aria-hidden="true">
+        {label}
+      </p>
+      {prs.map(({ ref, title }) => (
+        <a
+          key={ref.number}
+          className="queue-stack-pr"
+          href={githubPrUrl(ref)}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(event) => {
+            if (event.detail >= 2) event.preventDefault();
+          }}
+        >
+          <span className="nums">#{ref.number}</span> {showBidi(title)}
+        </a>
+      ))}
+    </div>
+  );
+}
+
 function UnitEntry({
   item,
   place,
@@ -182,7 +209,7 @@ function UnitEntry({
   readonly place: number;
   readonly onHide: OnHide | undefined;
 }) {
-  const { id, depth, minutes, prs, overridden, reason } = item;
+  const { id, depth, minutes, prs, overridden } = item;
   const [first] = prs;
   const linkRef = useRef<HTMLAnchorElement>(null);
   const title = first?.title ?? "";
@@ -216,10 +243,10 @@ function UnitEntry({
             </a>
           </p>
           <p className="queue-reason">{plainLine(queueReasonText(item))}</p>
+          {prs.length > 1 && <StackPrs prs={prs} />}
           <div className="queue-item-meta">
             <DepthTag depth={depth} overridden={overridden} />
             <span className="queue-item-id">{showBidi(id)}</span>
-            {prs.length > 1 && reason.kind !== "waiting" && <span className="queue-stack-note">stack of {prs.length}</span>}
             {first && <PrLinkList number={first.ref.number} links={item.links} />}
           </div>
         </div>

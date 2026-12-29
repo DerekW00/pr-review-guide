@@ -75,14 +75,36 @@ describe("QueueScreen", () => {
       ["2", "Rotate the sign-in keys", "1 PR waits for this", "more than 90 min"],
       ["3", "Change the upload table", "open for 7 days · conflict", "about 60 min"],
     ]);
-    expect(rows[1]?.textContent).not.toMatch(/Use the new keys|stack of/);
+    expect(rows[1]?.querySelector(".queue-item-title")?.textContent).not.toContain("Use the new keys");
   });
 
-  it("names the size of a stack beside the depth when the reason does not", () => {
+  it("lists each PR of a stack in its row, bottom first, with a link to that PR on GitHub", () => {
+    render(<QueueScreen view={rankedView} />);
+    const [single, stack] = screen.getAllByRole("listitem");
+    if (!single || !stack) throw new Error("two rows are expected");
+    expect(within(single).queryByRole("group")).toBeNull();
+    const layers = within(stack).getByRole("group", { name: "Stack of 2 PRs, bottom first" });
+    expect(within(layers).getAllByRole("link").map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["#50 Rotate the sign-in keys", "https://github.com/octo/widgets/pull/50"],
+      ["#51 Use the new keys", "https://github.com/octo/widgets/pull/51"],
+    ]);
+    expect(stack.querySelector(".queue-item-meta")?.textContent).not.toContain("stack of");
+  });
+
+  it("lists the PRs of a stack whatever the reason of the row is", () => {
     const [due, stack] = rankedView.items;
     if (!due || !stack) throw new Error("two units are expected");
     render(<QueueScreen view={{ ...rankedView, items: [{ ...stack, reason: due.reason }] }} />);
-    expect(screen.getByRole("listitem").querySelector(".queue-item-meta")?.textContent).toContain("stack of 2");
+    const layers = within(screen.getByRole("listitem")).getByRole("group");
+    expect(within(layers).getAllByRole("link")).toHaveLength(2);
+  });
+
+  it("does not open the unit when a PR of the stack is pressed", () => {
+    render(<QueueScreen view={rankedView} />);
+    const link = screen.getByRole("link", { name: "#51 Use the new keys" });
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(window.location.hash).toBe("");
   });
 
   it("shows controls in a ticket label as text", () => {
