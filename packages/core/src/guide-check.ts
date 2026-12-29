@@ -125,9 +125,9 @@ function citeProblems(guide: Guide, hunks: ReadonlyMap<string, GuideHunk>): stri
   });
 }
 
-function answerProblems({ stops }: Guide): string[] {
+function answerProblems({ stops }: Guide, known: ReadonlyMap<string, GuideHunk>): string[] {
   return stops.flatMap(({ cite, answer, hunks }, index) => [
-    ...(!hunks.includes(cite.hunk) ? [`stops.${index}.cite: ${cite.hunk} is not in this stop`] : []),
+    ...(known.has(cite.hunk) && !hunks.includes(cite.hunk) ? [`stops.${index}.cite: ${cite.hunk} is not in this stop`] : []),
     ...(answer && !hunks.includes(answer.hunk) ? [`stops.${index}.answer: ${answer.hunk} is not in this stop`] : []),
   ]);
 }
@@ -255,7 +255,7 @@ export function checkGuide(guide: Guide, source: GuideSource, limits: GuideLimit
     ...(identity.length > 0
       ? []
       : [...placementProblems(guide, source), ...citeProblems(guide, hunks), ...depthProblems(guide, source)]),
-    ...answerProblems(guide),
+    ...answerProblems(guide, hunks),
     ...whyProblems(guide, source),
     ...limitProblems(guide, fields, limits),
     ...wordProblems(fields),

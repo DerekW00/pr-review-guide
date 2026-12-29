@@ -243,6 +243,8 @@ describe("the daily limit and who pays", () => {
     ["stays when it is not clear what the provider did", "key", new ModelFailure("network"), false, [SENT]],
     ["stays when a refusal comes after the start", "key", new ModelFailure("rate_limited"), true, [SENT]],
     ["is dropped when the provider refused the call", "key", new ModelFailure("key_refused"), false, []],
+    ["is dropped when the writer changed", "key", new ModelFailure("writer_changed"), false, []],
+    ["is dropped when the PR moved", "key", new ModelFailure("moved"), false, []],
     ["is not made for a plan", "plan", new ModelFailure("timed_out"), true, []],
   ])("starts with an estimate that %s", async (_name, access, error, billed, lines) => {
     await expect(run(access, breaks(error, billed))).rejects.toBe(error);

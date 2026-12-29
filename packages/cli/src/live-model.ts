@@ -17,6 +17,8 @@ const NOT_BILLED: ReadonlySet<ModelErrorCode> = new Set([
   "model_unknown",
   "request_refused",
   "writer_not_ready",
+  "writer_changed",
+  "moved",
 ]);
 
 interface RunningCall {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { StoredGuide, type StoredGuideRead } from "@prg/core";
@@ -23,9 +24,14 @@ export async function readGuide(configDir: string, unit: string): Promise<Stored
 export async function writeGuide(configDir: string, guide: StoredGuide, signal?: AbortSignal): Promise<void> {
   const path = guidePath(configDir, guide.unit);
   const content = `${JSON.stringify(StoredGuide.parse(guide), null, 2)}\n`;
-  const draft = `${path}.${process.pid}.tmp`;
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(draft, content);
-  if (signal?.aborted) await rm(draft);
-  else await rename(draft, path);
+  const draft = `${path}.${process.pid}.${randomUUID()}.tmp`;
+  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+  await writeFile(draft, content, { mode: 0o600 });
+  try {
+    if (signal?.aborted) await rm(draft, { force: true });
+    else await rename(draft, path);
+  } catch (error) {
+    await rm(draft, { force: true }).catch(() => {});
+    throw error;
+  }
 }

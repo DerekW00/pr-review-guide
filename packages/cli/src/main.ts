@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,6 +13,7 @@ import { exportGuide, importGuide } from "./guide-command.js";
 import { openServer, servedUrl } from "./open.js";
 import { providerKits } from "./provider-kits.js";
 import { renderQueue } from "./queue.js";
+import type { RunningServer } from "./server.js";
 import { createStudyDesk } from "./study-desk.js";
 import { runToday } from "./today.js";
 import { runTune, type TuneResult } from "./tune.js";
@@ -21,12 +23,31 @@ type Outcome = TuneResult & { readonly note?: string };
 
 const webDir = fileURLToPath(new URL("../../web/dist/", import.meta.url));
 
+function closeOnStop(server: RunningServer): void {
+  let closing = false;
+  const stop = () => {
+    if (closing) return;
+    closing = true;
+    void server.close().finally(() => process.exit(0));
+  };
+  process.once("SIGINT", stop);
+  process.once("SIGTERM", stop);
+}
+
 async function runnerFor(fixtures: string | undefined): Promise<Runner> {
   return fixtures === undefined ? ghRunner : fixturesRunner(fixtures);
 }
 
 async function execute(command: Command): Promise<Outcome> {
   switch (command.name) {
+    case "help":
+      return { exitCode: 0, text: USAGE };
+    case "version": {
+      const { version } = JSON.parse(
+        readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+      ) as { version: string };
+      return { exitCode: 0, text: version };
+    }
     case "demo": {
       const { configDir, ref } = await prepareDemo(tmpdir());
       const opened = await execute({ name: "open", ref, fixtures: DEMO_FIXTURES, configDir });
@@ -53,7 +74,7 @@ async function execute(command: Command): Promise<Outcome> {
         kits: providerKits(configDir),
         ...(cards === undefined ? {} : { cardsDir: cards }),
       };
-      const { url } = await openServer({
+      const { url, server } = await openServer({
         workbench: createWorkbench(options),
         study: createStudyDesk({ ...options, ...(cases === undefined ? {} : { casesFile: cases }) }),
         webDir,
@@ -62,6 +83,7 @@ async function execute(command: Command): Promise<Outcome> {
         kits: options.kits,
         ...(command.name === "open" ? { ref: command.ref } : { ref: null, screen: "study" }),
       });
+      closeOnStop(server);
       return { exitCode: 0, text: url, note: "Press Ctrl-C to stop." };
     }
     case "serve": {
@@ -75,6 +97,7 @@ async function execute(command: Command): Promise<Outcome> {
         ref: null,
         keepToken: true,
       });
+      closeOnStop(server);
       return { exitCode: 0, text: `The page runs at ${server.origin}. Run "prg url" for its full address.` };
     }
     case "url": {

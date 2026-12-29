@@ -368,11 +368,11 @@ describe("loadPr", () => {
     await expect(loadPr(run, ref)).resolves.toMatchObject({ pr: { state } });
   });
 
-  it("reads every page of files with per_page=100 and is partial above 100", async () => {
+  it("reads every page of files with per_page=100 and is not partial when all files arrive", async () => {
     const { run, calls } = fakeGh({ pull: pull({ changed_files: 201 }), files: apiFiles(201) });
     const { pr, partial } = await loadPr(run, ref);
     expect(pr.files).toHaveLength(201);
-    expect(partial).toBe(true);
+    expect(partial).toBe(false);
     expect(calls.map((args) => args[3])).toEqual([
       "repos/octocat/hello-world/pulls/7",
       "repos/octocat/hello-world/pulls/7/files?per_page=100&page=1",

@@ -416,7 +416,6 @@ export async function loadPr(run: Runner, ref: PrRef): Promise<LoadedPr> {
     },
     partial:
       pull.changed_files > files.length ||
-      pull.changed_files > PAGE_SIZE ||
       files.some(isTruncated),
     repository,
     conflict: pull.mergeable === false,

@@ -28,6 +28,8 @@ export async function prepareDemo(parent: string): Promise<Demo> {
 
   const workbench = createWorkbench({ run: await fixturesRunner(DEMO_FIXTURES), configDir, now: clockFrom() });
   const guides = join(DEMO_FIXTURES, "guides");
-  for (const file of await readdir(guides)) await importGuide(workbench, configDir, join(guides, file));
+  for (const file of (await readdir(guides)).filter((name) => name.endsWith(".json"))) {
+    await importGuide(workbench, configDir, join(guides, file));
+  }
   return { configDir, ref: DEMO_UNIT };
 }

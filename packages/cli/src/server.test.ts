@@ -229,7 +229,8 @@ describe("startServer", () => {
     for (const path of ["/api/unit/time", "/api/reading-time"]) {
       await expectStatus(authed(path), 405);
       await expectStatus(to(path, "{}", "text/plain"), 415);
-      await expectStatus(to(path, "x".repeat(64 * 1024 + 1)), 413);
+      const tooBig = await expectStatus(to(path, "x".repeat(64 * 1024 + 1)), 413);
+      expect(tooBig.headers.connection).toBe("close");
       await expectStatus(
         authed(path, { method: "POST", headers: { "content-type": "application/json", origin: "http://evil.test" }, body: "{}" }),
         403,

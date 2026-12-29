@@ -128,13 +128,21 @@ function againFrom(query: URLSearchParams): boolean {
 }
 
 async function readBody(request: IncomingMessage): Promise<string> {
+  const declared = Number(request.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > BODY_LIMIT) {
+    request.resume();
+    throw new Refusal(413, "Request too large");
+  }
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size <= BODY_LIMIT) chunks.push(chunk);
+    if (size > BODY_LIMIT) {
+      request.resume();
+      throw new Refusal(413, "Request too large");
+    }
+    chunks.push(chunk);
   }
-  if (size > BODY_LIMIT) throw new Refusal(413, "Request too large");
   return Buffer.concat(chunks).toString();
 }
 
@@ -325,8 +333,10 @@ function errorFrame(error: unknown): ErrorFrame {
   return { type: "error", usage: null, ...body };
 }
 
-function write(response: ServerResponse, { status, type, body }: Answer): void {
-  response.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type }).end(body);
+function write(response: ServerResponse, { status, type, body }: Answer, request?: IncomingMessage): void {
+  const headers = { ...SECURITY_HEADERS, "Content-Type": type, ...(status === 413 ? { Connection: "close" } : {}) };
+  if (status === 413 && request) response.once("finish", () => request.destroy());
+  response.writeHead(status, headers).end(body);
 }
 
 async function writeFrames(response: ServerResponse, { frames }: FrameAnswer, signal: AbortSignal) {
@@ -357,13 +367,13 @@ async function respond(context: Context, request: IncomingMessage, response: Ser
   try {
     const answered = await answer(context, request, closed.signal);
     if ("frames" in answered) await writeFrames(response, answered, closed.signal);
-    else write(response, answered);
+    else write(response, answered, request);
   } catch (error) {
     if (closed.signal.aborted && error === closed.signal.reason) return;
-    if (error instanceof WriterRefused) return write(response, json(error.view(), 409));
+    if (error instanceof WriterRefused) return write(response, json(error.view(), 409), request);
     const quiet = QUIET_ROUTES.some((route) => request.url?.startsWith(route));
     const [status, body] = quiet ? refused(error, framesOnly) : refused(error);
-    write(response, json(body, status));
+    write(response, json(body, status), request);
   }
 }
 

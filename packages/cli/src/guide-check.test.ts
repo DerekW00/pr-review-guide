@@ -131,8 +131,11 @@ describe("checkGuide", () => {
     ],
     [
       "too many stops",
-      (guide) => guide.stops.push(...Array.from({ length: 27 }, () => ({ ...guide.stops[0]!, hunks: ["h1"] }))),
-      ["h1 is in more than one stop", "stops: more than 30"],
+      (guide) =>
+        guide.stops.push(
+          ...Array.from({ length: 27 }, () => ({ ...guide.stops[0]!, kind: "supporting" as const, hunks: ["h15"] })),
+        ),
+      ["h15 is in more than one stop", "stops: more than 30"],
     ],
     [
       "too much context",

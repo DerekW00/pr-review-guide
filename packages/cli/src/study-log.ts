@@ -20,5 +20,6 @@ export async function appendStudyEvents(configDir: string, events: readonly Stud
   await appendJsonLines(
     studyLogPath(configDir),
     events.map((event) => StudyEvent.parse(event)),
+    0o600,
   );
 }

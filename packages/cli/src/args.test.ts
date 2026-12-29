@@ -31,12 +31,22 @@ describe("parseCommand", () => {
       "guide import g.json --fixtures dir --config-dir /tmp/c",
       { name: "guide", action: "import", file: "g.json", fixtures: "dir", configDir: "/tmp/c" },
     ],
+    ["--help", { name: "help" }],
+    ["-h", { name: "help" }],
+    ["help", { name: "help" }],
+    ["--version", { name: "version" }],
+    ["-v", { name: "version" }],
+    ["version", { name: "version" }],
   ])("reads %s", (line, command) => {
     expect(parse(line)).toEqual(command);
   });
 
   it.each([
     "",
+    "help extra",
+    "version extra",
+    "--help --limit 5",
+    "--version extra",
     "demo octo/widgets#7",
     "demo --config-dir /tmp/c",
     "open octo/widgets",
@@ -71,6 +81,14 @@ describe("parseRef", () => {
   it("reads owner, repo and number", () => {
     expect(parseRef("cli/cli.dev#14")).toEqual({ owner: "cli", repo: "cli.dev", number: 14 });
     expect(parseRef("cli/cli#14x")).toBeNull();
+  });
+
+  it("reads GitHub PR URLs and rejects other URLs", () => {
+    expect(parseRef("https://github.com/octo/widgets/pull/7")).toEqual({ owner: "octo", repo: "widgets", number: 7 });
+    expect(parseRef("https://github.com/octo/widgets/pull/7/")).toEqual({ owner: "octo", repo: "widgets", number: 7 });
+    expect(parseRef("https://github.com/octo/widgets/issues/7")).toBeNull();
+    expect(parseRef("https://github.com/octo/widgets/pull/0")).toBeNull();
+    expect(parseRef("https://github.com/octo/widgets/pull/7/files")).toBeNull();
   });
 });
 

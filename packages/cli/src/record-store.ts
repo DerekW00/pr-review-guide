@@ -1,4 +1,5 @@
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { RecordEvent, refKey, type PrRef } from "@prg/core";
 import { isMissingFile, UserError } from "./errors.js";
@@ -66,6 +67,14 @@ export async function appendEvents(path: string, events: readonly RecordEvent[])
 }
 
 export async function writeRecordPage(path: string, page: string): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path.replace(/\.jsonl$/, ".md"), page);
+  const target = path.replace(/\.jsonl$/, ".md");
+  const draft = `${target}.${process.pid}.${randomUUID()}.tmp`;
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(draft, page);
+  try {
+    await rename(draft, target);
+  } catch (error) {
+    await rm(draft, { force: true }).catch(() => {});
+    throw error;
+  }
 }

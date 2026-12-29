@@ -12,8 +12,37 @@ export function signalGroup(child: ChildProcess, signal: NodeJS.Signals): void {
   }
 }
 
+const active = new Set<() => void>();
+let attached = false;
+
+const onExit = () => {
+  for (const cleanup of active) cleanup();
+};
+
+const onSignal = (signal: NodeJS.Signals) => {
+  detach();
+  const cleanups = [...active];
+  active.clear();
+  for (const cleanup of cleanups) cleanup();
+  process.kill(process.pid, signal);
+};
+
+function attach(): void {
+  if (attached) return;
+  attached = true;
+  process.on("exit", onExit);
+  for (const each of ENDINGS) process.on(each, onSignal);
+}
+
+function detach(): void {
+  if (!attached) return;
+  attached = false;
+  process.off("exit", onExit);
+  for (const each of ENDINGS) process.off(each, onSignal);
+}
+
 function endWithPrg(child: ChildProcess, folder: string): () => void {
-  const onExit = () => {
+  const cleanup = () => {
     signalGroup(child, "SIGKILL");
     try {
       rmSync(folder, { recursive: true, force: true });
@@ -21,18 +50,12 @@ function endWithPrg(child: ChildProcess, folder: string): () => void {
       return;
     }
   };
-  const onSignal = (signal: NodeJS.Signals) => {
-    release();
-    onExit();
-    process.kill(process.pid, signal);
+  active.add(cleanup);
+  attach();
+  return () => {
+    active.delete(cleanup);
+    if (active.size === 0) detach();
   };
-  function release(): void {
-    process.off("exit", onExit);
-    for (const each of ENDINGS) process.off(each, onSignal);
-  }
-  process.once("exit", onExit);
-  for (const each of ENDINGS) process.once(each, onSignal);
-  return release;
 }
 
 export interface GroupOptions {
