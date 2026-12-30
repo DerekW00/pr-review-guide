@@ -87,8 +87,8 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 describe("model route", () => {
   it("is off by default", async () => {
     settings({ recordDirs: { "better-auth/better-auth": recordDir } });
-    for (const refused of [exportGuide(workbench(), TOP), bringIn(fixtureGuide)]) {
-      const message = await refusal(refused);
+    for (const attempt of [() => exportGuide(workbench(), TOP), () => bringIn(fixtureGuide)]) {
+      const message = await refusal(attempt());
       expect(message).toContain('"modelRoute"');
       expect(message).toContain(join(configDir, "settings.json"));
     }
@@ -106,8 +106,8 @@ describe("a repository that has another name now", () => {
     ["the other pull request of the stack only", [13094]],
   ])("is refused for %s, with the name whose route decides", async (_, numbers) => {
     served = renamed("work/tool", numbers);
-    for (const refused of [exportGuide(workbench(), TOP), bringIn(fixtureGuide)]) {
-      const message = await refusal(refused);
+    for (const attempt of [() => exportGuide(workbench(), TOP), () => bringIn(fixtureGuide)]) {
+      const message = await refusal(attempt());
       expect(message).toContain("better-auth/better-auth is now work/tool on GitHub");
       expect(message).toContain('"modelRoute"');
     }
