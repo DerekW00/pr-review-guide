@@ -589,7 +589,14 @@ describe("App", () => {
     expect(screen.queryByRole("switch", { name: "Wrap lines" })).toBeNull();
 
     await user.keyboard("?");
-    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeDefined();
+    const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(dialog).toBeDefined();
+    const close = within(dialog).getByRole("button", { name: /Close/ });
+    expect(document.activeElement).toBe(close);
+    await user.tab();
+    expect(document.activeElement).toBe(close);
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(close);
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
 
@@ -644,7 +651,7 @@ describe("App", () => {
     expect(unload.defaultPrevented).toBe(true);
 
     window.location.hash = "";
-    expect(await screen.findByRole("heading", { name: "Queue" })).toBeDefined();
+    expect(await screen.findByRole("button", { name: "Refresh" })).toBeDefined();
 
     window.location.hash = "#unit=octo%2Fwidgets%237";
     const restored = await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
@@ -678,8 +685,7 @@ describe("App", () => {
     expect(secondBox.value).toBe("");
 
     window.location.hash = "";
-    await screen.findByRole("heading", { name: "Queue" });
-    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await user.click(await screen.findByRole("button", { name: "Refresh" }));
     await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Queue updated."));
   });
 

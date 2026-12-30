@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseRulePack, type PrRef, type RulePack } from "@prg/core";
 import { z, ZodError } from "zod";
@@ -71,13 +71,20 @@ export function packLoader(
   { folder, what } = { folder: "rules", what: "a private rules file" },
 ): PackLoader {
   const loaded = new Map<string, RulePack>();
+  const dir = join(configDir, folder);
   return async ({ owner, repo }) => {
-    const name = `${owner}__${repo}.json`;
-    let pack = loaded.get(name);
+    const exact = `${owner}__${repo}.json`;
+    const key = exact.toLowerCase();
+    let pack = loaded.get(key);
     if (!pack) {
-      const own = await readPack(join(configDir, folder, name), what);
+      let own = await readPack(join(dir, exact), what);
+      if (!own) {
+        const entries = await readdir(dir).catch(() => []);
+        const match = entries.find((entry) => entry.toLowerCase() === key && entry !== exact);
+        if (match !== undefined) own = await readPack(join(dir, match), what);
+      }
       pack = own ? mergePacks(base, own) : base;
-      loaded.set(name, pack);
+      loaded.set(key, pack);
     }
     return pack;
   };

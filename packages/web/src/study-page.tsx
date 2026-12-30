@@ -379,7 +379,10 @@ function StudyPageInner({
   }
 
   async function finishSession(session: string) {
-    if (await act("end", { action: "end", session }, "footer")) setScreen({ kind: "end" });
+    if (await act("end", { action: "end", session }, "footer")) {
+      clearDrafts(["study", session]);
+      setScreen({ kind: "end" });
+    }
   }
 
   function requestEnd(session: Session) {

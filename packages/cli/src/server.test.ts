@@ -229,7 +229,8 @@ describe("startServer", () => {
     for (const path of ["/api/unit/time", "/api/reading-time"]) {
       await expectStatus(authed(path), 405);
       await expectStatus(to(path, "{}", "text/plain"), 415);
-      await expectStatus(to(path, "x".repeat(64 * 1024 + 1)), 413);
+      const tooBig = await expectStatus(to(path, "x".repeat(64 * 1024 + 1)), 413);
+      expect(tooBig.headers.connection).toBe("close");
       await expectStatus(
         authed(path, { method: "POST", headers: { "content-type": "application/json", origin: "http://evil.test" }, body: "{}" }),
         403,
@@ -238,6 +239,76 @@ describe("startServer", () => {
     for (const call of calls) expect(call).not.toHaveBeenCalled();
     expect(existsSync(records)).toBe(false);
     expect(existsSync(join(root, "reading-time.json"))).toBe(false);
+  });
+
+  it("answers 413 with Connection: close for a multi-chunk oversized request without Content-Length", async () => {
+    const got = await new Promise<Answer>((resolve, reject) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const sent = request(
+        {
+          host: "127.0.0.1",
+          port: port(),
+          path: "/api/unit/time",
+          method: "POST",
+          headers: {
+            [TOKEN_HEADER]: server.token,
+            "content-type": "application/json",
+            "transfer-encoding": "chunked",
+          },
+          agent: false,
+        },
+        (response) => {
+          if (timer) clearTimeout(timer);
+          const chunks: Buffer[] = [];
+          response.on("data", (chunk: Buffer) => chunks.push(chunk));
+          response.on("end", () =>
+            resolve({
+              status: response.statusCode ?? 0,
+              headers: response.headers,
+              body: Buffer.concat(chunks).toString(),
+            }),
+          );
+        },
+      );
+      sent.on("error", (error) => {
+        if (timer) clearTimeout(timer);
+        reject(error);
+      });
+      sent.write(Buffer.alloc(128 * 1024, "x"));
+      timer = setTimeout(() => {
+        sent.write(Buffer.alloc(128 * 1024, "x"));
+      }, 10);
+    });
+    expect(got.status).toBe(413);
+    expect(got.headers.connection).toBe("close");
+    expect(JSON.parse(got.body)).toEqual({ error: "Request too large" });
+  });
+
+  it("waits for model.close() to settle before server.close() resolves", async () => {
+    let finishClose!: () => void;
+    let settled = false;
+    const withModel = await startServer(workbench, files, undefined, 0, {
+      ask: async function* () {},
+      guide: async function* () {},
+      stopGuide: () => {},
+      close: () =>
+        new Promise<void>((resolve) => {
+          finishClose = () => {
+            settled = true;
+            resolve();
+          };
+        }),
+    });
+    let closeDone = false;
+    const closing = withModel.close().then(() => {
+      closeDone = true;
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(closeDone).toBe(false);
+    finishClose();
+    await closing;
+    expect(settled).toBe(true);
+    expect(closeDone).toBe(true);
   });
 
   it.each([

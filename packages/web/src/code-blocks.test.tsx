@@ -42,6 +42,25 @@ describe("codeBlocks", () => {
     expect(blocksOf(" a {\n   b\n   c\n@@ -9 +9 @@\n   d\n }")).toEqual([{ start: 0, end: 2, changed: 0 }]);
     expect(blocksOf(" a {\n   b\n }")).toEqual([]);
   });
+
+  it("keeps an inner context block foldable inside an outer removed line and treats tabs as 2 spaces", () => {
+    const outerRemoved = [
+      "-if (cond) {",
+      "   if (inner) {",
+      "     a();",
+      "+    b();",
+      "     c();",
+      "   }",
+      " }",
+    ].join("\n");
+    expect(blocksOf(outerRemoved)).toEqual([
+      { start: 0, end: 5, changed: 1 },
+      { start: 1, end: 4, changed: 1 },
+    ]);
+
+    const twoSpaceTab = [" function f() {", "  const a = 1;", "\tconst b = 2;", "  const c = 3;", " }"].join("\n");
+    expect(blocksOf(twoSpaceTab)).toEqual([{ start: 0, end: 3, changed: 0 }]);
+  });
 });
 
 describe("a block of code", () => {

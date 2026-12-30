@@ -247,24 +247,57 @@ function actualCost(model: string, usage: ApiResponse["usage"]): number {
   return (plain * price.input + cached * price.cached + written * price.write + usage.output_tokens * price.output) / 1e6;
 }
 
+const NEVER_CONNECTED: ReadonlySet<unknown> = new Set([
+  "ECONNREFUSED",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "UND_ERR_CONNECT_TIMEOUT",
+]);
+
 class StopRun extends Error {}
+class UnbilledError extends Error {}
+
+function neverConnected(error: unknown): boolean {
+  const cause = error instanceof Error ? error.cause : null;
+  const code =
+    cause && typeof cause === "object" && "code" in cause
+      ? cause.code
+      : error && typeof error === "object" && "code" in error
+        ? error.code
+        : undefined;
+  return NEVER_CONNECTED.has(code);
+}
 
 async function callApi(key: string, body: object): Promise<ApiResponse> {
   for (let attempt = 1; ; attempt++) {
-    const response = await fetch(`${API}/responses`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(15 * 60_000),
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${API}/responses`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(15 * 60_000),
+      });
+    } catch (error) {
+      if (neverConnected(error)) {
+        throw new UnbilledError(error instanceof Error ? error.message : String(error));
+      }
+      throw error;
+    }
     if (response.ok) return (await response.json()) as ApiResponse;
-    const text = await response.text();
+    const text = await response.text().catch(() => "");
     const quota = text.includes("insufficient_quota");
     if (response.status === 401 || response.status === 403 || quota) {
       throw new StopRun(`the API refused the request (HTTP ${response.status}): ${text.slice(0, 300)}`);
     }
     if ((response.status !== 429 && response.status !== 503) || attempt === 4) {
-      throw new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`);
+      const message = `HTTP ${response.status}: ${text.slice(0, 300)}`;
+      if ((response.status >= 400 && response.status < 500) || response.status === 503) {
+        throw new UnbilledError(message);
+      }
+      throw new Error(message);
     }
     const wait = Number(response.headers.get("retry-after")) || attempt * 20;
     console.log(`  HTTP ${response.status}, next attempt in ${wait} s`);
@@ -397,12 +430,17 @@ async function main(): Promise<void> {
     let charge = cost;
     try {
       const response = await callApi(key, body);
-      charge = actualCost(values.model, response.usage);
+      const billed =
+        typeof response.usage?.input_tokens === "number" && typeof response.usage?.output_tokens === "number"
+          ? actualCost(values.model, response.usage)
+          : NaN;
+      if (Number.isFinite(billed)) charge = billed;
       const result: CardResult = { findings: readFindings(response, list, sources), cost: charge };
       writeFileSync(saved, `${JSON.stringify(result, null, 2)}\n`);
       reports.push(cardReport(card, list, sources, result));
       console.log(`  done, $${charge.toFixed(2)}, to review: ${result.findings.filter(needsReview).length}`);
     } catch (error) {
+      if (error instanceof UnbilledError || error instanceof StopRun) charge = 0;
       if (error instanceof StopRun) throw error;
       failures.push(`${id}: ${error instanceof Error ? error.message : String(error)}`);
       console.log(`  failed: ${failures.at(-1)}`);

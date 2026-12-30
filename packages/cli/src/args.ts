@@ -4,6 +4,8 @@ import type { PrRef } from "@prg/core";
 import { z } from "zod";
 
 export type Command =
+  | { readonly name: "help" }
+  | { readonly name: "version" }
   | { readonly name: "tune"; readonly limit: number; readonly rules?: string; readonly configDir: string }
   | { readonly name: "demo" }
   | { readonly name: "queue"; readonly fixtures?: string; readonly configDir: string }
@@ -42,6 +44,8 @@ export type Command =
       readonly configDir: string;
     };
 
+type SubCommandName = Exclude<Command["name"], "help" | "version">;
+
 export const USAGE = [
   "Usage:",
   "  prg demo",
@@ -56,7 +60,7 @@ export const USAGE = [
   "  prg guide import <file>",
 ].join("\n");
 
-const FLAGS: Readonly<Record<Command["name"], readonly string[]>> = {
+const FLAGS: Readonly<Record<SubCommandName, readonly string[]>> = {
   demo: [],
   tune: ["limit", "rules", "config-dir"],
   queue: ["fixtures", "config-dir"],
@@ -70,12 +74,13 @@ const FLAGS: Readonly<Record<Command["name"], readonly string[]>> = {
 
 const isoTime = z.iso.datetime({ offset: true, local: true });
 
-const TARGETS: Readonly<Record<Command["name"], number>> = { demo: 0, tune: 0, queue: 0, open: 1, study: 0, serve: 0, url: 1, today: 0, guide: 2 };
+const TARGETS: Readonly<Record<SubCommandName, number>> = { demo: 0, tune: 0, queue: 0, open: 1, study: 0, serve: 0, url: 1, today: 0, guide: 2 };
 
 const REF = /^([\w.-]+)\/([\w.-]+)#([1-9]\d*)$/;
+const PR_URL = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/([1-9]\d*)\/?$/;
 
 export function parseRef(text: string): PrRef | null {
-  const [, owner, repo, number] = REF.exec(text) ?? [];
+  const [, owner, repo, number] = REF.exec(text) ?? PR_URL.exec(text) ?? [];
   return owner && repo && number ? { owner, repo, number: Number(number) } : null;
 }
 
@@ -99,11 +104,15 @@ function readArgs(argv: readonly string[]) {
   }
 }
 
-function isCommandName(name: string): name is Command["name"] {
+function isCommandName(name: string): name is SubCommandName {
   return Object.hasOwn(FLAGS, name);
 }
 
 export function parseCommand(argv: readonly string[], home: string): Command | null {
+  if (argv.length === 1) {
+    if (argv[0] === "--help" || argv[0] === "-h" || argv[0] === "help") return { name: "help" };
+    if (argv[0] === "--version" || argv[0] === "-v" || argv[0] === "version") return { name: "version" };
+  }
   const parsed = readArgs(argv);
   if (!parsed) return null;
   const { values, positionals } = parsed;

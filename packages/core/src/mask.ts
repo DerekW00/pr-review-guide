@@ -2,10 +2,12 @@ const BLOCK_COMMENT = String.raw`\/\*.*?(?:\*\/|$)`;
 const BLOCK_CONTINUATION = String.raw`^\s*\*(?![^\s/]).*?(?:\*\/|$)`;
 const DOUBLE = String.raw`"(?:\\.|[^"\\])*"`;
 const SINGLE = String.raw`'(?:\\.|[^'\\])*'`;
+const SQL_SINGLE = String.raw`'(?:''|[^'])*'`;
+const SQL_ESCAPE_SINGLE = String.raw`'(?<=\b[Ee]')(?:\\.|''|[^'\\])*'`;
 const RAW = String.raw`\x60[^\x60]*(?:\x60|$)`;
 const TRIPLE = String.raw`"""(?:\\.|[^\\])*?(?:"""|$)|'''(?:\\.|[^\\])*?(?:'''|$)`;
 const CHAR = String.raw`'(?:\\[^']+|[^\\'])'`;
-const REGEX_LITERAL = String.raw`(?<=(?:^|[(,=:[!&|?{;+*%~^>-]|\breturn)\s*)\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\[])+\/`;
+const REGEX_LITERAL = String.raw`\/(?<=(?:(?:^|[(,=:[!&|?{;+*%~^>-]|\breturn)\s*)\/)(?![/*])(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\[])+\/`;
 
 function tokens(comments: string[], strings: string[], kept: string[] = []): RegExp {
   const keep = kept.length > 0 ? `|(?<keep>${kept.join("|")})` : "";
@@ -21,12 +23,12 @@ const SCRIPT = tokens(
 );
 
 const LANGUAGES = new Map<string, RegExp>([
-  ...["ts", "tsx", "js", "jsx", "mjs", "cjs"].map((ext) => [ext, SCRIPT] as const),
+  ...["ts", "tsx", "js", "jsx", "mjs", "cjs", "mts", "cts"].map((ext) => [ext, SCRIPT] as const),
   ["go", tokens(SLASH_COMMENTS, [DOUBLE, SINGLE, RAW])],
   ["rs", tokens(SLASH_COMMENTS, [DOUBLE, CHAR])],
   ["java", tokens(SLASH_COMMENTS, [TRIPLE, DOUBLE, SINGLE])],
   ["py", tokens(["#.*"], [TRIPLE, DOUBLE, SINGLE])],
-  ["sql", tokens(["--.*", BLOCK_COMMENT, BLOCK_CONTINUATION], [SINGLE], [DOUBLE, RAW])],
+  ["sql", tokens(["--.*", BLOCK_COMMENT, BLOCK_CONTINUATION], [SQL_ESCAPE_SINGLE, SQL_SINGLE], [DOUBLE, RAW])],
 ]);
 
 const MAX_TEMPLATE_NESTING = 50;

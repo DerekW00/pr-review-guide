@@ -112,7 +112,12 @@ describe("parseRulePack", () => {
     ["an empty path list", { ...SQL_RULE, paths: [] }],
     ["a broken regular expression", { ...RETRY_RULE, addedLine: "(" }],
     ["a misspelled key", { ...SQL_RULE, addedLines: "x" }],
+    ["an invalid glob", { ...SQL_RULE, paths: ["src/{a,{b,c}}"] }],
   ])("rejects a rule with %s", (_, rule) => {
     expect(() => parseRulePack({ rules: [rule] })).toThrow();
+  });
+
+  it("reports an invalid glob via safeParse instead of throwing a SyntaxError", () => {
+    expect(() => parseRulePack({ rules: [{ ...SQL_RULE, paths: ["src/{a"] }] })).toThrow(/glob/i);
   });
 });

@@ -175,7 +175,7 @@ export function UnitDock({
 
         <div className="dock-place">
           <div className="dock-where">
-            <span className="dock-file" title={fullPath} aria-label={fullPath}>
+            <span className="dock-file" title={fullPath}>
               {fileName} · {shortRangeLabel(hunk.oldRange, hunk.newRange)}
             </span>
             <span className="dock-progress nums" title={counter}>

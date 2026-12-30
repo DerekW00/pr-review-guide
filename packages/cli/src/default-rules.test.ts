@@ -76,4 +76,19 @@ describe("rules/default.json", () => {
   it("finds nothing in an ordinary change", () => {
     expect(areas("src/format.ts", '+const label = "password";', "+// charge the card")).toEqual([]);
   });
+
+  it.each([
+    ["auth", "src/jwt.ts", "+export const x = 1;"],
+    ["auth", "src/a.mts", "+verifyToken(tok);"],
+    ["schema", "db/alembic/versions/001.py", "+pass"],
+    ["stored-data", "db/alembic/versions/001.py", '+op.drop_column("users", "nick")'],
+  ])("finds %s in %s", (area, path, line) => {
+    expect(areas(path, line)).toContain(area);
+  });
+
+  it("ignores destructive SQL inside a PostgreSQL escape string literal", () => {
+    expect(areas("db/001.sql", "+INSERT INTO examples(text) VALUES (E'can\\'t DROP TABLE users');")).not.toContain(
+      "stored-data",
+    );
+  });
 });

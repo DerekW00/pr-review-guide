@@ -60,7 +60,7 @@ export interface ModelDesk {
   ask(ref: PrRef, request: AskRequest, signal: AbortSignal): AsyncIterable<AskFrame>;
   guide(ref: PrRef, request: LiveGuideRequest, signal: AbortSignal): AsyncIterable<GuideFrame>;
   stopGuide(ref: PrRef): void;
-  close(): void;
+  close(): Promise<void> | void;
 }
 
 interface Answer {
@@ -128,13 +128,21 @@ function againFrom(query: URLSearchParams): boolean {
 }
 
 async function readBody(request: IncomingMessage): Promise<string> {
+  const declared = Number(request.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > BODY_LIMIT) {
+    request.resume();
+    throw new Refusal(413, "Request too large");
+  }
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of request as AsyncIterable<Buffer>) {
+  for await (const chunk of request.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size <= BODY_LIMIT) chunks.push(chunk);
+    if (size > BODY_LIMIT) {
+      request.resume();
+      throw new Refusal(413, "Request too large");
+    }
+    chunks.push(chunk);
   }
-  if (size > BODY_LIMIT) throw new Refusal(413, "Request too large");
   return Buffer.concat(chunks).toString();
 }
 
@@ -325,8 +333,10 @@ function errorFrame(error: unknown): ErrorFrame {
   return { type: "error", usage: null, ...body };
 }
 
-function write(response: ServerResponse, { status, type, body }: Answer): void {
-  response.writeHead(status, { ...SECURITY_HEADERS, "Content-Type": type }).end(body);
+function write(response: ServerResponse, { status, type, body }: Answer, request?: IncomingMessage): void {
+  const headers = { ...SECURITY_HEADERS, "Content-Type": type, ...(status === 413 ? { Connection: "close" } : {}) };
+  if (status === 413 && request) response.once("finish", () => request.destroy());
+  response.writeHead(status, headers).end(body);
 }
 
 async function writeFrames(response: ServerResponse, { frames }: FrameAnswer, signal: AbortSignal) {
@@ -357,13 +367,13 @@ async function respond(context: Context, request: IncomingMessage, response: Ser
   try {
     const answered = await answer(context, request, closed.signal);
     if ("frames" in answered) await writeFrames(response, answered, closed.signal);
-    else write(response, answered);
+    else write(response, answered, request);
   } catch (error) {
     if (closed.signal.aborted && error === closed.signal.reason) return;
-    if (error instanceof WriterRefused) return write(response, json(error.view(), 409));
+    if (error instanceof WriterRefused) return write(response, json(error.view(), 409), request);
     const quiet = QUIET_ROUTES.some((route) => request.url?.startsWith(route));
     const [status, body] = quiet ? refused(error, framesOnly) : refused(error);
-    write(response, json(body, status));
+    write(response, json(body, status), request);
   }
 }
 
@@ -391,15 +401,21 @@ export async function startServer(
   if (address === null || typeof address === "string") throw new Error("the server has no port");
   const origin = `http://${address.address}:${address.port}`;
   const context = { workbench, desks: { study, model, writers }, files, origin, token: Buffer.from(token) };
-  server.on("request", (request, response) => void respond(context, request, response));
+  const inFlight = new Set<Promise<void>>();
+  server.on("request", (request, response) => {
+    const task = respond(context, request, response).finally(() => inFlight.delete(task));
+    inFlight.add(task);
+  });
   return {
     origin,
     token,
-    close: () =>
-      new Promise((resolve, reject) => {
-        model?.close();
+    close: async () => {
+      const stoppingModel = Promise.resolve(model?.close());
+      await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
         server.closeAllConnections();
-      }),
+      });
+      await Promise.allSettled([...inFlight, stoppingModel]);
+    },
   };
 }

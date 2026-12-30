@@ -146,6 +146,23 @@ describe("a child", () => {
     expect(existsSync(join(run.work, "ran"))).toBe(false);
   });
 
+  it("keeps stdout open for SIGTERM when a reader leaves child.lines while the child still writes", async () => {
+    const run = await newRun();
+    const marker = join(temp, "sigterm-received");
+    const source = `
+      const { writeFileSync } = require("node:fs");
+      process.on("SIGTERM", () => { writeFileSync(${JSON.stringify(marker)}, "ok"); process.exit(143); });
+      console.log("first");
+      setInterval(() => process.stdout.write("more\\n"), 2);
+    `;
+    const child = run.start(NODE, ["-e", source], options());
+    expect(await firstLine(child.lines)).toBe("first");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await run.remove();
+    expect(await child.ended).toMatchObject({ how: "stopped" });
+    expect(existsSync(marker)).toBe(true);
+  });
+
   it("does not hold the call when a helper outside its group keeps the output open", async () => {
     const run = await newRun();
     const source = `const { spawn } = require("node:child_process");

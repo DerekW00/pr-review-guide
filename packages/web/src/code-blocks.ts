@@ -6,7 +6,7 @@ export interface CodeBlock {
   readonly changed: number;
 }
 
-const TAB = 4;
+const TAB = 2;
 const MIN_HIDDEN = 2;
 
 function indentOf({ kind, text }: DiffLine): number | null {
@@ -26,8 +26,8 @@ export function codeBlocks(lines: readonly DiffLine[]): ReadonlyMap<number, Code
     changedBefore.push((changedBefore.at(-1) ?? 0) + (kind === "added" || kind === "removed" ? 1 : 0));
   }
   function closeTo(indent: number, atAdded = false) {
-    const staysOpen = (top: { readonly indent: number }) =>
-      top.indent < indent && !(atAdded && opened.some(({ removed }) => removed));
+    const staysOpen = (top: { readonly indent: number; readonly removed: boolean }) =>
+      top.indent < indent && !(atAdded && top.removed);
     for (let top = opened.at(-1); top !== undefined && !staysOpen(top); top = opened.at(-1)) {
       opened.pop();
       if (last - top.start < MIN_HIDDEN) continue;

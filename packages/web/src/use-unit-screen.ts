@@ -289,6 +289,9 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
   const seqRef = useRef(0);
   const appliedSeqRef = useRef(0);
+  const mutationSeqRef = useRef(0);
+  const appliedMutationSeqRef = useRef(0);
+  const inFlightMutationsRef = useRef(0);
   const mountedRef = useRef(true);
   const savingMarkRef = useRef(false);
   const cardPendingRef = useRef(false);
@@ -316,10 +319,19 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
   const trackShown = useCallback(
     (action: Extract<UnitAction, { action: "shown" | "guide_shown" }>) => {
       const seq = ++seqRef.current;
+      const mutBefore = mutationSeqRef.current;
+      const hadInFlight = inFlightMutationsRef.current > 0;
       void api.act(id, action).then(
         (next) => {
           if (!mountedRef.current) return;
-          if (seq < seqRef.current || seq < appliedSeqRef.current) return;
+          if (
+            hadInFlight ||
+            inFlightMutationsRef.current > 0 ||
+            mutationSeqRef.current !== mutBefore ||
+            seq < appliedSeqRef.current
+          ) {
+            return;
+          }
           appliedSeqRef.current = seq;
           show(next);
         },
@@ -338,6 +350,8 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
       const run = async (): Promise<UnitView | null> => {
         if (!mountedRef.current) return null;
         const seq = ++seqRef.current;
+        const mutSeq = ++mutationSeqRef.current;
+        inFlightMutationsRef.current++;
         setError((prev) => (prev?.place === place ? null : prev));
         setRecordPage(null);
         setPendingPlace(place);
@@ -345,8 +359,9 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
         try {
           const next = await request();
           if (!mountedRef.current) return next;
-          if (seq >= appliedSeqRef.current) {
-            appliedSeqRef.current = seq;
+          if (mutSeq >= appliedMutationSeqRef.current) {
+            appliedMutationSeqRef.current = mutSeq;
+            appliedSeqRef.current = Math.max(appliedSeqRef.current, seq);
             show(next);
           }
           return next;
@@ -354,6 +369,7 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
           if (mountedRef.current) refuse(err);
           return null;
         } finally {
+          inFlightMutationsRef.current = Math.max(0, inFlightMutationsRef.current - 1);
           if (mountedRef.current) {
             setPendingCount((count) => Math.max(0, count - 1));
             setPendingPlace((current) => (current === place ? null : current));
@@ -797,33 +813,38 @@ export function useUnitScreen(id: string, api: Api, live: LiveApi | null = null,
 
   useEffect(() => {
     if (!view || places.length === 0) return;
-    function findSection(current: string | null) {
+    function findSection(
+      current: string | null,
+      free = readFreeSpan(),
+      regions = readRegions(shownIds),
+    ) {
       if (stopIds.length === 0) return;
-      const free = readFreeSpan();
-      const canMark = current !== null && mayMark({ regions: readRegions(shownIds), id: current, free });
+      const canMark = current !== null && mayMark({ regions, id: current, free });
       const onLine = canMark ? null : readIdOnLine(stopIds.map(sectionId), free);
       setStopOnLine(stopIds.find((stopId) => sectionId(stopId) === onLine) ?? null);
       const notPassed = readIdsNotPassed(stopIds.map(sectionTextId), free);
       setTextsOnPage((before) => (before.join() === notPassed.join() ? before : notPassed));
     }
-    function staysAtEnd() {
+    function staysAtEnd(free: ReturnType<typeof readFreeSpan>) {
       if (endPart === null) return false;
       const id = sectionEndId(endPart.stop.id);
-      return mayMark({ regions: [{ id, span: readSpan(id) }], id, free: readFreeSpan() });
+      return mayMark({ regions: [{ id, span: readSpan(id) }], id, free });
     }
     function onScroll() {
-      if (staysAtEnd()) {
-        findSection(activeHunk);
+      const free = readFreeSpan();
+      const regions = readRegions(shownIds);
+      if (staysAtEnd(free)) {
+        findSection(activeHunk, free, regions);
         return;
       }
       const next = pickCurrent({
-        regions: readRegions(shownIds),
+        regions,
         current: activeHunk,
-        free: readFreeSpan(),
+        free,
         held: currentHeld(readFocus()),
       });
       if (next !== null && (atEnd || next !== activeHunk)) setCurrentHunk(next);
-      findSection(next);
+      findSection(next, free, regions);
     }
     findSection(activeHunk);
     window.addEventListener("scroll", onScroll, { passive: true });

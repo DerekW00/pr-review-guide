@@ -78,7 +78,11 @@ export const Guide = z.strictObject({
   context: z.array(z.strictObject({ text, cite: Cite.nullable() })),
   question: text,
   answer: z.strictObject({ text, cite: Cite }).optional(),
-  raiseDepth: z.strictObject({ depth, reason: text, cite: Cite }).optional(),
+  raiseDepth: z
+    .strictObject({ depth, reason: text, cite: Cite })
+    .nullable()
+    .transform((v) => v ?? undefined)
+    .optional(),
 });
 export type Guide = z.infer<typeof Guide>;
 

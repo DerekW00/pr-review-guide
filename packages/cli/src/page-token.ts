@@ -26,7 +26,9 @@ export async function readPageToken(configDir: string): Promise<string | null> {
   }
   try {
     const { mode } = await file.stat();
-    if ((mode & OTHERS) !== 0) throw new UserError(`Other users can read ${path}. Delete it, then start prg serve again.`);
+    if (process.platform !== "win32" && (mode & OTHERS) !== 0) {
+      throw new UserError(`Other users can read ${path}. Delete it, then start prg serve again.`);
+    }
     const token = (await file.readFile("utf8")).trim();
     if (!TOKEN.test(token)) throw new UserError(`${path} is damaged. Delete it, then start prg serve again.`);
     return token;

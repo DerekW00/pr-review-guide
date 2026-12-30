@@ -13,7 +13,7 @@ const HTML_TAGS = new Set(
 const TOKEN = /\n|`+|<|!\[/g;
 const PARAGRAPH_END = /\n(?=[ \t]*(?:\n|$|```|~~~|#{1,6}[ \t]|[-*+][ \t]|\d{1,9}[.)][ \t]))/g;
 const TAG =
-  /<\/?([a-z][a-z0-9]*)(?:\s+[^\s"'<>/=`]+(?:\s*=\s*(?:"[^"<]*"|'[^'<]*'|[^\s"'<>=`]+))?)*\s*\/?>/y;
+  /<\/?([a-z][a-z0-9]*)(?:\s+[^\s"'<>/=`]+(?:\s*=\s*(?:"[^"<]*"|'[^'<]*'|[^\s"'<>=`]+))?)*\s*\/?>/iy;
 const IMAGE = /!\[[^[\]\n]*\](?:\([^()\n]*(?:\([^()\n]*\)[^()\n]*)*\)|\[[^[\]\n]*\])/y;
 const FENCE_OPEN = /([ \t]*)(`{3,}(?=[^`\n]*(?:\n|$))|~{3,})[^\n]*(?:\n|$)/y;
 const FENCE_CLOSE = /^[ \t]*(`{3,}|~{3,})[ \t]*$/;
@@ -135,7 +135,8 @@ function separate(source: string): { readonly parts: readonly Part[]; readonly l
         }
       } else {
         const tag = matchAt(TAG, source, index);
-        const name = tag?.[1] ?? "";
+        const raw = tag?.[1] ?? "";
+        const name = raw === raw.toLowerCase() || raw === raw.toUpperCase() ? raw.toLowerCase() : "";
         if (tag && HTML_TAGS.has(name)) {
           if (name === "img") left.images++;
           else left.html++;

@@ -452,8 +452,11 @@ function newEvents(
         return unshown(layer, hunks, events, unit, at);
       });
     }
-    case "mark":
-      return [markEvent(hunkAt(view, action.part), action.mark, unit, at)];
+    case "mark": {
+      const found = hunkAt(view, action.part);
+      if (action.mark === "skip" && found.hunk.status !== "open") throw new UserError(ALREADY_MARKED);
+      return [markEvent(found, action.mark, unit, at)];
+    }
     case "mark_parts": {
       const found = action.parts.map((part) => hunkAt(view, part));
       if (found.some(({ hunk }) => hunk.status !== "open")) throw new UserError(ALREADY_MARKED);

@@ -616,6 +616,15 @@ describe("one at a time for a unit", () => {
     await world.api.calls[1]?.closed;
     for (const { frames } of await Promise.all([first, second])) expect(frames.at(-1)).toEqual({ type: "stopped" });
   });
+
+  it("waits for a running guide job to finish settling before restart closes the server", async () => {
+    world.api.answer(open(start(), text(0, "{")));
+    const running = world.guide().catch(() => null);
+    await vi.waitFor(() => expect(world.api.calls).toHaveLength(1));
+    await world.restart();
+    expect(readdirSync(world.configDir)).toContain("model-usage.jsonl");
+    await running;
+  });
 });
 
 describe("the model part of the view", () => {

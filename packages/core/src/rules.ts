@@ -14,13 +14,22 @@ const pattern = z.string().transform((source, context) => {
   }
 });
 
+const glob = z.string().min(1).transform((source, context) => {
+  try {
+    return globToRegExp(source);
+  } catch {
+    context.addIssue({ code: "custom", message: "not a valid glob" });
+    return z.NEVER;
+  }
+});
+
 const Rule = z
   .strictObject({
     id: z.string().min(1),
     area: z.string().min(1),
     label: z.enum(MATCH_LABELS),
     reason: z.string().min(1),
-    paths: z.array(z.string().min(1).transform(globToRegExp)).min(1).optional(),
+    paths: z.array(glob).min(1).optional(),
     exts: z.array(z.string().min(1)).min(1).optional(),
     addedLine: pattern.optional(),
     removedLine: pattern.optional(),

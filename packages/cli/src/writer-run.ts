@@ -38,6 +38,15 @@ const ALLOWED = [
   "SSL_CERT_FILE",
   "SSL_CERT_DIR",
   "NODE_EXTRA_CA_CERTS",
+  "SystemRoot",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+  "TEMP",
+  "TMP",
 ] as const;
 
 export type AddedVariables = Readonly<Record<string, string | undefined>>;
@@ -93,7 +102,7 @@ async function* chunksOf({ stdout, stopTooLarge }: Launched): AsyncGenerator<str
   if (stdout === null) return;
   let size = 0;
   try {
-    for await (const chunk of stdout.setEncoding("utf8")) {
+    for await (const chunk of stdout.setEncoding("utf8").iterator({ destroyOnReturn: false }) as AsyncIterable<unknown>) {
       const text = String(chunk);
       size += text.length;
       if (size > OUTPUT_LIMIT) return stopTooLarge();
@@ -101,6 +110,8 @@ async function* chunksOf({ stdout, stopTooLarge }: Launched): AsyncGenerator<str
     }
   } catch (error) {
     if (!wasLetGo(error)) throw error;
+  } finally {
+    if (!stdout.destroyed && !stdout.readableEnded) stdout.resume();
   }
 }
 

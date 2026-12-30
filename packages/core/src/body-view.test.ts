@@ -195,4 +195,10 @@ describe("bodyPreview", () => {
 
     expect(bodyPreview(view, 600)).toEqual(view);
   });
+
+  it("strips and counts uppercase HTML tags in PR bodies", () => {
+    const view = viewOf('Before<BR><IMG src="https://example.com/a.png"><DIV>After</DIV>');
+    expect(view.left).toEqual({ comments: 0, images: 1, html: 3 });
+    expect(view.blocks.map((block) => block.text)).toEqual(["Before\nAfter"]);
+  });
 });

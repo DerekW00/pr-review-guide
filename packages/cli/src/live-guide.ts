@@ -341,9 +341,11 @@ export function createLiveGuide({
       for (const job of jobs.values()) if (job.followed.has(wanted)) job.stop();
       for (const asked of asking) if (asked.ref === wanted) asked.left.abort();
     },
-    close() {
+    async close() {
       for (const { left } of asking) left.abort();
-      for (const job of jobs.values()) job.stop();
+      const active = [...jobs.values()];
+      for (const job of active) job.stop();
+      await Promise.allSettled(active.map((job) => job.settled));
     },
   };
 }

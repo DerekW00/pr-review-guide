@@ -214,6 +214,74 @@ describe("the check of the teaching fields", () => {
     });
   });
 
+  it("does not treat common words as short extensionless filenames in explanations", () => {
+    const binSource = sourceOf({
+      ...A,
+      files: [{ path: "bin/go", previousPath: null, status: "modified", patch: "@@ -1 +1 @@\n-old\n+new", additions: 0, deletions: 0 }],
+    });
+    const base = guideFor(binSource, "-old");
+    const guide: Guide = {
+      ...base,
+      concepts: [{ ...concept, explains: "An algorithm can go past a limit when inputs grow.", here: { text: "Here.", cite } }],
+    };
+    expect(checkGuide(guide, binSource).ok).toBe(true);
+    for (const text of ["See bin/go for the loop.", "See bin/go."]) {
+      const named: Guide = {
+        ...base,
+        concepts: [{ ...concept, explains: text, here: { text: "Here.", cite } }],
+      };
+      expect(checkGuide(named, binSource)).toEqual({
+        ok: false,
+        problems: ["concepts.0.explains: names a file or a hunk of this change"],
+      });
+    }
+  });
+
+  it("flags filenames followed by sentence punctuation while ignoring longer filenames", () => {
+    for (const text of ["See a.ts.", "See src/a.ts.", "See ./src/a.ts.", "See other/a.ts."]) {
+      expect(problemsOf(withConcept({ explains: text }))).toEqual([
+        "concepts.0.explains: names a file or a hunk of this change",
+      ]);
+      expect(problemsOf({ ...full, context: [{ text, cite: null }] })).toEqual([
+        "context.0: points at code and has no cite",
+      ]);
+    }
+    expect(problemsOf(withConcept({ explains: "Compare extra.ts, a.tsx, and a.ts.bak." }))).toEqual([]);
+  });
+
+  it("refuses stop.cite pointing to a hunk outside the stop and core stops after supporting stops", () => {
+    const two = sourceOf(
+      withPatch(A, "@@ -1 +1 @@\n-old\n+new"),
+      withPatch(B, "@@ -1 +1 @@\n-a\n+b"),
+    );
+    const guide: Guide = {
+      unit: two.unit,
+      commits: [...two.commits],
+      stops: [
+        {
+          title: "Docs",
+          kind: "supporting",
+          reason: "First.",
+          cite: { hunk: "h1", line: 1, quote: "-old" },
+          hunks: ["h1"],
+        },
+        {
+          title: "Core",
+          kind: "core",
+          reason: "Second.",
+          cite: { hunk: "h1", line: 1, quote: "-old" },
+          hunks: ["h2"],
+        },
+      ],
+      context: [],
+      question: "What changed?",
+    };
+    expect(checkGuide(guide, two)).toEqual({
+      ok: false,
+      problems: ["stops.1.cite: h1 is not in this stop", "stops: a core stop comes after a supporting stop"],
+    });
+  });
+
   describe("checkWrittenGuide", () => {
     const named = (name: string) => ({ ...concept, name });
     const storedNames = (guide: Guide) => {

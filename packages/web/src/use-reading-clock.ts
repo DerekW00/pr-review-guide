@@ -113,15 +113,20 @@ export function useReadingClock({ id, api, isOn, ...options }: ReadingClockOptio
 
     function send(keepalive = false): void {
       sectionLeft = false;
-      for (const key of newlyRead()) sentAsRead.add(key);
+      const ready = newlyRead();
       const items = clock.take();
       const grouped = new Set(latest.current.parts.map(keyOf));
+      const sentKeys = new Set<string>();
       const sections = items.flatMap((item): TimeRequest["sections"] => {
         const first = firstOf.get(item.section);
         if (first === undefined) return [];
-        return [{ first, seconds: item.seconds, endSeen: item.endSeen && grouped.has(item.section) }];
+        const endSeen = item.endSeen && grouped.has(item.section);
+        sentKeys.add(item.section);
+        return [{ first, seconds: item.seconds, endSeen }];
       });
       if (sections.length === 0) return;
+      const addedRead = ready.filter((key) => sentKeys.has(key));
+      for (const key of addedRead) sentAsRead.add(key);
       const turn = ++asked;
       const sent = api.time(id, sections, keepalive).then(
         (reading) => {
@@ -130,6 +135,7 @@ export function useReadingClock({ id, api, isOn, ...options }: ReadingClockOptio
           latest.current.onAnswer(reading);
         },
         () => {
+          for (const key of addedRead) sentAsRead.delete(key);
           clock.giveBack(items);
           if (!stopped) latest.current.onFailure();
         },

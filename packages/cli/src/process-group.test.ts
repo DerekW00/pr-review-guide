@@ -43,4 +43,25 @@ describe("spawnGroup", () => {
       rmSync(folder, { recursive: true, force: true });
     }
   });
+
+  it("shares process listeners across many concurrent groups and cleans up on release", () => {
+    const beforeExit = process.listenerCount("exit");
+    const beforeSigterm = process.listenerCount("SIGTERM");
+    const cwd = mkdtempSync(join(tmpdir(), "prg-group-many-"));
+    const started = Array.from({ length: 16 }, () =>
+      spawnGroup(process.execPath, ["-e", ""], { cwd, env: {}, stderr: "ignore" }),
+    );
+    try {
+      expect(process.listenerCount("exit") - beforeExit).toBeLessThanOrEqual(1);
+      expect(process.listenerCount("SIGTERM") - beforeSigterm).toBeLessThanOrEqual(1);
+    } finally {
+      for (const { child, release } of started) {
+        release();
+        child.kill("SIGKILL");
+      }
+      rmSync(cwd, { recursive: true, force: true });
+    }
+    expect(process.listenerCount("exit")).toBe(beforeExit);
+    expect(process.listenerCount("SIGTERM")).toBe(beforeSigterm);
+  });
 });

@@ -176,7 +176,7 @@ export function useHasDraftText(prefix: DraftName = []): boolean {
   const shared = useContext(DraftsContext);
   if (!shared) return false;
   for (const entry of shared.held.values()) {
-    if (entry.draft.words.trim() !== "" && startsWith(entry.name, prefix)) return true;
+    if (isNonEmpty(entry.draft) && startsWith(entry.name, prefix)) return true;
   }
   return false;
 }

@@ -69,7 +69,18 @@ function KeysDialog({ onClose }: { readonly onClose: () => void }) {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="keys-dialog" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <div
+        className="keys-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        onKeyDown={(event) => {
+          if (event.key === "Tab") {
+            event.preventDefault();
+            closeRef.current?.focus();
+          }
+        }}
+      >
         <div className="dialog-head">
           <h2 id={titleId}>Keyboard shortcuts</h2>
           <button ref={closeRef} type="button" className="btn btn-sm btn-quiet" onClick={onClose}>

@@ -255,6 +255,18 @@ describe("act", () => {
     ]);
   });
 
+  it("refuses a single skip mark on a hunk that already has a mark", async () => {
+    const bench = workbench();
+    const target = hunkIn(await bench.unit(TOP), 13094, "sign.ts");
+    await bench.act(TOP, mark(target, "explained"));
+    const before = text();
+    await expect(bench.act(TOP, mark(target, "skip"))).rejects.toMatchObject({
+      name: "UserError",
+      message: "One of these hunks already has a mark, so none was changed. Reload the page.",
+    });
+    expect(text()).toBe(before);
+  });
+
   function markFile(hunks: readonly HunkView[], value: "explained" | "gap" | "skip" | "not_applicable"): UnitAction {
     return { action: "mark_parts", parts: hunks.map((hunk) => hunk.part), mark: value };
   }

@@ -108,4 +108,20 @@ describe("rules/cards.json", () => {
 
     expect(pack.rules.filter((rule) => triage.has(rule.id))).toEqual([]);
   });
+
+  it("matches OpenFeature flag checks and .mts files", () => {
+    expect(hits("src/a.ts", '+  if (await flags.getBooleanValue("new-summary", false)) {').map((h) => h.ruleId)).toEqual([
+      "rollout-flag",
+    ]);
+    expect(hits("src/a.mts", "+  } catch (e) {}").map((h) => h.ruleId)).toEqual(["errors-empty-catch"]);
+  });
+
+  it("runs catch rules quickly on very long space-masked lines", () => {
+    const longCatch = `+${" ".repeat(50_000)}!`;
+    const longDotCatch = `+.catch((${" ".repeat(40_000)}!) => {})`;
+    const started = performance.now();
+    expect(hits("src/a.ts", longCatch)).toEqual([]);
+    expect(hits("src/a.ts", longDotCatch)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
 });

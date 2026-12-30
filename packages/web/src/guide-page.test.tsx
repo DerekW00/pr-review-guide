@@ -263,7 +263,9 @@ describe("the outline and the panel of an open guide", () => {
       [-300, -220, true],
     ] as const) {
       setRect(text, top, bottom);
-      window.dispatchEvent(new Event("scroll"));
+      act(() => {
+        window.dispatchEvent(new Event("scroll"));
+      });
       await waitFor(() => expect(shown()).toBe(wanted));
     }
   });
@@ -314,7 +316,9 @@ describe("the outline and the panel of an open guide", () => {
     setRect(sectionOf("1. Start at the callers"), -1200, -150);
     setRect(regionOf(session), 700, 1000);
     setRect(sectionOf("2. Then the lifetime"), 60, 1000);
-    window.dispatchEvent(new Event("scroll"));
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
     await waitFor(() => expect(panel().getByText(/Then the lifetime/)).toBeDefined());
   });
 });
@@ -635,5 +639,25 @@ describe("a unit with no model route", () => {
   it("shows no box when an imported guide is open", async () => {
     await openApp(guidedView);
     expect(screen.queryByRole("region", { name: "No guide" })).toBeNull();
+  });
+
+  it("ignores a stale guide_shown response that resolves after a mark", async () => {
+    const app = await openApp(guidedView, {
+      slow: ["guide_shown"],
+      take: (view, action) =>
+        action.action === "guide_shown"
+          ? guidedView
+          : action.action === "mark"
+            ? withStatus(view, [action.part], action.mark === "skip" ? "skipped" : action.mark)
+            : view,
+    });
+    await app.user.click(page().getByRole("button", { name: OPEN_LIFETIME }));
+    await app.user.click(hunkEl(use));
+    await app.user.keyboard("1");
+    await idle();
+    expect(app.marks()).toEqual([{ action: "mark", part: use.part, mark: "explained" }]);
+    await app.next();
+    await idle();
+    expect(within(hunkEl(use)).getByText("I can explain this")).toBeDefined();
   });
 });
