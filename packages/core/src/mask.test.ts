@@ -34,11 +34,20 @@ describe("maskLine", () => {
     ["py", '"""retry', '"""'],
     ["sql", "SELECT 'it''s retry' -- retry", "SELECT ' '"],
     ["sql", "SELECT '\\\\', retry FROM users WHERE role = 'admin'", "SELECT ' ', retry FROM users WHERE role = ' '"],
+    ["sql", "INSERT INTO t VALUES (E'can\\'t retry')", "INSERT INTO t VALUES (E' ')"],
+    ["sql", "SELECT e'it''s \\'retry\\'', '\\\\', retry FROM t", "SELECT e' ', ' ', retry FROM t"],
     ["sql", 'DROP TABLE "users" /* retry */', 'DROP TABLE "users"'],
     ["mts", 'const a = "retry"; retry()', 'const a = " "; retry()'],
     ["cts", "const a = 'retry'; retry()", "const a = ' '; retry()"],
   ])("masks %s: %s", (ext, line, expected) => {
     expect(words(line, ext)).toBe(expected);
+  });
+
+  it("preserves exact line length for PostgreSQL escape strings", () => {
+    const line = "INSERT INTO t VALUES (E'can\\'t DROP TABLE users')";
+    const masked = maskLine(line, "sql");
+    expect(masked).toHaveLength(line.length);
+    expect(masked).not.toContain("DROP TABLE");
   });
 
   it("blanks the rest of a line nested too deeply and keeps its length", () => {

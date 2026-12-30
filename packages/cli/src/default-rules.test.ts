@@ -85,4 +85,10 @@ describe("rules/default.json", () => {
   ])("finds %s in %s", (area, path, line) => {
     expect(areas(path, line)).toContain(area);
   });
+
+  it("ignores destructive SQL inside a PostgreSQL escape string literal", () => {
+    expect(areas("db/001.sql", "+INSERT INTO examples(text) VALUES (E'can\\'t DROP TABLE users');")).not.toContain(
+      "stored-data",
+    );
+  });
 });

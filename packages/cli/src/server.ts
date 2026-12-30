@@ -60,7 +60,7 @@ export interface ModelDesk {
   ask(ref: PrRef, request: AskRequest, signal: AbortSignal): AsyncIterable<AskFrame>;
   guide(ref: PrRef, request: LiveGuideRequest, signal: AbortSignal): AsyncIterable<GuideFrame>;
   stopGuide(ref: PrRef): void;
-  close(): void;
+  close(): Promise<void> | void;
 }
 
 interface Answer {
@@ -135,7 +135,7 @@ async function readBody(request: IncomingMessage): Promise<string> {
   }
   const chunks: Buffer[] = [];
   let size = 0;
-  for await (const chunk of request as AsyncIterable<Buffer>) {
+  for await (const chunk of request.iterator({ destroyOnReturn: false }) as AsyncIterable<Buffer>) {
     size += chunk.length;
     if (size > BODY_LIMIT) {
       request.resume();
@@ -401,15 +401,21 @@ export async function startServer(
   if (address === null || typeof address === "string") throw new Error("the server has no port");
   const origin = `http://${address.address}:${address.port}`;
   const context = { workbench, desks: { study, model, writers }, files, origin, token: Buffer.from(token) };
-  server.on("request", (request, response) => void respond(context, request, response));
+  const inFlight = new Set<Promise<void>>();
+  server.on("request", (request, response) => {
+    const task = respond(context, request, response).finally(() => inFlight.delete(task));
+    inFlight.add(task);
+  });
   return {
     origin,
     token,
-    close: () =>
-      new Promise((resolve, reject) => {
-        model?.close();
+    close: async () => {
+      const stoppingModel = Promise.resolve(model?.close());
+      await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
         server.closeAllConnections();
-      }),
+      });
+      await Promise.allSettled([...inFlight, stoppingModel]);
+    },
   };
 }

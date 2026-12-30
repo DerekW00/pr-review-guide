@@ -3,6 +3,7 @@ const BLOCK_CONTINUATION = String.raw`^\s*\*(?![^\s/]).*?(?:\*\/|$)`;
 const DOUBLE = String.raw`"(?:\\.|[^"\\])*"`;
 const SINGLE = String.raw`'(?:\\.|[^'\\])*'`;
 const SQL_SINGLE = String.raw`'(?:''|[^'])*'`;
+const SQL_ESCAPE_SINGLE = String.raw`'(?<=\b[Ee]')(?:\\.|''|[^'\\])*'`;
 const RAW = String.raw`\x60[^\x60]*(?:\x60|$)`;
 const TRIPLE = String.raw`"""(?:\\.|[^\\])*?(?:"""|$)|'''(?:\\.|[^\\])*?(?:'''|$)`;
 const CHAR = String.raw`'(?:\\[^']+|[^\\'])'`;
@@ -27,7 +28,7 @@ const LANGUAGES = new Map<string, RegExp>([
   ["rs", tokens(SLASH_COMMENTS, [DOUBLE, CHAR])],
   ["java", tokens(SLASH_COMMENTS, [TRIPLE, DOUBLE, SINGLE])],
   ["py", tokens(["#.*"], [TRIPLE, DOUBLE, SINGLE])],
-  ["sql", tokens(["--.*", BLOCK_COMMENT, BLOCK_CONTINUATION], [SQL_SINGLE], [DOUBLE, RAW])],
+  ["sql", tokens(["--.*", BLOCK_COMMENT, BLOCK_CONTINUATION], [SQL_ESCAPE_SINGLE, SQL_SINGLE], [DOUBLE, RAW])],
 ]);
 
 const MAX_TEMPLATE_NESTING = 50;
