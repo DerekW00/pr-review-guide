@@ -196,10 +196,10 @@ function uncitedProblems({ context, concepts = [] }: Guide, source: GuideSource)
     const name = path.slice(path.lastIndexOf("/") + 1);
     const found: RegExp[] = [];
     if (path.includes("/")) {
-      found.push(new RegExp(`(?<![\\w/.-])${escapeRegExp(path)}(?![\\w.-])`));
+      found.push(new RegExp(`(?<![\\w-]|\\w\\.|\\w/)${escapeRegExp(path)}(?![\\w-]|\\.\\w)`));
     }
     if (name.includes(".") || (name.length >= 4 && !/^[a-z]+$/.test(name))) {
-      found.push(new RegExp(`(?<![\\w/.-])${escapeRegExp(name)}(?![\\w.-])`));
+      found.push(new RegExp(`(?<![\\w-]|\\w\\.)${escapeRegExp(name)}(?![\\w-]|\\.\\w)`));
     }
     return found;
   });

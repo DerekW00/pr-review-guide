@@ -225,14 +225,28 @@ describe("the check of the teaching fields", () => {
       concepts: [{ ...concept, explains: "An algorithm can go past a limit when inputs grow.", here: { text: "Here.", cite } }],
     };
     expect(checkGuide(guide, binSource).ok).toBe(true);
-    const named: Guide = {
-      ...base,
-      concepts: [{ ...concept, explains: "See bin/go for the loop.", here: { text: "Here.", cite } }],
-    };
-    expect(checkGuide(named, binSource)).toEqual({
-      ok: false,
-      problems: ["concepts.0.explains: names a file or a hunk of this change"],
-    });
+    for (const text of ["See bin/go for the loop.", "See bin/go."]) {
+      const named: Guide = {
+        ...base,
+        concepts: [{ ...concept, explains: text, here: { text: "Here.", cite } }],
+      };
+      expect(checkGuide(named, binSource)).toEqual({
+        ok: false,
+        problems: ["concepts.0.explains: names a file or a hunk of this change"],
+      });
+    }
+  });
+
+  it("flags filenames followed by sentence punctuation while ignoring longer filenames", () => {
+    for (const text of ["See a.ts.", "See src/a.ts.", "See ./src/a.ts.", "See other/a.ts."]) {
+      expect(problemsOf(withConcept({ explains: text }))).toEqual([
+        "concepts.0.explains: names a file or a hunk of this change",
+      ]);
+      expect(problemsOf({ ...full, context: [{ text, cite: null }] })).toEqual([
+        "context.0: points at code and has no cite",
+      ]);
+    }
+    expect(problemsOf(withConcept({ explains: "Compare extra.ts, a.tsx, and a.ts.bak." }))).toEqual([]);
   });
 
   it("refuses stop.cite pointing to a hunk outside the stop and core stops after supporting stops", () => {
